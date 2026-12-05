@@ -10,7 +10,8 @@
 |---|---|
 | [PLAN.md](PLAN.md) | 開発計画・フェーズ・完了条件 |
 | [BACKGROUND.md](BACKGROUND.md) | 企画背景・方針・位置づけ |
-| [docs/original-docs/handoff-memo.md](docs/original-docs/handoff-memo.md) | 企画・ブレストの引き継ぎメモ（原典） |
+| [docs/original-docs/handoff-memo.md](docs/original-docs/handoff-memo.md) | 企画・ブレストの引き継ぎメモ（原典・マスターメモ） |
+| [docs/original-docs/idea-bank.md](docs/original-docs/idea-bank.md) | 補足アイデアバンク（マスターメモの別冊。素材集で、仕様ではない） |
 | [docs/rules.md](docs/rules.md) | Prototype 0.01 のゲームルール仮仕様 |
 | [docs/backlog.md](docs/backlog.md) | 開発バックログ |
 | [docs/playtest-log.md](docs/playtest-log.md) | プレイテスト記録 |
