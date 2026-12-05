@@ -186,6 +186,118 @@
       "alt": "80歳、庭の椅子に座る後ろ姿",
       "quality": "high",
       "prompt": "Age 80: a person seen from behind sitting in a wooden chair in a small garden, looking at the town and hills in warm late-afternoon light, a mustard-ochre stole over the shoulders, a cup on a small table. Mood: a life looked back on calmly."
+    },
+    {
+      "id": "life-illness",
+      "kind": "life",
+      "file": "life-illness.webp",
+      "alt": "病室の窓辺と、椅子に掛けたからし色のストール",
+      "quality": "high",
+      "prompt": "A quiet hospital room by a window on a rainy afternoon: a neatly made empty bed, a chair with a mustard-ochre stole draped over it, a vase with a few flowers, rain on the glass. Gentle, hopeful, nothing clinical shown up close."
+    },
+    {
+      "id": "life-accident",
+      "kind": "life",
+      "file": "life-accident.webp",
+      "alt": "窓辺に立てかけた松葉杖と、からし色のマフラー",
+      "quality": "high",
+      "prompt": "A calm living room corner in evening light: a pair of crutches leaning against the wall by a window, a mustard-ochre scarf on the armrest of a chair, a blanket and a cup of tea on a side table. Recovery, not the accident itself."
+    },
+    {
+      "id": "life-inherit",
+      "kind": "protagonist",
+      "file": "life-inherit.webp",
+      "alt": "無地の封筒と古い鍵を持つ手元",
+      "quality": "high",
+      "prompt": "Close view of two hands holding a plain unmarked envelope and an old brass key over a wooden table in morning light, a mustard-ochre cord around one wrist, an old family photo frame face-down out of focus. A message from the past."
+    },
+    {
+      "id": "life-side-hit",
+      "kind": "protagonist",
+      "file": "life-side-hit.webp",
+      "alt": "夜の机で副業の仕事をする手元",
+      "quality": "high",
+      "prompt": "Close view of hands at a small home desk at night: a laptop with an abstract chart glow (no readable text), neatly packed parcels stacked ready to ship, a warm desk lamp, a mustard-ochre cord on the wrist. A side project taking off."
+    },
+    {
+      "id": "life-mentor",
+      "kind": "protagonist",
+      "file": "life-mentor.webp",
+      "alt": "明るい工房の扉の前に立つ後ろ姿",
+      "quality": "high",
+      "prompt": "A person seen from behind standing at the open door of a bright workshop full of tools and books; far inside, a small distant older figure turns to welcome them (no faces visible). Mustard-ochre scarf, afternoon light spilling out. An invitation to learn."
+    },
+    {
+      "id": "life-meet",
+      "kind": "life",
+      "file": "life-meet.webp",
+      "alt": "窓辺のカフェの卓に並ぶ二つのカップ",
+      "quality": "high",
+      "prompt": "A cafe table by a large window in the afternoon: two cups facing each other, a mustard-ochre scarf over one chair and a different coat over the other, a shared plate of pastry, warm light and a street outside. A meeting, people not shown."
+    },
+    {
+      "id": "life-move-in",
+      "kind": "life",
+      "file": "life-move-in.webp",
+      "alt": "夜の食卓に湯気の立つカップが二つ",
+      "quality": "high",
+      "prompt": "An evening dining table in a small home: two steaming cups side by side, two sets of keys in a little dish, a half-unpacked moving box nearby, a mustard-ochre scarf on a coat hook, warm amber lamp light. Living together begins."
+    },
+    {
+      "id": "life-care",
+      "kind": "protagonist",
+      "file": "life-care.webp",
+      "alt": "毛布の上で重ねた二つの手",
+      "quality": "high",
+      "prompt": "Close view of a younger hand with a mustard-ochre cord on the wrist gently holding an older wrinkled hand resting on a knitted blanket, a cup of tea and a small pill box on a side table, soft daylight. Caring for a parent; tender and quiet."
+    },
+    {
+      "id": "life-startup",
+      "kind": "protagonist",
+      "file": "life-startup.webp",
+      "alt": "朝の空き事務所に立つ後ろ姿",
+      "quality": "high",
+      "prompt": "A person seen from behind in a small empty rented office in the morning: a blank whiteboard, a few unopened boxes, a single desk, light pouring through tall windows, a mustard-ochre scarf. A new venture is starting."
+    },
+    {
+      "id": "life-shop",
+      "kind": "protagonist",
+      "file": "life-shop.webp",
+      "alt": "朝、小さな店のシャッターを上げる後ろ姿",
+      "quality": "high",
+      "prompt": "A person seen from behind raising the shutter of a small shop on a quiet street in the early morning, a blank wooden signboard without any text above the door, a mustard-ochre scarf, potted plants beside the entrance, soft morning light."
+    },
+    {
+      "id": "life-home",
+      "kind": "protagonist",
+      "file": "life-home.webp",
+      "alt": "新しい家の扉の前で鍵を持つ手元",
+      "quality": "high",
+      "prompt": "Close view of a hand holding a new house key in front of the wooden front door of a small house, a mustard-ochre cord on the wrist, a doormat and a potted plant, morning light. A home of their own."
+    },
+    {
+      "id": "home-city",
+      "kind": "life",
+      "file": "home-city.webp",
+      "alt": "都心の部屋の窓から見る夜景",
+      "quality": "high",
+      "prompt": "A small city apartment at night seen from inside: a window with a view of the city lights and towers, a desk lamp, a mustard-ochre scarf over a chair, a plant on the sill. Living in the city centre."
+    },
+    {
+      "id": "home-suburb",
+      "kind": "life",
+      "file": "home-suburb.webp",
+      "alt": "郊外の部屋の窓から見る昼の住宅地",
+      "quality": "high",
+      "prompt": "A bright suburban room in the daytime: a window looking out on rows of houses, small gardens and a park, a bicycle helmet on a shelf, a mustard-ochre scarf on a hook. Living in the suburbs."
+    },
+    {
+      "id": "home-country",
+      "kind": "life",
+      "file": "home-country.webp",
+      "alt": "地方の家の縁側と畑",
+      "quality": "high",
+      "prompt": "A wooden veranda of a countryside house in the morning: a cushion and a cup of tea, vegetable fields and hills beyond, a mustard-ochre scarf hung on a post, birdsong mood. Living in the countryside."
     }
   ]
 }
