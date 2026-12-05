@@ -84,7 +84,7 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
     options: {
       self: { label: '自分で看る', description: () => '次の6年は仕事の稼ぎが 0.7 倍' },
       facility: { label: '施設に頼む', description: () => '現金 −800万Cr' },
-      share: { label: 'きょうだいと分担する（対人5以上）', description: () => '現金 −300万Cr、次の3年は仕事の稼ぎが 0.85 倍' },
+      share: { label: '家族と分担する（対人5以上か、誰かと暮らしている）', description: () => '現金 −300万Cr、次の3年は仕事の稼ぎが 0.85 倍' },
     },
   },
   inherit: {
