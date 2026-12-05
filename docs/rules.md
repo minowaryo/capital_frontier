@@ -290,7 +290,7 @@
 | | | | バブル崩壊 (60%) | construction -40%, consumer -10% |
 | `rate_hike` | 1 | 中央銀行が利上げを示唆 | 利上げ実施 (70%) | construction -20%, tech -10%, consumer -5% |
 | | | | 据え置き (30%) | 全業種 +5% |
-| `consumer_boom` | 2 | 若年人口の増加と賃金上昇 | 消費拡大 (70%) | consumer +20%, construction +10% |
+| `consumer_boom` | 2 | 賃金上昇と消費意欲の高まり | 消費拡大 (70%) | consumer +20%, construction +10% |
 | | | | 期待外れ (30%) | consumer -5% |
 | `new_energy` | 2 | 次世代電池の量産試験が始まる | 量産化成功 (40%) | tech +20%, energy -30% |
 | | | | 量産化延期 (60%) | tech -5%, energy +5% |
@@ -311,6 +311,7 @@
 | `aging_society` | 2 | 出生率の低下が過去最低を更新 | 社会保障の見直しが決定 (70%) | consumer -5%, construction -5% |
 | | | | 子育て支援策で出生率が持ち直す (30%) | consumer +5% |
 
+- `consumer_boom` の前兆は「若年人口の増加と賃金上昇」から変更した（2026-12-05 ユーザー決定）。`aging_society`（出生率が過去最低）と同じ人生に出ると矛盾するため。
 - `pandemic` と `aging_society` は f1 の「人生の荒波」（`docs/superpowers/specs/2026-12-05-life-shock-events.md` §7、ユーザー採用）で追加。結果がそれぞれ時代の流れ（§9.1）と時代の転換（§9.2）を始める。
 
 - 国家効果の出現重み ×2 は §3.1 に挙げたイベントだけに掛かる。
