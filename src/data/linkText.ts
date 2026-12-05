@@ -18,6 +18,10 @@ export const FLAG_TEXT: Record<FlagId, { name: string }> = {
 /** A line added to an event's body when a flag made it happen, keyed `eventId:flagId`. */
 export const LINK_BODY_TEXT: Partial<Record<`${LifeEventId}:${FlagId}`, string>> = {
   'side_hit:mentored': '師の教えが生きた。',
+  'startup_invite:mentored': '師のもとで一緒に学んだ仲間だ。',
+  'startup_invite:city_network': '都心で知り合った仲間からの話だ。',
+  'mentor:city_network': '都心で広げた縁が、この出会いを運んできた。',
+  'regulars:shopkeeper': '店の評判を聞いて、遠くから通ってくれるらしい。',
   'inherit:cared': '親の世話を続けたあなたへのお礼に、と書き添えられていた。',
   'shop_offer:shopkeeper': '店を切り盛りした経験を買われたらしい。',
   'shop_offer:local_roots': '長く住んだ町の、顔なじみからの話だ。',
