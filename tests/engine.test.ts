@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { LIFE_EVENT_IDS, LIFE_EVENTS } from '../src/data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../src/data/lifeEventText.ts'
+import { LINK_BODY_TEXT } from '../src/data/linkText.ts'
+import { LINK_WEIGHTS } from '../src/data/links.ts'
 import { LOTTERY_EXPECTED_RETURN, LOTTERY_PRIZES } from '../src/data/possessions.ts'
 import { EVENTS, INDUSTRY_IDS, JOBS, ORIGINS, RANKS } from '../src/data/rules.ts'
 import {
@@ -1863,6 +1865,11 @@ describe('自分から選ぶ人生の行動（rules §15.11）', () => {
 
 describe('つながり：旗と線（rules §15.12）', () => {
   const flagsOf = (s: GameState) => s.player.flags.map((f) => f.id)
+
+  test('旗が呼んだ出来事に足す一言は、実際につながりのある組み合わせだけにある', () => {
+    const pairs = new Set(LINK_WEIGHTS.map((l) => `${l.eventId}:${l.flag}`))
+    for (const key of Object.keys(LINK_BODY_TEXT)) expect(pairs).toContain(key)
+  })
 
   test('師に学ぶと旗が立ち、副業が話題に・起業の誘いの重みが2倍になる', () => {
     const s = choose(withEvent(calm('novaria', (x) => (x.age = 30)), 'mentor'), 'change')
