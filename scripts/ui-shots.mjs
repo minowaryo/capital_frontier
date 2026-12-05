@@ -163,6 +163,18 @@ async function viewShot(cdp, vp, scene) {
  */
 const dialogShot = new Set()
 
+/** If a life decision dialog is open, record it once per viewport, then pick its first enabled option. */
+async function settleDialog(cdp, vp) {
+  if (!(await evaluate(cdp, `!!document.querySelector('[role="dialog"]')`))) return
+  if (vp && !dialogShot.has(vp.name)) {
+    dialogShot.add(vp.name)
+    await wait(300)
+    await viewShot(cdp, vp, '5-decision')
+  }
+  await evaluate(cdp, `document.querySelector('[role="dialog"] button:not(:disabled)')?.click()`)
+  await wait(300)
+}
+
 async function advance(cdp, vp) {
   // The first time a life decision appears on this viewport, record what the player sees.
   if (vp && !dialogShot.has(vp.name) && (await evaluate(cdp, `!!document.querySelector('[role="dialog"]')`))) {
@@ -219,11 +231,22 @@ async function run(cdp, vp) {
   await click(cdp, '買う')
   await advance(cdp)
   await wait(300)
+  // Shots of the play screen should show the screen, not a dialog on top (Fable confirm C-1).
+  await settleDialog(cdp, vp)
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '2-play-early')
   // The other tabs as the player sees them after a click.
   for (const [name, scene] of [['持ちもの', '2-tab-assets'], ['人生の行動', '2-tab-life'], ['時間と仕事', '2-tab-time']]) {
     await clickTab(cdp, name)
+    // On one column the tabs sit below the news and the result: bring them under the status bar.
+    await evaluate(
+      cdp,
+      `(() => {
+        const t = document.querySelector('[role="tablist"]')
+        const bar = document.querySelector('header')
+        if (t) window.scrollTo(0, t.getBoundingClientRect().top + window.scrollY - (bar ? bar.offsetHeight : 0) - 8)
+      })()`,
+    )
     await wait(300)
     await viewShot(cdp, vp, scene)
   }
@@ -238,6 +261,7 @@ async function run(cdp, vp) {
     await click(cdp, '言う')
     await clickTab(cdp, '株')
   }
+  await settleDialog(cdp, vp)
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '3-play-late')
 
