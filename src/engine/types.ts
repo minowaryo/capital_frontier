@@ -28,6 +28,10 @@ export interface ActiveEvent {
   omenAge: number
   /** Number of time advances left until the outcome is resolved. */
   leadRemaining: number
+  /** Outcome decided when the omen appears (world stream); hidden from the player. */
+  outcomeIndex: number
+  /** Outcome hinted at by the latest follow-up, or null before any follow-up. */
+  clueIndex: number | null
 }
 
 export type NewsKind = 'omen' | 'followup' | 'result' | 'economy'

@@ -54,6 +54,7 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
                 {pending.map((p) => (
                   <li key={p.eventId}>
                     「{p.omen}」 — あと{p.yearsLeft}年ほどで結果が出る
+                    {p.clue ? <div className={styles.muted}>最新の続報：{p.clue}</div> : null}
                   </li>
                 ))}
               </ul>
@@ -92,7 +93,7 @@ function FirstTurnHint() {
     <div className={styles.panel}>
       <h2>最初の3年</h2>
       <p className={styles.small}>
-        ニュースの前兆を読んで、上がりそうな業種の株を買う／下がりそうな業種を避けるのが基本です。学習して能力を4以上にすれば、年収の高い専門職に転職できます。
+        ニュースの前兆を読んで、上がりそうな業種の株を買う／下がりそうな業種を避けるのが基本です。6年先に結果が出る前兆には途中で「続報」が入り、結末の手掛かりになります（外れることもあります）。学習して能力を4以上にすれば、年収の高い専門職に転職できますが、学習費は能力が上がるほど高くなります。
       </p>
     </div>
   )

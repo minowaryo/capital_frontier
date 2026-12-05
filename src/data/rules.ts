@@ -28,6 +28,8 @@ export const PRICE_CHANGE_MIN = -0.6
 export const PRICE_CHANGE_MAX = 1.0
 
 export const OMEN_PROBABILITY = 0.6
+/** Probability that a follow-up hints at the true outcome (rules §10). */
+export const CLUE_ACCURACY = 0.75
 export const MAX_ACTIVE_EVENTS = 2
 /** An event cannot reappear while active or within this many turns of its last omen. */
 export const OMEN_COOLDOWN_TURNS = 3
@@ -198,12 +200,13 @@ export interface EventOutcome {
   /** Price modifier per industry for the resolving turn. */
   modifiers: Partial<Record<IndustryId, number>>
   forceRecession?: boolean
+  /** Follow-up headline that hints at this outcome (shown during the lead, rules §10). */
+  clue: string
 }
 
 export interface EventDef {
   lead: number
   omen: string
-  followup: string
   outcomes: EventOutcome[]
 }
 
@@ -218,81 +221,146 @@ export const EVENTS: Record<EventId, EventDef> = {
   ai_boom: {
     lead: 2,
     omen: '汎用AIの研究投資が急増',
-    followup: 'AI関連の研究発表が相次ぐ',
     outcomes: [
-      { text: '実用化に成功', probability: 0.5, modifiers: { tech: 0.4, energy: 0.1 } },
-      { text: '期待先行で失速', probability: 0.5, modifiers: { tech: -0.25 } },
+      {
+        text: '実用化に成功',
+        probability: 0.5,
+        modifiers: { tech: 0.4, energy: 0.1 },
+        clue: 'AIを導入した企業で生産性が大きく伸びたという報告が出る',
+      },
+      {
+        text: '期待先行で失速',
+        probability: 0.5,
+        modifiers: { tech: -0.25 },
+        clue: 'AIの実証実験で、期待ほどの成果が出ないという声が増える',
+      },
     ],
   },
   resource_crunch: {
     lead: 1,
     omen: '海外の主要産出国で資源の供給不安',
-    followup: '資源価格の先物に注目が集まる',
     outcomes: [
       {
         text: '供給不足が深刻化',
         probability: 0.6,
         modifiers: { energy: 0.35, consumer: -0.1, construction: -0.05 },
+        clue: '海外の産出国で輸出規制の議論が始まる',
       },
-      { text: '新規鉱床で解消', probability: 0.4, modifiers: { energy: -0.2 } },
+      {
+        text: '新規鉱床で解消',
+        probability: 0.4,
+        modifiers: { energy: -0.2 },
+        clue: '海外で大型の新規鉱床の探査が進む',
+      },
     ],
   },
   housing_heat: {
     lead: 2,
     omen: '住宅ローン残高が過去最高',
-    followup: '住宅価格の高騰がニュースで取り上げられる',
     outcomes: [
-      { text: '住宅バブルが継続', probability: 0.4, modifiers: { construction: 0.3 } },
-      { text: 'バブル崩壊', probability: 0.6, modifiers: { construction: -0.4, consumer: -0.1 } },
+      {
+        text: '住宅バブルが継続',
+        probability: 0.4,
+        modifiers: { construction: 0.3 },
+        clue: '住宅の購入希望者が依然として列をなす',
+      },
+      {
+        text: 'バブル崩壊',
+        probability: 0.6,
+        modifiers: { construction: -0.4, consumer: -0.1 },
+        clue: '住宅ローンの延滞率がじわりと上がり始める',
+      },
     ],
   },
   rate_hike: {
     lead: 1,
     omen: '中央銀行が利上げを示唆',
-    followup: '金融政策会合の日程が近づく',
     outcomes: [
       {
         text: '利上げを実施',
         probability: 0.7,
         modifiers: { construction: -0.2, tech: -0.1, consumer: -0.05 },
+        clue: '物価上昇が続き、中央銀行総裁が強気の発言',
       },
-      { text: '金利を据え置き', probability: 0.3, modifiers: ALL(0.05) },
+      {
+        text: '金利を据え置き',
+        probability: 0.3,
+        modifiers: ALL(0.05),
+        clue: '景気の減速を示す指標が相次ぐ',
+      },
     ],
   },
   consumer_boom: {
     lead: 2,
     omen: '若年人口の増加と賃金上昇',
-    followup: '新しい商業施設の出店計画が相次ぐ',
     outcomes: [
-      { text: '消費が拡大', probability: 0.7, modifiers: { consumer: 0.2, construction: 0.1 } },
-      { text: '期待外れに終わる', probability: 0.3, modifiers: { consumer: -0.05 } },
+      {
+        text: '消費が拡大',
+        probability: 0.7,
+        modifiers: { consumer: 0.2, construction: 0.1 },
+        clue: '新しい商業施設の売上が計画を上回る',
+      },
+      {
+        text: '期待外れに終わる',
+        probability: 0.3,
+        modifiers: { consumer: -0.05 },
+        clue: '若者の貯蓄志向が強まっているとの調査結果',
+      },
     ],
   },
   new_energy: {
     lead: 2,
     omen: '次世代電池の量産試験が始まる',
-    followup: '電池メーカー各社が工場用地を探している',
     outcomes: [
-      { text: '量産化に成功', probability: 0.4, modifiers: { tech: 0.2, energy: -0.3 } },
-      { text: '量産化が延期', probability: 0.6, modifiers: { tech: -0.05, energy: 0.05 } },
+      {
+        text: '量産化に成功',
+        probability: 0.4,
+        modifiers: { tech: 0.2, energy: -0.3 },
+        clue: '量産ラインの歩留まりが改善したと報じられる',
+      },
+      {
+        text: '量産化が延期',
+        probability: 0.6,
+        modifiers: { tech: -0.05, energy: 0.05 },
+        clue: '試験工場で品質問題が見つかったと報じられる',
+      },
     ],
   },
   financial_crisis: {
     lead: 1,
     omen: '大手金融機関の不良債権が報道',
-    followup: '金融当局が緊急の聞き取りを始める',
     outcomes: [
-      { text: '金融危機に発展', probability: 0.4, modifiers: ALL(-0.3), forceRecession: true },
-      { text: '公的支援で沈静化', probability: 0.6, modifiers: ALL(0.05) },
+      {
+        text: '金融危機に発展',
+        probability: 0.4,
+        modifiers: ALL(-0.3),
+        forceRecession: true,
+        clue: '他の金融機関にも不良債権が飛び火する',
+      },
+      {
+        text: '公的支援で沈静化',
+        probability: 0.6,
+        modifiers: ALL(0.05),
+        clue: '政府が金融機関への資本注入を検討',
+      },
     ],
   },
   infra_plan: {
     lead: 2,
     omen: '政府が大規模インフラ計画を検討',
-    followup: '国会で予算審議が続いている',
     outcomes: [
-      { text: '計画が承認', probability: 0.6, modifiers: { construction: 0.25, energy: 0.1 } },
-      { text: '財源不足で縮小', probability: 0.4, modifiers: { construction: -0.1 } },
+      {
+        text: '計画が承認',
+        probability: 0.6,
+        modifiers: { construction: 0.25, energy: 0.1 },
+        clue: '与党内で計画への支持が広がる',
+      },
+      {
+        text: '財源不足で縮小',
+        probability: 0.4,
+        modifiers: { construction: -0.1 },
+        clue: '財政赤字の拡大を懸念する声が強まる',
+      },
     ],
   },
 }

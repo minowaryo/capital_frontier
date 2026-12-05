@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { INDUSTRY_IDS, JOBS, ORIGINS } from '../src/data/rules.ts'
-import { annualLivingCost, annualSalary, applyAction, createGame, netWorth } from '../src/engine/game.ts'
+import { EVENTS, INDUSTRY_IDS, JOBS, ORIGINS } from '../src/data/rules.ts'
+import { annualLivingCost, annualSalary, applyAction, createGame, netWorth, pendingEvents } from '../src/engine/game.ts'
 import type { Action, EventRecord, GameState } from '../src/engine/types.ts'
 
 function act(state: GameState, action: Action): GameState {
@@ -257,6 +257,76 @@ describe('予測の答え合わせ（rules §12.2）', () => {
     // rate_hike: construction -20% is a wave, tech -10% / consumer -5% are not
     const hike = all.find((r) => r.eventId === 'rate_hike' && r.outcomeText === '利上げを実施')
     expect(hike?.waves.map((w) => w.industryId)).toEqual(['construction'])
+  })
+})
+
+describe('続報の手掛かり（rules §10）', () => {
+  test('続報はリード2のイベントだけに出て、文面はいずれかの結果の手掛かり', () => {
+    for (const seed of seeds) {
+      let s = createGame(seed)
+      while (!s.finished) {
+        s = act(s, { type: 'ADVANCE_TIME' })
+        for (const n of s.news.filter((x) => x.kind === 'followup')) {
+          const def = EVENTS[n.eventId!]
+          expect(def.lead).toBe(2)
+          expect(def.outcomes.map((o) => o.clue)).toContain(n.text)
+        }
+      }
+    }
+  })
+
+  test('公開前の結果は、画面に出すデータ（ニュース・結果待ちの前兆）に含まれない', () => {
+    for (const seed of seeds) {
+      let s = createGame(seed)
+      while (!s.finished) {
+        // Everything the UI shows about pending events comes from news and pendingEvents()
+        const visible = JSON.stringify([s.news, pendingEvents(s)])
+        for (const a of s.world.activeEvents) {
+          for (const o of EVENTS[a.eventId].outcomes) expect(visible).not.toContain(o.text)
+          for (const p of pendingEvents(s)) expect(Object.keys(p)).not.toContain('outcomeIndex')
+        }
+        // Before any follow-up, no clue is shown
+        for (const p of pendingEvents(s)) {
+          const active = s.world.activeEvents.find((a) => a.eventId === p.eventId)!
+          if (active.clueIndex === null) expect(p.clue).toBeNull()
+        }
+        s = act(s, { type: 'ADVANCE_TIME' })
+      }
+    }
+  })
+
+  test('続報の手掛かりは約75%の確率で実際の結果を指す', () => {
+    let hits = 0
+    let total = 0
+    for (let i = 0; i < 400; i++) {
+      let s = createGame(`clue-${i}`)
+      while (!s.finished) {
+        const clues = new Map(s.world.activeEvents.filter((a) => a.leadRemaining === 1 && a.clueIndex !== null).map((a) => [a.eventId, a.clueIndex!]))
+        s = act(s, { type: 'ADVANCE_TIME' })
+        for (const r of s.eventRecords.filter((x) => x.resolvedAge === s.age && clues.has(x.eventId))) {
+          const outs = EVENTS[r.eventId].outcomes
+          total++
+          if (outs[clues.get(r.eventId)!].text === r.outcomeText) hits++
+        }
+      }
+    }
+    expect(total).toBeGreaterThan(500)
+    expect(hits / total).toBeGreaterThan(0.7)
+    expect(hits / total).toBeLessThan(0.8)
+  })
+
+  test('結果の出現率は表の確率どおり（手掛かりの導入で偏らない）', () => {
+    let crisis = 0
+    let n = 0
+    for (let i = 0; i < 600; i++) {
+      for (const r of playToEnd(createGame(`dist-${i}`)).eventRecords) {
+        if (r.eventId !== 'housing_heat') continue
+        n++
+        if (r.outcomeText === 'バブル崩壊') crisis++
+      }
+    }
+    expect(n).toBeGreaterThan(300)
+    expect(Math.abs(crisis / n - 0.6)).toBeLessThan(0.07)
   })
 })
 

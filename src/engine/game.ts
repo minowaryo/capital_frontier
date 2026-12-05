@@ -1,5 +1,6 @@
 // Pure game engine for Prototype 0.01. See docs/rules.md for every rule referenced here.
 import {
+  CLUE_ACCURACY,
   DEBT_INTEREST_RATE,
   ECONOMY,
   ECONOMY_ORDER,
@@ -325,11 +326,20 @@ function advanceTime(state: GameState): GameState {
     const def = EVENTS[active.eventId]
     const remaining = active.leadRemaining - 1
     if (remaining > 0) {
-      stillActive.push({ ...active, leadRemaining: remaining })
-      news.push({ kind: 'followup', eventId: active.eventId, text: def.followup, omenText: def.omen })
+      // Follow-up: hints at the true outcome with probability CLUE_ACCURACY, otherwise at another one.
+      const others = def.outcomes.map((_, i) => i).filter((i) => i !== active.outcomeIndex)
+      const clueIndex =
+        rng.next() < CLUE_ACCURACY || others.length === 0 ? active.outcomeIndex : others[rng.int(others.length)]
+      stillActive.push({ ...active, leadRemaining: remaining, clueIndex })
+      news.push({
+        kind: 'followup',
+        eventId: active.eventId,
+        text: def.outcomes[clueIndex].clue,
+        omenText: def.omen,
+      })
       continue
     }
-    const outcome = def.outcomes[rng.weightedIndex(def.outcomes.map((o) => o.probability))]
+    const outcome = def.outcomes[active.outcomeIndex]
     for (const [id, mod] of Object.entries(outcome.modifiers) as [IndustryId, number][]) {
       eventMods[id] += mod
     }
@@ -449,7 +459,9 @@ function drawOmen(world: WorldState, rng: Rng, age: number, forced: boolean): Ne
   const weights = NATIONS[world.nationId].eventWeight
   const eventId = rng.weighted(candidates.map((id) => [id, weights[id] ?? 1] as const))
   const def = EVENTS[eventId]
-  world.activeEvents.push({ eventId, omenAge: age, leadRemaining: def.lead })
+  // The outcome is decided now so that follow-ups can hint at it (rules §10).
+  const outcomeIndex = rng.weightedIndex(def.outcomes.map((o) => o.probability))
+  world.activeEvents.push({ eventId, omenAge: age, leadRemaining: def.lead, outcomeIndex, clueIndex: null })
   world.omenHistory.push({ eventId, age })
   return { kind: 'omen', eventId, text: def.omen }
 }
@@ -493,10 +505,14 @@ function clamp(v: number, min: number, max: number): number {
 }
 
 /** Lookup used by the UI to show which omens are pending and when they resolve. */
-export function pendingEvents(state: GameState): { eventId: EventId; omen: string; yearsLeft: number }[] {
+export function pendingEvents(
+  state: GameState,
+): { eventId: EventId; omen: string; yearsLeft: number; clue: string | null }[] {
   return state.world.activeEvents.map((a) => ({
     eventId: a.eventId,
     omen: EVENTS[a.eventId].omen,
     yearsLeft: a.leadRemaining * YEARS_PER_TURN,
+    // Only the follow-up text the player has already seen; never the hidden outcome.
+    clue: a.clueIndex === null ? null : EVENTS[a.eventId].outcomes[a.clueIndex].clue,
   }))
 }
