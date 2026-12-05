@@ -255,6 +255,8 @@ export interface TurnRecord {
 }
 
 export interface LifeLogEntry {
+  /** 'self': the player's own choices and life; 'world': event outcomes and eras (for folding on screen). */
+  kind: 'self' | 'world'
   age: number
   text: string
 }

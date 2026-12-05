@@ -2154,3 +2154,19 @@ describe('Fable §15 レビューの再発防止', () => {
     }
   }, 60_000)
 })
+
+describe('人生の記録の区分', () => {
+  test('前兆の結末・時代の流れと転換は world、自分の選択や暮らしは self', () => {
+    let worlds = 0
+    for (const seed of seeds) {
+      const s = playToEnd(createGame(seed))
+      for (const e of s.lifeLog) {
+        const isWorld = /年前の「|^時代の流れ「|^時代の転換「|の段階に入った$|の結末を見ないまま/.test(e.text)
+        expect(e.kind).toBe(isWorld ? 'world' : 'self')
+        if (isWorld) worlds++
+      }
+      expect(s.lifeLog[0].kind).toBe('self')
+    }
+    expect(worlds).toBeGreaterThan(0)
+  })
+})

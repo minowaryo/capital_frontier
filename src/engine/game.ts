@@ -688,6 +688,7 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
   state.personalRng = personalRng.state
   state.history.push(record(state))
   state.lifeLog.push({
+    kind: 'self',
     age: START_AGE,
     text: `${NATIONS[nationId].name}の${origin.name}に生まれ、${REGIONS[ORIGIN_REGION[originId]].name}で事務職として社会に出た`,
   })
@@ -828,13 +829,13 @@ function buyAsset(state: GameState, assetId: string): ActionResult {
   np.cash -= cost
   if (assetId === 'home') {
     np.home = { boughtAge: state.age, price: cost }
-    next.lifeLog.push({ age: state.age, text: `${num(cost)}万Crで家を買った` })
+    next.lifeLog.push({ kind: 'self', age: state.age, text: `${num(cost)}万Crで家を買った` })
   } else if (assetId === 'pc') {
     np.pcTurnsLeft = PC_TURNS
   } else if (isShop(assetId)) {
     np.shop = { shopId: assetId, openedAge: state.age, reputation: openingReputation(np, assetId, SHOPS[assetId].reputation.start) }
     raiseFlag(next, 'shopkeeper', null)
-    next.lifeLog.push({ age: state.age, text: `${SHOPS[assetId].name}を開いた` })
+    next.lifeLog.push({ kind: 'self', age: state.age, text: `${SHOPS[assetId].name}を開いた` })
   }
   return { ok: true, state: next }
 }
@@ -850,7 +851,7 @@ function sellAsset(state: GameState, assetId: string): ActionResult {
     const value = homeSellValue(state)!
     next.player.cash += value
     next.player.home = null
-    next.lifeLog.push({ age: state.age, text: `家を${num(value)}万Crで売った` })
+    next.lifeLog.push({ kind: 'self', age: state.age, text: `家を${num(value)}万Crで売った` })
   } else {
     closeShop(next)
   }
@@ -865,7 +866,7 @@ function closeShop(state: GameState) {
   p.cash += shopValue(state)!
   p.plan = { ...p.plan, work: p.plan.work + p.plan.shop, shop: 0 }
   p.shop = null
-  state.lifeLog.push({ age: state.age, text: `${def.name}を閉めた` })
+  state.lifeLog.push({ kind: 'self', age: state.age, text: `${def.name}を閉めた` })
 }
 
 function buyLottery(state: GameState, stake: number): ActionResult {
@@ -917,7 +918,7 @@ function lifeAction(state: GameState, actionId: string, option: string | undefin
       np.network -= Math.floor(p.network * MOVE_NETWORK_LOSS)
       np.region = option
       np.regionTurns = 0
-      next.lifeLog.push({ age, text: `${REGIONS[p.region].name}から${REGIONS[option].name}に引っ越した` })
+      next.lifeLog.push({ kind: 'self', age, text: `${REGIONS[p.region].name}から${REGIONS[option].name}に引っ越した` })
       break
     }
     case 'seek_partner': {
@@ -960,7 +961,7 @@ function lifeAction(state: GameState, actionId: string, option: string | undefin
         if (p.exerciseTurns >= FIT_TURNS) np.fitTurnsLeft = FIT_AFTER_TURNS
         np.exerciseTurns = 0
       }
-      next.lifeLog.push({ age, text: np.exercising ? '運動の習慣を始めた' : '運動の習慣をやめた' })
+      next.lifeLog.push({ kind: 'self', age, text: np.exercising ? '運動の習慣を始めた' : '運動の習慣をやめた' })
       break
     }
   }
@@ -983,7 +984,7 @@ function changeJob(state: GameState, jobId: string): ActionResult {
     return fail('JOB_REQUIREMENT_NOT_MET', `${JOBS[jobId].name}には${requirementMessage(jobId)}以上が必要です`)
   }
   const next = structuredClone(state)
-  next.lifeLog.push({ age: state.age, text: `${JOBS[state.player.jobId].name}から${JOBS[jobId].name}に転職` })
+  next.lifeLog.push({ kind: 'self', age: state.age, text: `${JOBS[state.player.jobId].name}から${JOBS[jobId].name}に転職` })
   // Changing jobs drops one rank and resets the career hours (rules §5.2).
   next.player.jobId = jobId
   next.player.rank = Math.max(0, state.player.rank - 1)
@@ -1013,25 +1014,25 @@ function resolveDecision(state: GameState, optionId: string, jobId: string | und
   switch (`${decision.kind}:${optionId}`) {
     case 'layoff:reemploy':
       setJob('clerk', 0, 0)
-      next.lifeLog.push({ age, text: '事務職として再就職した' })
+      next.lifeLog.push({ kind: 'self', age, text: '事務職として再就職した' })
       break
     case 'layoff:retrain':
       // Unemployed until the next time advance ends, then clerk (rules §10.3).
       setJob('unemployed', 0, 0)
       p.retraining = true
-      next.lifeLog.push({ age, text: '仕事を離れて学び直すことにした' })
+      next.lifeLog.push({ kind: 'self', age, text: '仕事を離れて学び直すことにした' })
       break
     case 'layoff:independent':
       setJob('independent', 0, 0)
-      next.lifeLog.push({ age, text: '副業を本業にして独立した' })
+      next.lifeLog.push({ kind: 'self', age, text: '副業を本業にして独立した' })
       break
     case 'offer:accept':
       // Keeps the rank; career hours set to that rank's threshold (rules §10.3).
-      next.lifeLog.push({ age, text: `誘いを受け、${JOBS[p.jobId].name}から${JOBS[option.jobId!].name}に移った` })
+      next.lifeLog.push({ kind: 'self', age, text: `誘いを受け、${JOBS[p.jobId].name}から${JOBS[option.jobId!].name}に移った` })
       setJob(option.jobId!, p.rank, RANKS[p.rank].careerPoints)
       break
     case 'offer:decline':
-      next.lifeLog.push({ age, text: '引き抜きの誘いを断った' })
+      next.lifeLog.push({ kind: 'self', age, text: '引き抜きの誘いを断った' })
       break
   }
   // Resolving a layoff or accepting an offer is this turn's job change (closes the reemploy-then-switch-back loophole).
@@ -1088,7 +1089,7 @@ function resolveLifeEvent(state: GameState, decision: PendingDecision, optionId:
   const p = next.player
   const age = state.age
   const text = LIFE_EVENT_TEXT[eventId]
-  next.lifeLog.push({ age, text: `${text.title}：${text.options[optionId]?.label ?? optionId}` })
+  next.lifeLog.push({ kind: 'self', age, text: `${text.title}：${text.options[optionId]?.label ?? optionId}` })
   const entry = p.lifeEvents.findLast((e) => e.eventId === eventId && e.optionId === null)
   if (entry) entry.optionId = optionId
   const flag = OPTION_FLAGS[`${eventId}:${optionId}`]
@@ -1263,7 +1264,7 @@ function advanceTime(state: GameState): GameState {
   )
   const skillUps: SkillId[] = Array.from({ length: gainStudyXp(next, studyXp) }, () => focus)
   if (skillUps.length > 0) {
-    next.lifeLog.push({ age: fromAge, text: `${SKILLS[focus].name}を学び、${player.skills[focus]} になった` })
+    next.lifeLog.push({ kind: 'self', age: fromAge, text: `${SKILLS[focus].name}を学び、${player.skills[focus]} になった` })
   }
   player.network = Math.min(
     NETWORK_MAX,
@@ -1280,7 +1281,7 @@ function advanceTime(state: GameState): GameState {
         player.peakRank = player.rank
         player.peakRankJobId = player.jobId
       }
-      next.lifeLog.push({ age: toAge, text: `${JOBS[player.jobId].name}で${r.name}に昇進した` })
+      next.lifeLog.push({ kind: 'self', age: toAge, text: `${JOBS[player.jobId].name}で${r.name}に昇進した` })
     }
   }
   const reputationBefore = player.shop?.reputation ?? 0
@@ -1316,7 +1317,7 @@ function advanceTime(state: GameState): GameState {
       s.turnsToNext = s.stage < def.stages.length ? def.stages[s.stage - 1].turns : null
       const stage = def.stages[s.stage - 1]
       news.push({ kind: 'shift', shiftId: s.shiftId, text: `${def.name}が「${stage.name}」の段階に入った` })
-      next.lifeLog.push({ age: toAge, text: `${def.name}が「${stage.name}」の段階に入った` })
+      next.lifeLog.push({ kind: 'world', age: toAge, text: `${def.name}が「${stage.name}」の段階に入った` })
       const rec = openEraRecord(next, 'shift', s.shiftId)
       if (rec) rec.stage = s.stage
     } else if (s.turnsToNext === 1) {
@@ -1361,6 +1362,7 @@ function advanceTime(state: GameState): GameState {
     const exposure = exposureText(state, outcome.modifiers)
     const seen = exposure !== '' && next.lifeLog.some((e) => e.text.endsWith(exposure))
     next.lifeLog.push({
+      kind: 'world',
       age: toAge,
       text: `${yearsAgo}年前の「${def.omen}」→ ${outcome.text}${seen ? '' : exposure}`,
     })
@@ -1427,10 +1429,10 @@ function advanceTime(state: GameState): GameState {
         Math.floor((PARTNER_INCOME_MIN + u * (PARTNER_INCOME_MAX - PARTNER_INCOME_MIN)) / 10) * 10
       player.partner = { status: 'living', since: toAge, income }
       raiseFlag(next, 'partnered', null, toAge)
-      next.lifeLog.push({ age: toAge, text: '一緒に暮らそうと言い、二人で暮らし始めた' })
+      next.lifeLog.push({ kind: 'self', age: toAge, text: '一緒に暮らそうと言い、二人で暮らし始めた' })
     } else {
       player.proposeWait = PROPOSE_RETRY_TURNS + 1
-      next.lifeLog.push({ age: toAge, text: '一緒に暮らそうと言ったが、まだ早いと言われた' })
+      next.lifeLog.push({ kind: 'self', age: toAge, text: '一緒に暮らそうと言ったが、まだ早いと言われた' })
     }
   }
   const { layoff: layoffRoll, offer: offerRoll } = rolls
@@ -1453,7 +1455,7 @@ function advanceTime(state: GameState): GameState {
       player.rank = 0
       player.careerPoints = 0
       news.push({ kind: 'personal', text: `勤め先の人員削減で、${JOBS[lost].name}の職を失った` })
-      next.lifeLog.push({ age: toAge, text: `${JOBS[lost].name}の職を失った` })
+      next.lifeLog.push({ kind: 'self', age: toAge, text: `${JOBS[lost].name}の職を失った` })
     } else if (offers.length > 0 && offerRoll < offerChance(player)) {
       const best = offers.reduce((a, b) => (salaryAt(next, b, player.rank) > salaryAt(next, a, player.rank) ? b : a))
       player.decision = {
@@ -1512,19 +1514,19 @@ function advanceTime(state: GameState): GameState {
     player.jobId = 'clerk'
     player.rank = 0
     player.careerPoints = 0
-    next.lifeLog.push({ age: toAge, text: '学び直しを終え、事務職として働き始めた' })
+    next.lifeLog.push({ kind: 'self', age: toAge, text: '学び直しを終え、事務職として働き始めた' })
   }
   if (!retired && isRetired(toAge)) {
-    next.lifeLog.push({ age: toAge, text: `${JOBS[player.jobId].name}を退き、年金生活に入った` })
+    next.lifeLog.push({ kind: 'self', age: toAge, text: `${JOBS[player.jobId].name}を退き、年金生活に入った` })
   }
   checkMilestones(next, { dividends, sideIncome, livingCost, beforeRetirement: !retired })
   if (toAge >= END_AGE) {
     next.finished = true
     player.decision = null
     for (const active of world.activeEvents) {
-      next.lifeLog.push({ age: toAge, text: `「${EVENTS[active.eventId].omen}」の結末を見ないまま人生を終えた` })
+      next.lifeLog.push({ kind: 'world', age: toAge, text: `「${EVENTS[active.eventId].omen}」の結末を見ないまま人生を終えた` })
     }
-    next.lifeLog.push({ age: toAge, text: '80歳で人生の幕を閉じた' })
+    next.lifeLog.push({ kind: 'self', age: toAge, text: '80歳で人生の幕を閉じた' })
   }
 
   next.worldRng = rng.state
@@ -1602,7 +1604,7 @@ function settleLottery(state: GameState, roll: number) {
       const payout = floorAmount(stake * prize.multiplier)
       p.cash += payout
       p.luck.lotteryWon += payout
-      if (prize.multiplier >= 5) state.lifeLog.push({ age: state.age, text: `宝くじの${prize.name}が当たった（${num(payout)}万Cr）` })
+      if (prize.multiplier >= 5) state.lifeLog.push({ kind: 'self', age: state.age, text: `宝くじの${prize.name}が当たった（${num(payout)}万Cr）` })
       return { stake, payout, prize: prize.name }
     }
   }
@@ -1629,6 +1631,7 @@ function settleInvestment(state: GameState, age: number) {
     raiseFlag(state, 'angel', 'startup_invite', age)
   }
   state.lifeLog.push({
+    kind: 'self',
     age,
     text:
       multiplier === 0
@@ -1799,7 +1802,7 @@ function startTrend(state: GameState, trendId: TrendId, age: number, news: NewsI
     state.eras.push({ kind: 'trend', id: trendId, startAge: age, endAge: null, stage: 1, jobIds: [], impact: 0 })
   }
   news.push({ kind: 'trend', trendId, text: `${TRENDS[trendId].name}が始まった` })
-  state.lifeLog.push({ age, text: `時代の流れ「${TRENDS[trendId].name}」が始まった` })
+  state.lifeLog.push({ kind: 'world', age, text: `時代の流れ「${TRENDS[trendId].name}」が始まった` })
 }
 
 function startShift(state: GameState, shiftId: ShiftId, age: number, news: NewsItem[]) {
@@ -1813,7 +1816,7 @@ function startShift(state: GameState, shiftId: ShiftId, age: number, news: NewsI
   })
   state.eras.push({ kind: 'shift', id: shiftId, startAge: age, endAge: null, stage: 1, jobIds: [], impact: 0 })
   news.push({ kind: 'shift', shiftId, text: `時代が変わる：${def.name}（${def.stages[0].name}）が始まった` })
-  state.lifeLog.push({ age, text: `時代の転換「${def.name}」が始まった` })
+  state.lifeLog.push({ kind: 'world', age, text: `時代の転換「${def.name}」が始まった` })
 }
 
 /**
