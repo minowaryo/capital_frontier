@@ -361,9 +361,13 @@ function advanceTime(state: GameState): GameState {
     })
   }
 
-  // 8. Next omen (only while fewer than MAX_ACTIVE_EVENTS are running).
-  const omen = drawOmen(world, rng, fromAge, false)
-  if (omen) news.push(omen)
+  // 8. Next omen (only while fewer than MAX_ACTIVE_EVENTS are running, never on the final turn).
+  // The omen's age is the age at which the player first sees it (after step 9).
+  const toAge = fromAge + YEARS_PER_TURN
+  if (toAge < END_AGE) {
+    const omen = drawOmen(world, rng, toAge, false)
+    if (omen) news.push(omen)
+  }
 
   // 9. Age and per-turn counters.
   next.age = fromAge + YEARS_PER_TURN
@@ -416,7 +420,7 @@ function drawOmen(world: WorldState, rng: Rng, age: number, forced: boolean): Ne
   const candidates = EVENT_IDS.filter(
     (id) =>
       !world.activeEvents.some((a) => a.eventId === id) &&
-      !world.omenHistory.some((h) => h.eventId === id && age - h.age < cooldownYears),
+      !world.omenHistory.some((h) => h.eventId === id && age - h.age <= cooldownYears),
   )
   if (candidates.length === 0) return null
 

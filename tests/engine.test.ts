@@ -186,6 +186,61 @@ describe('不変条件（rules §13）', () => {
   })
 })
 
+describe('前兆のタイミング（rules §8, §10）', () => {
+  test('結末の「◯年前」は前兆を見た年齢から数え、リード1なら3年・リード2なら6年', () => {
+    for (const seed of seeds) {
+      let s = createGame(seed)
+      while (!s.finished) {
+        const leads = new Map(s.world.activeEvents.map((a) => [a.eventId, a.leadRemaining]))
+        s = act(s, { type: 'ADVANCE_TIME' })
+        for (const n of s.news.filter((x) => x.kind === 'result')) {
+          // Every result was visible for exactly `lead` turns, so yearsAgo = lead * 3
+          const omenAge = s.age - n.yearsAgo!
+          expect(s.history.some((h) => h.age === omenAge)).toBe(true)
+          expect(leads.get(n.eventId!)).toBe(1)
+          expect([3, 6]).toContain(n.yearsAgo)
+        }
+      }
+    }
+  })
+
+  test('時間進行中に出た前兆の年齢は、進行後の年齢（プレイヤーが見た年齢）になる', () => {
+    for (const seed of seeds) {
+      let s = createGame(seed)
+      while (!s.finished) {
+        s = act(s, { type: 'ADVANCE_TIME' })
+        for (const omen of s.news.filter((n) => n.kind === 'omen')) {
+          const active = s.world.activeEvents.find((a) => a.eventId === omen.eventId)!
+          expect(active.omenAge).toBe(s.age)
+        }
+      }
+    }
+  })
+
+  test('同じイベントの前兆は、前回の前兆から9年以内には再び出ない', () => {
+    for (const seed of seeds) {
+      const s = playToEnd(createGame(seed))
+      const lastSeen = new Map<string, number>()
+      for (const h of s.world.omenHistory) {
+        const prev = lastSeen.get(h.eventId)
+        if (prev !== undefined) expect(h.age - prev).toBeGreaterThan(9)
+        lastSeen.set(h.eventId, h.age)
+      }
+    }
+  })
+
+  test('80歳に達する最終ターンでは新しい前兆を抽選しない', () => {
+    for (const seed of seeds) {
+      let s = createGame(seed)
+      while (s.age < 77) s = act(s, { type: 'ADVANCE_TIME' })
+      const last = act(s, { type: 'ADVANCE_TIME' })
+      expect(last.finished).toBe(true)
+      expect(last.news.filter((n) => n.kind === 'omen')).toHaveLength(0)
+      expect(last.world.omenHistory).toHaveLength(s.world.omenHistory.length)
+    }
+  })
+})
+
 describe('行動の拒否（rules §11）', () => {
   const s = createGame('reject')
 
