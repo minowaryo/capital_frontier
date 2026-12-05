@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { applyAction, createGame, homePrice, lifeEventDecision } from '../src/engine/game.ts'
-import { stateChanges } from '../src/engine/changes.ts'
+import { applyAction, createGame, lifeEventDecision, tilePrice } from '../src/engine/game.ts'
+import { stateChanges, townChanges } from '../src/engine/changes.ts'
 import type { Action, GameState, LifeEventId } from '../src/engine/types.ts'
 
 function act(state: GameState, action: Action): GameState {
@@ -53,14 +53,20 @@ describe('選んだ結果の差分（P3-6）', () => {
     ])
   })
 
-  test('家を買うと、現金の減り・持ち家・達成が差分になる', () => {
+  test('住宅地のマスを買って住むと、現金の減り・持ち家・達成が差分になり、マスの変化は町の差分に出る', () => {
     const before = base()
-    const price = homePrice(before)
-    expect(stateChanges(before, act(before, { type: 'BUY_ASSET', assetId: 'home' }))).toEqual([
-      { kind: 'cash', delta: -price },
+    const price = tilePrice(before, 1)
+    const bought = act(before, { type: 'TOWN_ACTION', tileId: 1, op: 'buy' })
+    expect(stateChanges(before, bought)).toEqual([{ kind: 'cash', delta: -price }])
+    expect(townChanges(before, bought)).toEqual([{ kind: 'tile', tileId: 1, from: null, to: 'none' }])
+    const lived = act(bought, { type: 'TOWN_ACTION', tileId: 1, op: 'live' })
+    expect(stateChanges(bought, lived)).toEqual([
       { kind: 'home', owned: true },
       { kind: 'milestone', id: 'home_owner' },
     ])
+    expect(townChanges(bought, lived)).toEqual([{ kind: 'tile', tileId: 1, from: 'none', to: 'live' }])
+    const repaired = act(lived, { type: 'TOWN_ACTION', tileId: 1, op: 'repair' })
+    expect(townChanges(lived, repaired)).toEqual([{ kind: 'tileDamage', tileId: 1, delta: -20 }])
   })
 
   test('師に学ぶと、能力・人脈など動いた値がそれぞれ差分になる', () => {

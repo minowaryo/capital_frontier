@@ -78,6 +78,11 @@ export type LifeEventId =
 export type LifeEventSize = 'small' | 'big' | 'mega'
 /** Where the player lives (rules §15.11). */
 export type RegionId = 'city' | 'suburb' | 'rural'
+/** Districts of the home town's grid (rules §16.1). */
+export type DistrictId = 'station' | 'shops' | 'homes' | 'factory' | 'outskirts' | 'vacant'
+/** What the player does with an owned tile (rules §16.4). */
+export type TileUse = 'none' | 'live' | 'rent'
+export type TownOp = 'buy' | 'sell' | 'live' | 'rent' | 'stop_rent' | 'repair'
 /** Self-chosen life actions (rules §15.11). */
 export type LifeActionId = 'move' | 'seek_partner' | 'propose' | 'checkup' | 'exercise'
 /** Marks left by choices that change later events (rules §15.12). */
@@ -230,6 +235,8 @@ export interface TurnReport {
   /** Partner's income (or partner pension) for these 3 years. */
   partnerIncome: number
   shop: ShopReport | null
+  /** Rent received and each owned tile's change (rules §16.4.2). */
+  town: { rent: number; tiles: TileReport[] }
   lottery: { stake: number; payout: number; prize: string | null } | null
   investment: { amount: number; payout: number; multiplier: number } | null
   /** Result of proposing this turn, or null when nobody proposed. */
@@ -336,9 +343,32 @@ export interface Modifier {
   turnsLeft: number
 }
 
+/** @deprecated the tile the player lives in (rules §16.4); kept in step with `tiles` until the town screen replaces it. */
 export interface OwnedHome {
   boughtAge: number
   price: number
+}
+
+/** A tile of the town the player owns (rules §16). */
+export interface OwnedTile {
+  /** Index in TOWN_LAYOUT: row × 6 + column. */
+  tileId: number
+  boughtAge: number
+  /** Cash paid for it. */
+  price: number
+  /** 0–100 (rules §16.4). */
+  damage: number
+  use: TileUse
+}
+
+/** One owned tile over a time advance (rules §16.4.2). */
+export interface TileReport {
+  tileId: number
+  rent: number
+  damageBefore: number
+  damageAfter: number
+  priceBefore: number
+  priceAfter: number
 }
 
 export interface OwnedShop {
@@ -443,7 +473,10 @@ export interface PlayerState {
   costBasis: Holdings
   /** Lifetime dividends received per industry (for the stock screen). */
   dividendsReceived: Holdings
+  /** @deprecated mirrors the tile lived in (see `tiles`); null when renting a home. */
   home: OwnedHome | null
+  /** Tiles owned, at most MAX_TILES (rules §16.3). */
+  tiles: OwnedTile[]
   /** Turns of PC use left (0 = none usable). */
   pcTurnsLeft: number
   shop: OwnedShop | null
@@ -523,6 +556,7 @@ export type Action =
   | { type: 'BUY_ASSET'; assetId: string }
   | { type: 'SELL_ASSET'; assetId: string }
   | { type: 'BUY_LOTTERY'; stake: number }
+  | { type: 'TOWN_ACTION'; tileId: number; op: string }
   /** `option`: the region for move, 'start' / 'stop' for exercise. */
   | { type: 'LIFE_ACTION'; actionId: string; option?: string }
   | { type: 'CHANGE_JOB'; jobId: string }
@@ -563,6 +597,13 @@ export type ErrorCode =
   | 'ALREADY_DONE'
   | 'ACTION_UNAVAILABLE'
   | 'HOME_OWNED'
+  | 'UNKNOWN_TILE'
+  | 'ALREADY_OWNED'
+  | 'TILE_LIMIT'
+  | 'JUST_BOUGHT'
+  | 'NO_BUILDING'
+  | 'TILE_OWNED'
+  | 'UNKNOWN_OP'
   | 'UNKNOWN_REGION'
   | 'SAME_REGION'
 

@@ -2,13 +2,9 @@
 // Values are provisional and mirror the spec; rules.md takes them over once adopted.
 import type { IndustryId, ShiftId, ShopId, SkillId, TrendId } from '../engine/types.ts'
 
-// --- Home (spec §2) ---
-/** Home price = floor(HOME_BASE_PRICE × construction price / 100 × nation living-cost multiplier). */
-export const HOME_BASE_PRICE = 1500
-/** Living cost multiplier while owning a home (no rent). */
+// --- Home: living in an owned tile of the town (rules §16.4; tile prices are in town.ts) ---
+/** Living cost multiplier while living in an owned tile (no rent). */
 export const HOME_LIVING_MULTIPLIER = 0.75
-/** Share of the home value lost when selling. */
-export const HOME_SELL_FEE = 0.05
 
 // --- Work PC (spec §2) ---
 export const PC_PRICE = 150

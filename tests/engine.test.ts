@@ -5,6 +5,7 @@ import { LINK_BODY_TEXT } from '../src/data/linkText.ts'
 import { LINE_ONLY_LINKS, LINK_WEIGHTS } from '../src/data/links.ts'
 import { LOTTERY_EXPECTED_RETURN, LOTTERY_PRIZES, SHOPS } from '../src/data/possessions.ts'
 import { EVENTS, INDUSTRY_IDS, JOBS, ORIGINS, RANKS } from '../src/data/rules.ts'
+import { TOWN_LAYOUT } from '../src/data/town.ts'
 import {
   annualSalary,
   applyAction,
@@ -13,7 +14,10 @@ import {
   createGame,
   currentEras,
   eraEffects,
+  districtPrice,
   homePrice,
+  repairCost,
+  tilePrice,
   industryParams,
   activeFlags,
   investmentView,
@@ -1234,39 +1238,14 @@ describe('持ち時間の店の区分（rules §15.1）', () => {
 })
 
 describe('持ちもの（rules §15.2）', () => {
-  test('持ち家の値段は floor(1500 × 建設・不動産の株価 / 100 × 国家の生活費倍率)', () => {
-    for (const [nation, multiplierTenths] of [['novaria', 10], ['verdia', 12]] as const) {
-      const s = calm(nation, (x) => (x.world.prices.construction = 137))
-      // Integer arithmetic: 1500 × 137 × (m/10) / 100
-      expect(homePrice(s)).toBe(Math.floor((1500 * 137 * multiplierTenths) / 1000))
-    }
-  })
-
-  test('家を買うと現金が値段だけ減り、純資産は変わらず、生活費が0.75倍になる。2軒目は買えない', () => {
-    const s = calm('verdia', (x) => (x.player.cash = 5000))
-    const price = homePrice(s)
-    const owned = act(s, { type: 'BUY_ASSET', assetId: 'home' })
-    expect(owned.player.cash).toBe(5000 - price)
-    expect(netWorth(owned)).toBe(netWorth(s))
-    expect(errorCode(owned, { type: 'BUY_ASSET', assetId: 'home' })).toBe('ASSET_LIMIT')
-    // verdia living 1.2: floor(200 × 1.2 × 0.75) = 180 a year
-    expect(advance(owned).lastReport!.livingCost).toBe(180 * 3)
-  })
-
-  test('家を売ると評価額の95%（切り捨て）が入る。持っていなければ売れない', () => {
+  test('持ち家は町のマスに置き換わり、家としては売り買いできない（rules §16.3）', () => {
     const s = calm('novaria', (x) => (x.player.cash = 5000))
-    expect(errorCode(s, { type: 'SELL_ASSET', assetId: 'home' })).toBe('NOT_OWNED')
-    const owned = act(s, { type: 'BUY_ASSET', assetId: 'home' })
-    owned.world.prices.construction = 211
-    const value = Math.floor((1500 * 211) / 100)
-    const sold = act(owned, { type: 'SELL_ASSET', assetId: 'home' })
-    expect(sold.player.cash).toBe(owned.player.cash + Math.floor((value * 95) / 100))
-    expect(sold.player.home).toBeNull()
+    expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'home' })).toBe('UNKNOWN_ASSET')
+    expect(errorCode(s, { type: 'SELL_ASSET', assetId: 'home' })).toBe('UNKNOWN_ASSET')
   })
 
   test('現金が足りない・存在しない持ちものは拒否され、状態は変わらない', () => {
     const s = calm('novaria', (x) => (x.player.cash = 100))
-    expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'home' })).toBe('INSUFFICIENT_CASH')
     expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'pc' })).toBe('INSUFFICIENT_CASH')
     expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'yacht' })).toBe('UNKNOWN_ASSET')
     expect(errorCode(s, { type: 'SELL_ASSET', assetId: 'yacht' })).toBe('UNKNOWN_ASSET')
@@ -1301,8 +1280,9 @@ describe('持ちもの（rules §15.2）', () => {
 
   test('選択待ちの出来事がある間は、持ちものの売買はできない', () => {
     const s = withEvent(calm('novaria', (x) => (x.player.cash = 5000)), 'illness')
-    expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'home' })).toBe('DECISION_PENDING')
-    expect(errorCode(s, { type: 'SELL_ASSET', assetId: 'home' })).toBe('DECISION_PENDING')
+    expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'pc' })).toBe('DECISION_PENDING')
+    expect(errorCode(s, { type: 'SELL_ASSET', assetId: 'diner' })).toBe('DECISION_PENDING')
+    expect(errorCode(s, { type: 'TOWN_ACTION', tileId: 1, op: 'buy' })).toBe('DECISION_PENDING')
     expect(errorCode(s, { type: 'ADVANCE_TIME' })).toBe('DECISION_PENDING')
     expect(errorCode(s, { type: 'CHANGE_JOB', jobId: 'sales' })).toBe('DECISION_PENDING')
   })
@@ -1366,12 +1346,15 @@ describe('お店（rules §15.3）', () => {
     expect(closed.player.plan).toMatchObject({ work: 8, shop: 0 })
   })
 
-  test('純資産 = 現金 + 株 + 持ち家の評価額 + 店の残り価値（rules §15.5）', () => {
-    let s = calm('novaria', (x) => (x.player.cash = 6000))
-    s = act(s, { type: 'BUY_ASSET', assetId: 'home' })
+  test('純資産 = 現金 + 株 + 自分のマスの評価額の合計 + 店の残り価値（rules §15.5、§16.4.2）', () => {
+    let s = calm('novaria', (x) => (x.player.cash = 9000))
+    s = act(s, { type: 'TOWN_ACTION', tileId: 1, op: 'buy' })
+    s = act(s, { type: 'TOWN_ACTION', tileId: 5, op: 'buy' })
     s = act(s, { type: 'BUY_ASSET', assetId: 'diner' })
     s = act(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 3 })
-    expect(netWorth(s)).toBe(s.player.cash + stockValue(s) + homePrice(s) + 300)
+    // Damage 20 on the residential tile: value = price × 180/200; the vacant tile keeps its price
+    const tiles = Math.floor((tilePrice(s, 1) * 180) / 200) + tilePrice(s, 5)
+    expect(netWorth(s)).toBe(s.player.cash + stockValue(s) + tiles + 300)
   })
 })
 
@@ -1586,13 +1569,18 @@ describe('人生の出来事（rules §15.7）', () => {
     expect(choose(s, 'invest').player.investment!.chances).toEqual({ big: 0.13, small: 0.28 })
   })
 
-  test('家を譲る話：買うと現金−Xで持ち家。Xに足りなければ買えない', () => {
+  test('家を譲る話：住宅地のマスを値段の70%で買って住む。Xに足りなければ・マスが3つなら買えない', () => {
     const s = withEvent(calm('novaria', (x) => (x.player.cash = 5000)), 'home_deal')
     const x = s.player.decision!.amount!
-    expect(x).toBe(Math.floor((homePrice(s) * 7) / 10))
+    expect(x).toBe(Math.floor((tilePrice(s, 1) * 7) / 10))
     const bought = choose(s, 'buy')
     expect(bought.player.cash).toBe(5000 - x)
-    expect(bought.player.home).not.toBeNull()
+    expect(bought.player.tiles).toEqual([{ tileId: 1, boughtAge: s.age, price: x, damage: 20, use: 'live' }])
+    expect(bought.player.home).toEqual({ boughtAge: s.age, price: x })
+    const full = structuredClone(s)
+    full.player.tiles = [5, 11, 23].map((tileId) => ({ tileId, boughtAge: 20, price: 400, damage: 0, use: 'none' as const }))
+    full.player.decision = lifeEventDecision(full, 'home_deal', 0.5)
+    expect(full.player.decision.options.find((o) => o.id === 'buy')!.available).toBe(false)
     const poor = structuredClone(s)
     poor.player.cash = x - 1
     expect(errorCode(poor, { type: 'RESOLVE_DECISION', optionId: 'buy' })).toBe('INSUFFICIENT_CASH')
@@ -1609,7 +1597,8 @@ describe('人生の出来事（rules §15.7）', () => {
 
   test('家・店の評判2.0・一緒に暮らす、で中間目標に届く', () => {
     let s = calm('novaria', (x) => (x.player.cash = 6000))
-    s = act(s, { type: 'BUY_ASSET', assetId: 'home' })
+    s = act(s, { type: 'TOWN_ACTION', tileId: 1, op: 'buy' })
+    s = act(s, { type: 'TOWN_ACTION', tileId: 1, op: 'live' })
     s = act(s, { type: 'BUY_ASSET', assetId: 'diner' })
     s = act(s, { type: 'SET_PLAN', plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
     s.player.shop!.reputation = 2
@@ -1727,7 +1716,7 @@ describe('自分から選ぶ人生の行動（rules §15.11）', () => {
     expect(errorCode(s, lifeAction('move', 'suburb'))).toBe('SAME_REGION')
     expect(errorCode(s, lifeAction('move', 'moon'))).toBe('UNKNOWN_REGION')
     expect(errorCode(moved, lifeAction('move', 'rural'))).toBe('ALREADY_DONE')
-    expect(errorCode(act(s, { type: 'BUY_ASSET', assetId: 'home' }), lifeAction('move', 'city'))).toBe('HOME_OWNED')
+    expect(errorCode(act(s, { type: 'TOWN_ACTION', tileId: 5, op: 'buy' }), lifeAction('move', 'city'))).toBe('TILE_OWNED')
     expect(errorCode(calm('novaria', (x) => (x.player.cash = 299)), lifeAction('move', 'city'))).toBe('INSUFFICIENT_CASH')
     expect(errorCode(s, lifeAction('teleport'))).toBe('UNKNOWN_ACTION')
     // Next turn the action is available again
@@ -2368,11 +2357,160 @@ describe('達成の年齢（f1 C-6）', () => {
     expect(advance(lived).milestones.filter((m) => m.id === 'partner')).toEqual([{ id: 'partner', age: 50 }])
   })
 
-  test('持ち家の達成は、買った時点の年齢で記録される（家を譲られたときも）', () => {
-    const bought = act(calm('novaria', (x) => ((x.age = 32), (x.player.cash = 5000))), { type: 'BUY_ASSET', assetId: 'home' })
-    expect(bought.milestones).toContainEqual({ id: 'home_owner', age: 32 })
+  test('持ち家の達成は、住んだ時点の年齢で記録される（家を譲られたときも）', () => {
+    const bought = act(calm('novaria', (x) => ((x.age = 32), (x.player.cash = 5000))), { type: 'TOWN_ACTION', tileId: 1, op: 'buy' })
+    expect(bought.milestones.map((m) => m.id)).not.toContain('home_owner')
+    const lived = act(bought, { type: 'TOWN_ACTION', tileId: 1, op: 'live' })
+    expect(lived.milestones).toContainEqual({ id: 'home_owner', age: 32 })
     const deal = choose(withEvent(calm('novaria', (x) => ((x.age = 41), (x.player.cash = 5000))), 'home_deal'), 'buy')
     expect(deal.milestones).toContainEqual({ id: 'home_owner', age: 41 })
     expect(advance(deal).milestones.filter((m) => m.id === 'home_owner')).toEqual([{ id: 'home_owner', age: 41 }])
+  })
+})
+
+describe('町のマス目（rules §16.1〜16.4）', () => {
+  const town = (tileId: number, op: string): Action => ({ type: 'TOWN_ACTION', tileId, op })
+  // Tile ids from TOWN_LAYOUT: 0 outskirts, 1 homes, 2 shops, 3 station, 4 factory, 5 vacant, 7 homes
+  const rich = (patch: (s: GameState) => void = () => {}) =>
+    calm('novaria', (x) => {
+      x.age = 32
+      x.player.cash = 20000
+      patch(x)
+    })
+  /** Advances without letting a life event or decision get in the way. */
+  const step = (s: GameState) => {
+    const n = advance(s)
+    n.player.decision = null
+    return n
+  }
+
+  test('36マスで、区画のマス数は駅前4・商店街6・住宅地10・工場6・郊外6・空き地4', () => {
+    const count = (d: string) => TOWN_LAYOUT.filter((x) => x === d).length
+    expect(TOWN_LAYOUT).toHaveLength(36)
+    expect([count('station'), count('shops'), count('homes'), count('factory'), count('outskirts'), count('vacant')]).toEqual([
+      4, 6, 10, 6, 6, 4,
+    ])
+  })
+
+  test('マスの値段は floor(基準 × 建設・不動産の株価/100 × 国家の生活費倍率 × 地域の持ち家の倍率)', () => {
+    const s = calm('verdia', (x) => (x.world.prices.construction = 137))
+    // Integer arithmetic: base × 137 × 1.2 / 100
+    expect(tilePrice(s, 1)).toBe(Math.floor((1200 * 137 * 12) / 1000))
+    expect(tilePrice(s, 3)).toBe(Math.floor((2500 * 137 * 12) / 1000))
+    expect(districtPrice(s, 'vacant', 'city')).toBe(Math.floor((400 * 137 * 12 * 15) / 10000))
+    expect(districtPrice(s, 'homes', 'rural')).toBe(Math.floor((1200 * 137 * 12 * 6) / 10000))
+  })
+
+  test('買うと現金が値段だけ減り、傷み20（空き地は0）・使っていないマスとして持つ', () => {
+    const s = rich()
+    const a = act(s, town(1, 'buy'))
+    expect(a.player.cash).toBe(20000 - tilePrice(s, 1))
+    expect(a.player.tiles).toEqual([{ tileId: 1, boughtAge: 32, price: tilePrice(s, 1), damage: 20, use: 'none' }])
+    expect(act(a, town(5, 'buy')).player.tiles[1]).toMatchObject({ tileId: 5, damage: 0 })
+  })
+
+  test('持てるのは3マスまで。持っているマス・存在しないマス・お金の足りないマスは拒否され、状態は変わらない', () => {
+    let s = rich()
+    for (const id of [1, 5, 0]) s = act(s, town(id, 'buy'))
+    const snapshot = structuredClone(s)
+    expect(errorCode(s, town(7, 'buy'))).toBe('TILE_LIMIT')
+    expect(errorCode(s, town(1, 'buy'))).toBe('ALREADY_OWNED')
+    expect(errorCode(s, town(36, 'buy'))).toBe('UNKNOWN_TILE')
+    expect(errorCode(s, town(-1, 'buy'))).toBe('UNKNOWN_TILE')
+    expect(errorCode(s, town(1.5, 'buy'))).toBe('UNKNOWN_TILE')
+    expect(errorCode(s, town(1, 'paint'))).toBe('UNKNOWN_OP')
+    expect(errorCode(s, town(7, 'sell'))).toBe('NOT_OWNED')
+    expect(errorCode(calm('novaria', (x) => (x.player.cash = 100)), town(1, 'buy'))).toBe('INSUFFICIENT_CASH')
+    expect(s).toEqual(snapshot)
+  })
+
+  test('買ったターンには売れない。次のターンからは floor(評価額 × 0.95) で売れる', () => {
+    const a = act(rich(), town(1, 'buy'))
+    expect(errorCode(a, town(1, 'sell'))).toBe('JUST_BOUGHT')
+    const b = step(a)
+    b.world.prices.construction = 151
+    const tile = b.player.tiles[0]
+    const value = Math.floor((tilePrice(b, 1) * (200 - tile.damage)) / 200)
+    const sold = act(b, town(1, 'sell'))
+    expect(sold.player.cash).toBe(b.player.cash + Math.floor((value * 95) / 100))
+    expect(sold.player.tiles).toEqual([])
+  })
+
+  test('住むと生活費が0.75倍。住み替えは100かかり、前のマスは空き家に戻る。空き地には住めない', () => {
+    let s = calm('verdia', (x) => ((x.player.cash = 20000), (x.age = 32)))
+    s = act(act(s, town(1, 'buy')), town(1, 'live'))
+    expect(s.player.home).toEqual({ boughtAge: 32, price: s.player.tiles[0].price })
+    // verdia living 1.2: floor(200 × 1.2 × 0.75) = 180 a year
+    expect(step(s).lastReport!.livingCost).toBe(180 * 3)
+    s = act(s, town(7, 'buy'))
+    const moved = act(s, town(7, 'live'))
+    expect(moved.player.cash).toBe(s.player.cash - 100)
+    expect(moved.player.tiles.map((t) => t.use)).toEqual(['none', 'live'])
+    expect(errorCode(moved, town(7, 'live'))).toBe('ACTION_UNAVAILABLE')
+    expect(errorCode(act(moved, town(5, 'buy')), town(5, 'live'))).toBe('NO_BUILDING')
+  })
+
+  test('住んでいたマスを売ると借家に戻り、生活費の割引もなくなる', () => {
+    const s = step(act(act(rich(), town(1, 'buy')), town(1, 'live')))
+    const sold = act(s, town(1, 'sell'))
+    expect(sold.player.home).toBeNull()
+    expect(step(sold).lastReport!.livingCost).toBe(200 * 3)
+  })
+
+  test('貸すと次の時間進行から、前のターンの値段と傷みで floor(値段 × 4.5% × (1 − 傷み/200)) の家賃が入る', () => {
+    const s = act(act(rich(), town(3, 'buy')), town(3, 'rent'))
+    const price = tilePrice(s, 3)
+    const n = step(s)
+    // Damage 20 at the start of the turn: rent = price × 45/1000 × 180/200
+    const rent = Math.floor((price * 45 * 180) / 200000)
+    expect(n.lastReport!.town.rent).toBe(rent)
+    expect(n.lastReport!.town.tiles[0]).toMatchObject({ tileId: 3, rent, damageBefore: 20, damageAfter: 28, priceBefore: price })
+    expect(n.lastReport!.town.tiles[0].priceAfter).toBe(tilePrice(n, 3))
+    // Accounting: the rent is part of the turn's cash
+    const r = n.lastReport!
+    expect(n.player.cash).toBe(
+      s.player.cash + r.salary + r.pension + r.sideIncome + r.dividends + r.partnerIncome + rent - r.livingCost - r.interest,
+    )
+    expect(step(act(n, town(3, 'stop_rent'))).lastReport!.town.rent).toBe(0)
+  })
+
+  test('住んでいるマスは貸せず、貸しているマスには住めない。空き地は貸せない', () => {
+    const s = act(act(act(rich(), town(1, 'buy')), town(1, 'live')), town(7, 'buy'))
+    expect(errorCode(s, town(1, 'rent'))).toBe('ACTION_UNAVAILABLE')
+    expect(errorCode(act(s, town(7, 'rent')), town(7, 'live'))).toBe('ACTION_UNAVAILABLE')
+    expect(errorCode(s, town(7, 'stop_rent'))).toBe('ACTION_UNAVAILABLE')
+    expect(errorCode(act(s, town(5, 'buy')), town(5, 'rent'))).toBe('NO_BUILDING')
+  })
+
+  test('建物のあるマスは時間進行ごとに傷み+8（上限100）、空き地は傷まない。直すと floor(値段 × 傷み/500) で0に戻る', () => {
+    let s = act(act(rich(), town(1, 'buy')), town(5, 'buy'))
+    for (let i = 0; i < 11; i++) s = step(s)
+    expect(s.player.tiles.map((t) => t.damage)).toEqual([100, 0])
+    const cost = Math.floor((tilePrice(s, 1) * 100) / 500)
+    expect(repairCost(s, s.player.tiles[0])).toBe(cost)
+    const fixed = act(s, town(1, 'repair'))
+    expect(fixed.player.cash).toBe(s.player.cash - cost)
+    expect(fixed.player.tiles[0].damage).toBe(0)
+    expect(errorCode(fixed, town(1, 'repair'))).toBe('ACTION_UNAVAILABLE')
+    expect(errorCode(fixed, town(5, 'repair'))).toBe('ACTION_UNAVAILABLE')
+  })
+
+  test('マスの売買・住む・貸すで、世界の系列（株価・景気・出来事）と個人用乱数の回数は変わらない', () => {
+    for (const seed of seeds.slice(0, 10)) {
+      let plain = createGame(seed)
+      let busy = createGame(seed)
+      busy.player.cash = 30000
+      plain.player.cash = 30000
+      for (let turn = 0; turn < 20 && !plain.finished; turn++) {
+        for (const a of [town(1, 'buy'), town(1, 'live'), town(3, 'buy'), town(3, 'rent'), town(3, 'repair'), town(3, 'sell')]) {
+          const r = applyAction(busy, a)
+          if (r.ok) busy = r.state
+        }
+        plain = advance(decide(plain, 'passive'))
+        busy = advance(decide(busy, 'passive'))
+        expect(busy.world).toEqual(plain.world)
+        expect(busy.personalRng).toBe(plain.personalRng)
+      }
+    }
   })
 })

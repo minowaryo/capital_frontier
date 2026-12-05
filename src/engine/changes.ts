@@ -9,6 +9,7 @@ import type {
   ShopId,
   SkillId,
   GameState,
+  TileUse,
 } from './types.ts'
 
 /** One visible change between two states, in a fixed order (see `stateChanges`). */
@@ -30,7 +31,8 @@ const SKILLS: readonly SkillId[] = ['finance', 'tech', 'social']
 
 /**
  * The changes from `before` to `after` that a player can see: cash, skills, network, career points, job,
- * holdings, home, shop, partner, then new modifiers, flags and milestones. Use it on the states around a
+ * holdings, home, shop, partner, then new modifiers, flags and milestones. Changes to the town's tiles
+ * are listed by `townChanges`. Use it on the states around a
  * single action (a life choice, a purchase); a time advance has its own report.
  */
 export function stateChanges(before: GameState, after: GameState): Change[] {
@@ -50,7 +52,9 @@ export function stateChanges(before: GameState, after: GameState): Change[] {
   for (const id of Object.keys(b.holdings) as IndustryId[]) {
     if (b.holdings[id] !== a.holdings[id]) out.push({ kind: 'holding', industryId: id, delta: delta(a.holdings[id], b.holdings[id]) })
   }
-  if ((a.home === null) !== (b.home === null)) out.push({ kind: 'home', owned: b.home !== null })
+  const lives = (p: typeof a) => p.tiles.some((t) => t.use === 'live')
+  if (lives(a) !== lives(b)) out.push({ kind: 'home', owned: lives(b) })
+
   const shopOf = (s: typeof a.shop) => s?.shopId ?? null
   if (shopOf(a.shop) !== shopOf(b.shop)) out.push({ kind: 'shop', from: shopOf(a.shop), to: shopOf(b.shop) })
   const partnerOf = (p: Partner | null) => p?.status ?? null
@@ -64,6 +68,27 @@ export function stateChanges(before: GameState, after: GameState): Change[] {
   for (const f of b.flags) if (!a.flags.some((x) => x.id === f.id)) out.push({ kind: 'flag', flag: f.id })
   for (const m of after.milestones) {
     if (!before.milestones.some((x) => x.id === m.id)) out.push({ kind: 'milestone', id: m.id })
+  }
+  return out
+}
+
+/** A change to an owned tile of the town (rules §16). */
+export type TownChange =
+  /** Bought (from null), sold (to null) or put to another use. */
+  | { kind: 'tile'; tileId: number; from: TileUse | null; to: TileUse | null }
+  | { kind: 'tileDamage'; tileId: number; delta: number }
+
+/** The changes to the player's tiles from `before` to `after`, by tile id. */
+export function townChanges(before: GameState, after: GameState): TownChange[] {
+  const a = before.player.tiles
+  const b = after.player.tiles
+  const out: TownChange[] = []
+  const ids = [...new Set([...a, ...b].map((t) => t.tileId))].sort((x, y) => x - y)
+  for (const tileId of ids) {
+    const x = a.find((t) => t.tileId === tileId)
+    const y = b.find((t) => t.tileId === tileId)
+    if (x?.use !== y?.use) out.push({ kind: 'tile', tileId, from: x?.use ?? null, to: y?.use ?? null })
+    if (x && y && x.damage !== y.damage) out.push({ kind: 'tileDamage', tileId, delta: y.damage - x.damage })
   }
   return out
 }

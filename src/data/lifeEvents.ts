@@ -1,5 +1,6 @@
 // Life event mechanics (possessions spec §7.5). Wording lives in lifeEventText.ts.
 import { PARTNER_INCOME_MAX, PARTNER_INCOME_MIN } from './possessions.ts'
+import { HOME_DEAL_RATE, MAX_TILES } from './town.ts'
 import type { LifeEventId, LifeEventSize, ModifierTarget, Partner, Plan, ShopId, Skills } from '../engine/types.ts'
 
 /** Plain facts about the player the engine passes to conditions and amounts. */
@@ -11,12 +12,16 @@ export interface EventContext {
   network: number
   cash: number
   skills: Skills
+  /** Living in an owned tile of the town (rules §16.4). */
   hasHome: boolean
+  /** Tiles owned (rules §16.3). */
+  tiles: number
   hasShop: boolean
   partner: Partner | null
   /** Time advances since the partner status started. */
   partnerTurns: number
   investing: boolean
+  /** Price of a residential tile (rules §16.3). */
   homePrice: number
   /** Full-time annual salary in the current job (0 if not employed). */
   annualSalary: number
@@ -202,10 +207,11 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
   home_deal: {
     size: 'big',
     tone: 'good',
-    condition: (c) => !c.hasHome && c.cash >= Math.floor(c.homePrice * 0.7),
-    amount: (c) => Math.floor(c.homePrice * 0.7),
+    condition: (c) => !c.hasHome && c.cash >= Math.floor(c.homePrice * HOME_DEAL_RATE),
+    amount: (c) => Math.floor(c.homePrice * HOME_DEAL_RATE),
     options: [
-      { id: 'buy', effects: [{ kind: 'buyHomeX' }] },
+      // A residential tile at 70%, lived in at once; not with three tiles already (rules §16.3).
+      { id: 'buy', requires: (c) => c.tiles < MAX_TILES, effects: [{ kind: 'buyHomeX' }] },
       { id: 'decline', effects: [] },
     ],
   },

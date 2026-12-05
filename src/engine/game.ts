@@ -61,6 +61,19 @@ import {
 import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from '../data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import {
+  BOUGHT_DAMAGE,
+  DAMAGE_MAX,
+  DAMAGE_PER_TURN,
+  DISTRICTS,
+  MAX_TILES,
+  MOVE_IN_TOWN_COST,
+  RENT_PER_TURN,
+  REPAIR_DIVISOR,
+  TILE_SELL_FEE,
+  TOWN_LAYOUT,
+  VALUE_DAMAGE_DIVISOR,
+} from '../data/town.ts'
+import {
   ANGEL_NETWORK_BONUS,
   FIT_AFTER_TURNS,
   FIT_ILLNESS_WEIGHT,
@@ -100,9 +113,7 @@ import {
   BIG_EVENT_BASE,
   BIG_EVENT_MAX,
   BIG_EVENT_PER_TURN,
-  HOME_BASE_PRICE,
   HOME_LIVING_MULTIPLIER,
-  HOME_SELL_FEE,
   LOTTERY_PRIZES,
   LOTTERY_STAKES,
   MEGA_EVENT_SHARE,
@@ -131,6 +142,7 @@ import type {
   ActiveTrend,
   Clue,
   CompanyJobId,
+  DistrictId,
   EraRecord,
   ErrorCode,
   EventId,
@@ -144,6 +156,7 @@ import type {
   LifeEventSize,
   LinkOrigin,
   MilestoneId,
+  OwnedTile,
   ModifierTarget,
   NewsItem,
   OwnedShop,
@@ -156,6 +169,8 @@ import type {
   ShiftId,
   ShopId,
   ShopReport,
+  TileReport,
+  TownOp,
   SkillId,
   Skills,
   TrendId,
@@ -269,16 +284,23 @@ export function stockValue(state: GameState): number {
 
 /** Net worth = cash + stocks + home value + shop's remaining value (rules §15.5). */
 export function netWorth(state: GameState): number {
-  return state.player.cash + stockValue(state) + (homeValue(state) ?? 0) + (shopValue(state) ?? 0)
+  return state.player.cash + stockValue(state) + townValue(state) + (shopValue(state) ?? 0)
+}
+
+// --- town (rules §16) ---
+
+/** District of a tile, or null when the id is not a tile of the grid. */
+export function tileDistrict(tileId: number): DistrictId | null {
+  return Number.isInteger(tileId) && tileId >= 0 && tileId < TOWN_LAYOUT.length ? TOWN_LAYOUT[tileId] : null
 }
 
 /**
- * Price of a home now: base × construction price / 100 × nation living-cost multiplier × region (rules §15.2, §15.11).
- * `region` lets the UI price a home elsewhere before moving.
+ * Price of a district's tile now: base × construction price / 100 × nation living-cost multiplier × region
+ * (rules §16.2). Set by the world alone. `region` prices the same town in another region.
  */
-export function homePrice(state: GameState, region: RegionId = state.player.region): number {
+export function districtPrice(state: GameState, district: DistrictId, region: RegionId = state.player.region): number {
   return floorAmount(
-    (HOME_BASE_PRICE *
+    (DISTRICTS[district].basePrice *
       state.world.prices.construction *
       NATIONS[state.world.nationId].livingCostMultiplier *
       REGIONS[region].homePriceMultiplier) /
@@ -286,15 +308,71 @@ export function homePrice(state: GameState, region: RegionId = state.player.regi
   )
 }
 
-/** Value of the owned home (same formula as the price, at today's prices), or null without a home. */
-export function homeValue(state: GameState): number | null {
-  return state.player.home ? homePrice(state) : null
+/** Price of a tile now (rules §16.2). */
+export function tilePrice(state: GameState, tileId: number): number {
+  const d = tileDistrict(tileId)
+  return d ? districtPrice(state, d) : 0
 }
 
-/** Cash received when selling the home: value minus the selling fee, floored. */
+/** Value of a tile at a damage: floor(price × (1 − damage / 200)) (rules §16.2). */
+export function damagedValue(price: number, damage: number): number {
+  return Math.floor((price * (VALUE_DAMAGE_DIVISOR - damage)) / VALUE_DAMAGE_DIVISOR)
+}
+
+/** Value of an owned tile at today's price. */
+export function tileValue(state: GameState, tile: OwnedTile): number {
+  return damagedValue(tilePrice(state, tile.tileId), tile.damage)
+}
+
+/** Cash received when selling a tile: value minus the 5% fee (rules §16.3). */
+export function tileSellValue(state: GameState, tile: OwnedTile): number {
+  return floorAmount(tileValue(state, tile) * (1 - TILE_SELL_FEE))
+}
+
+/** Rent for one time advance if the tile is rented out: price × 4.5% × (1 − damage / 200) (rules §16.4). */
+export function tileRent(state: GameState, tile: OwnedTile): number {
+  return floorAmount((tilePrice(state, tile.tileId) * RENT_PER_TURN * (VALUE_DAMAGE_DIVISOR - tile.damage)) / VALUE_DAMAGE_DIVISOR)
+}
+
+/** Cost of repairing a tile to damage 0: price × damage / 500 (rules §16.4). */
+export function repairCost(state: GameState, tile: OwnedTile): number {
+  return Math.floor((tilePrice(state, tile.tileId) * tile.damage) / REPAIR_DIVISOR)
+}
+
+/** Sum of the owned tiles' values (counts in net worth, rules §16.4.2). */
+export function townValue(state: GameState): number {
+  return state.player.tiles.reduce((sum, t) => sum + tileValue(state, t), 0)
+}
+
+/** The tile the player lives in, or null when renting a home. */
+export function livingTile(player: PlayerState): OwnedTile | null {
+  return player.tiles.find((t) => t.use === 'live') ?? null
+}
+
+/** Keeps the deprecated `home` in step with the tile lived in (mutates). */
+function syncHome(player: PlayerState) {
+  const t = livingTile(player)
+  player.home = t ? { boughtAge: t.boughtAge, price: t.price } : null
+}
+
+/**
+ * @deprecated use `districtPrice(state, 'homes', region)`: the price of a residential tile (rules §16.3).
+ * Kept for the 0.03 UI until the town screen replaces it.
+ */
+export function homePrice(state: GameState, region: RegionId = state.player.region): number {
+  return districtPrice(state, 'homes', region)
+}
+
+/** @deprecated value of the tile lived in, or null. */
+export function homeValue(state: GameState): number | null {
+  const t = livingTile(state.player)
+  return t ? tileValue(state, t) : null
+}
+
+/** @deprecated cash for selling the tile lived in, or null. */
 export function homeSellValue(state: GameState): number | null {
-  const v = homeValue(state)
-  return v === null ? null : floorAmount(v * (1 - HOME_SELL_FEE))
+  const t = livingTile(state.player)
+  return t ? tileSellValue(state, t) : null
 }
 
 /** Cash returned when closing the shop (opening cost × refund rate), or null without a shop. */
@@ -440,7 +518,7 @@ function yearlyFlows(state: GameState, plan: Plan, fx: EraEffects) {
       NATIONS[state.world.nationId].livingCostMultiplier *
       fx.livingCostMultiplier *
       REGIONS[p.region].livingCostMultiplier *
-      (p.home ? HOME_LIVING_MULTIPLIER : 1) *
+      (livingTile(p) ? HOME_LIVING_MULTIPLIER : 1) *
       (p.partner?.status === 'living' ? PARTNER_LIVING_MULTIPLIER : 1),
   )
   const partner = p.partner?.status === 'living' ? (retired ? PARTNER_PENSION_PER_YEAR : p.partner.income) : 0
@@ -653,6 +731,7 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
       costBasis: { tech: 0, energy: 0, construction: 0, consumer: 0 },
       dividendsReceived: { tech: 0, energy: 0, construction: 0, consumer: 0 },
       home: null,
+      tiles: [],
       pcTurnsLeft: 0,
       shop: null,
       partner: null,
@@ -743,6 +822,8 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       return buyLottery(state, action.stake)
     case 'LIFE_ACTION':
       return lifeAction(state, action.actionId, action.option)
+    case 'TOWN_ACTION':
+      return townAction(state, action.tileId, action.op)
     case 'CHANGE_JOB':
       return changeJob(state, action.jobId)
     case 'RESOLVE_DECISION':
@@ -816,10 +897,7 @@ function buyAsset(state: GameState, assetId: string): ActionResult {
   if (state.player.decision) return fail('DECISION_PENDING', '先に人生の選択をしてください')
   const p = state.player
   let cost: number
-  if (assetId === 'home') {
-    if (p.home) return fail('ASSET_LIMIT', '持ち家はすでにあります')
-    cost = homePrice(state)
-  } else if (assetId === 'pc') {
+  if (assetId === 'pc') {
     if (p.pcTurnsLeft > 0) return fail('ASSET_LIMIT', '仕事用PCはまだ使えます')
     cost = PC_PRICE
   } else if (isShop(assetId)) {
@@ -832,10 +910,7 @@ function buyAsset(state: GameState, assetId: string): ActionResult {
   const next = structuredClone(state)
   const np = next.player
   np.cash -= cost
-  if (assetId === 'home') {
-    np.home = { boughtAge: state.age, price: cost }
-    next.lifeLog.push({ kind: 'self', age: state.age, text: `${num(cost)}万Crで家を買った` })
-  } else if (assetId === 'pc') {
+  if (assetId === 'pc') {
     np.pcTurnsLeft = PC_TURNS
   } else if (isShop(assetId)) {
     np.shop = { shopId: assetId, openedAge: state.age, reputation: openingReputation(np, assetId, SHOPS[assetId].reputation.start) }
@@ -850,17 +925,91 @@ function sellAsset(state: GameState, assetId: string): ActionResult {
   if (state.player.decision) return fail('DECISION_PENDING', '先に人生の選択をしてください')
   const p = state.player
   if (assetId === 'pc') return fail('NOT_SELLABLE', '仕事用PCは売れません')
-  if (assetId !== 'home' && !isShop(assetId)) return fail('UNKNOWN_ASSET', '存在しない持ちものです')
-  if (assetId === 'home' ? !p.home : p.shop?.shopId !== assetId) return fail('NOT_OWNED', '持っていません')
+  if (!isShop(assetId)) return fail('UNKNOWN_ASSET', '存在しない持ちものです')
+  if (p.shop?.shopId !== assetId) return fail('NOT_OWNED', '持っていません')
   const next = structuredClone(state)
-  if (assetId === 'home') {
-    const value = homeSellValue(state)!
-    next.player.cash += value
-    next.player.home = null
-    next.lifeLog.push({ kind: 'self', age: state.age, text: `家を${num(value)}万Crで売った` })
-  } else {
-    closeShop(next)
+  closeShop(next)
+  return { ok: true, state: next }
+}
+
+const TOWN_OPS: readonly TownOp[] = ['buy', 'sell', 'live', 'rent', 'stop_rent', 'repair']
+const isTownOp = (op: string): op is TownOp => (TOWN_OPS as readonly string[]).includes(op)
+
+/** Buys, sells, lives in, rents out or repairs a tile of the town (rules §16.3–16.4). */
+function townAction(state: GameState, tileId: number, op: string): ActionResult {
+  if (state.player.decision) return fail('DECISION_PENDING', '先に人生の選択をしてください')
+  const district = tileDistrict(tileId)
+  if (!district) return fail('UNKNOWN_TILE', '存在しないマスです')
+  if (!isTownOp(op)) return fail('UNKNOWN_OP', 'そのマスでできることではありません')
+  const p = state.player
+  const age = state.age
+  const owned = p.tiles.find((t) => t.tileId === tileId)
+  const def = DISTRICTS[district]
+  const next = structuredClone(state)
+  const np = next.player
+  const tile = np.tiles.find((t) => t.tileId === tileId)
+  const pay = (cost: number): ActionResult | null => {
+    if (cost > np.cash) return fail('INSUFFICIENT_CASH', `現金が足りません（あと${num(cost - Math.max(0, np.cash))}万Cr）`)
+    np.cash -= cost
+    return null
   }
+  if (op === 'buy') {
+    if (owned) return fail('ALREADY_OWNED', 'このマスはもう持っています')
+    if (p.tiles.length >= MAX_TILES) return fail('TILE_LIMIT', `持てるマスは${MAX_TILES}つまでです`)
+    const price = tilePrice(state, tileId)
+    const short = pay(price)
+    if (short) return short
+    np.tiles.push({ tileId, boughtAge: age, price, damage: def.building ? BOUGHT_DAMAGE : 0, use: 'none' })
+    next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスを${num(price)}万Crで買った` })
+    return { ok: true, state: next }
+  }
+  if (!owned || !tile) return fail('NOT_OWNED', 'このマスは持っていません')
+  switch (op) {
+    case 'sell': {
+      if (owned.boughtAge === age) return fail('JUST_BOUGHT', '買ったターンには売れません')
+      const value = tileSellValue(state, owned)
+      np.cash += value
+      np.tiles = np.tiles.filter((t) => t.tileId !== tileId)
+      next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスを${num(value)}万Crで売った` })
+      break
+    }
+    case 'live': {
+      if (!def.building) return fail('NO_BUILDING', '建物のないマスには住めません')
+      if (owned.use === 'live') return fail('ACTION_UNAVAILABLE', 'すでにこのマスに住んでいます')
+      if (owned.use === 'rent') return fail('ACTION_UNAVAILABLE', '貸しているマスには住めません（先に貸すのをやめてください）')
+      const from = np.tiles.find((t) => t.use === 'live')
+      if (from) {
+        const short = pay(MOVE_IN_TOWN_COST)
+        if (short) return short
+        from.use = 'none'
+      }
+      tile.use = 'live'
+      next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスに住み始めた` })
+      break
+    }
+    case 'rent': {
+      if (!def.building) return fail('NO_BUILDING', '建物のないマスは貸せません')
+      if (owned.use === 'live') return fail('ACTION_UNAVAILABLE', '住んでいるマスは貸せません')
+      if (owned.use === 'rent') return fail('ACTION_UNAVAILABLE', 'すでに貸しています')
+      tile.use = 'rent'
+      next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスを貸し始めた` })
+      break
+    }
+    case 'stop_rent': {
+      if (owned.use !== 'rent') return fail('ACTION_UNAVAILABLE', 'このマスは貸していません')
+      tile.use = 'none'
+      break
+    }
+    case 'repair': {
+      if (owned.damage === 0) return fail('ACTION_UNAVAILABLE', '傷みはありません')
+      const short = pay(repairCost(state, owned))
+      if (short) return short
+      tile.damage = 0
+      break
+    }
+  }
+  syncHome(np)
+  checkLifeMilestones(next)
   return { ok: true, state: next }
 }
 
@@ -916,7 +1065,7 @@ function lifeAction(state: GameState, actionId: string, option: string | undefin
     case 'move': {
       if (option === undefined || !isRegion(option)) return fail('UNKNOWN_REGION', '引っ越し先の地域を選んでください')
       if (option === p.region) return fail('SAME_REGION', 'すでにその地域に住んでいます')
-      if (p.home) return fail('HOME_OWNED', '持ち家があると引っ越せません（先に家を売ってください）')
+      if (p.tiles.length > 0) return fail('TILE_OWNED', '町にマスを持っていると引っ越せません（先に売ってください）')
       const cost = moveCost(state)
       const short = cash(cost)
       if (short) return short
@@ -1059,7 +1208,8 @@ function eventContext(state: GameState): EventContext {
     network: p.network,
     cash: p.cash,
     skills: p.skills,
-    hasHome: p.home !== null,
+    hasHome: livingTile(p) !== null,
+    tiles: p.tiles.length,
     hasShop: p.shop !== null,
     partner: p.partner,
     partnerTurns: p.partner ? Math.floor((state.age - p.partner.since) / YEARS_PER_TURN) : 0,
@@ -1168,10 +1318,15 @@ function applyEventEffect(
         if (e.status === 'living') raiseFlag(state, 'partnered', null)
       }
       break
-    case 'buyHomeX':
+    case 'buyHomeX': {
+      // An acquaintance's residential tile: the first one not owned yet (rules §16.3).
+      const tileId = TOWN_LAYOUT.findIndex((d, i) => d === 'homes' && !p.tiles.some((t) => t.tileId === i))
       p.cash -= x
-      p.home = { boughtAge: age, price: x }
+      for (const t of p.tiles) if (t.use === 'live') t.use = 'none'
+      p.tiles.push({ tileId, boughtAge: age, price: x, damage: BOUGHT_DAMAGE, use: 'live' })
+      syncHome(p)
       break
+    }
     case 'openShop':
       p.cash -= e.cost
       p.shop = { shopId: e.shopId, openedAge: age, reputation: openingReputation(p, e.shopId, e.reputation) }
@@ -1269,7 +1424,10 @@ function advanceTime(state: GameState): GameState {
     player.dividendsReceived[id] += d
     dividends += d
   }
-  player.cash += salary + pension + sideIncome + dividends + partnerIncome
+  // Rent from the tiles rented out, at the last turn's price and damage (rules §16.4.1).
+  const rents = new Map(player.tiles.filter((t) => t.use === 'rent').map((t) => [t.tileId, tileRent(state, t)]))
+  const rent = [...rents.values()].reduce((a, b) => a + b, 0)
+  player.cash += salary + pension + sideIncome + dividends + partnerIncome + rent
   const lottery = settleLottery(next, rolls.lottery)
   const investment = settleInvestment(next, toAge)
   const livingCost = flows.living * YEARS_PER_TURN
@@ -1551,6 +1709,19 @@ function advanceTime(state: GameState): GameState {
   player.regionTurns += 1
   player.sharpEyeTurnsLeft = Math.max(0, player.sharpEyeTurnsLeft - 1)
   player.fitTurnsLeft = Math.max(0, player.fitTurnsLeft - 1)
+  // Town: prices follow the updated construction price; buildings wear (rules §16.4.1).
+  const tileReports: TileReport[] = player.tiles.map((t) => {
+    const damageBefore = t.damage
+    if (DISTRICTS[TOWN_LAYOUT[t.tileId]].building) t.damage = Math.min(DAMAGE_MAX, t.damage + DAMAGE_PER_TURN)
+    return {
+      tileId: t.tileId,
+      rent: rents.get(t.tileId) ?? 0,
+      damageBefore,
+      damageAfter: t.damage,
+      priceBefore: tilePrice(state, t.tileId),
+      priceAfter: tilePrice(next, t.tileId),
+    }
+  })
   if (player.exerciseTurns >= FIT_TURNS) raiseFlag(next, 'fit', null, toAge)
   if (player.regionTurns >= REGION_FLAG_TURNS && player.region === 'rural') raiseFlag(next, 'local_roots', null, toAge)
   if (player.regionTurns >= REGION_FLAG_TURNS && player.region === 'city') raiseFlag(next, 'city_network', null, toAge)
@@ -1599,6 +1770,7 @@ function advanceTime(state: GameState): GameState {
     networkAfter: player.network,
     partnerIncome,
     shop: shopReport,
+    town: { rent, tiles: tileReports },
     lottery,
     investment,
     lifeEvent,
@@ -1995,7 +2167,7 @@ function checkMilestones(
       'comeback',
       p.preLayoffIncome !== null && p.jobId !== 'unemployed' && income.salary + income.side >= p.preLayoffIncome,
     ],
-    ['home_owner', p.home !== null],
+    ['home_owner', livingTile(p) !== null],
     ['shop_fame', p.shop !== null && p.shop.reputation >= SHOPS[p.shop.shopId].reputation.max],
     ['partner', p.partner?.status === 'living'],
   ]
@@ -2011,7 +2183,7 @@ function checkMilestones(
 function checkLifeMilestones(state: GameState) {
   const p = state.player
   const reached: [MilestoneId, boolean][] = [
-    ['home_owner', p.home !== null],
+    ['home_owner', livingTile(p) !== null],
     ['partner', p.partner?.status === 'living'],
   ]
   for (const [id, ok] of reached) {
