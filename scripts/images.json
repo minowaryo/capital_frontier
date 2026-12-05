@@ -1,0 +1,34 @@
+{
+  "model": "gpt-image-2",
+  "size": "1536x1024",
+  "quality": "medium",
+  "format": "webp",
+  "compression": 80,
+  "style": "Painterly editorial illustration for a calm economic life-simulation game set on an alternative Earth. Muted, natural colour palette with soft light and a subtle gouache texture. Wide panoramic landscape seen from a distance. Full-bleed: the illustration fills the whole canvas edge to edge, with no borders, frames or white margins. Keep the main subject in the central horizontal band; the top and bottom may be cropped in the game. No text, no letters, no logos, no flags, no real-world landmarks. No close-up people and no main character; at most tiny distant silhouettes of crowds. Present-day technology with faint hints of the near future.",
+  "images": [
+    {
+      "id": "nation-novaria",
+      "file": "nation-novaria.webp",
+      "alt": "ノヴァリアの研究都市の朝",
+      "prompt": "Novaria, a technology and research nation: a clean temperate city of research campuses and glass laboratories along a river, a slender elevated maglev line, rooftop solar panels, a few modest high-rises, early morning mist and cool blue light."
+    },
+    {
+      "id": "nation-solania",
+      "file": "nation-solania.webp",
+      "alt": "ソラニアの鉱山と発電所が広がる高原",
+      "prompt": "Solania, a resource and energy nation: wide arid highlands with open-pit mines terraced into red hills, long pipelines and a small refinery town, rows of solar panels and wind turbines along the ridges, warm late-afternoon golden light, dusty air."
+    },
+    {
+      "id": "nation-verdia",
+      "file": "nation-verdia.webp",
+      "alt": "ヴェルディアの雨の金融街",
+      "prompt": "Verdia, a mature financial nation: an old stone financial district with classical columns beside modern glass towers, a calm river with arched bridges and trams, light rain in the early evening, warm windows reflecting on wet streets, dense and expensive."
+    },
+    {
+      "id": "title",
+      "file": "title.webp",
+      "alt": "もう一つの地球の夜明けの街並み",
+      "prompt": "An alternative Earth at dawn seen from a hilltop: a coastline with a port city, farmland and a distant industrial area, a railway heading toward an undeveloped frontier coast on the horizon, a feeling of possibility and many different lives, soft sunrise light."
+    }
+  ]
+}
