@@ -29,6 +29,7 @@
 | `scripts/check-ui.mjs` | UI ルールの静的チェック（`npm run check:ui`、bd） |
 | `scripts/gen-images.mjs` / `scripts/images.json` | 画像生成（`npm run images`、既定は試し運転。ADR-0003、bd） |
 | `scripts/ui-shots.mjs` | 画面のスクリーンショット（`npm run shots`、bd） |
+| `scripts/contact-sheet.mjs` | 画像の一覧（`npm run images:sheet`、bd） |
 | `public/images/` | 生成済みの画像（WebP、400 KB 以下、`alt` 必須） |
 | `.gitattributes` / `.editorconfig` / `.nvmrc` | Windows / Mac 両対応（改行 LF、Node 22） |
 
