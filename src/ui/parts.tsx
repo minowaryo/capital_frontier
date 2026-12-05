@@ -98,6 +98,8 @@ const SHORT_REASON: Partial<Record<ErrorCode, string>> = {
   OPTION_UNAVAILABLE: '条件未達',
   RETRAINING: '学び直し中',
   SIDE_LOCKED: '技術3から',
+  SHOP_LOCKED: '店がない',
+  NOT_SELLABLE: '売れない',
 }
 
 /**
