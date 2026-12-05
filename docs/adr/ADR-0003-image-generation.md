@@ -61,5 +61,5 @@ Accepted（2026-12-05 ユーザー決定。bd セッションの提案を f1 が
 - ADR-0001 の「グラフィックは後段」を、この範囲に限って変更する。
 
 ## Related
-- ADR-0001（技術スタック）、`docs/original-docs/handoff-memo.md` §13・§14
+- ADR-0001（技術スタック）、`docs/original-docs/CAPITAL_FRONTIER_handoff-memo.md` §13・§14
 - `docs/design/ui-guidelines.md`、`scripts/gen-images.mjs`、`.gitignore`

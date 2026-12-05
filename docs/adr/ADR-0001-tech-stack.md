@@ -8,7 +8,7 @@ Accepted（PoC 期間中。Prototype 0.1 完了時に再評価する）
 
 ## Context
 
-- 作るもの：1人用の経済・人生ローグライト。Prototype 0.01 はテキスト・数字・ボタンだけで 20〜80 歳を遊べる最小版（`docs/original-docs/handoff-memo.md` §14）。
+- 作るもの：1人用の経済・人生ローグライト。Prototype 0.01 はテキスト・数字・ボタンだけで 20〜80 歳を遊べる最小版（`docs/original-docs/CAPITAL_FRONTIER_handoff-memo.md` §14）。
 - 将来の展開候補（すべて面白さ確認後）：
   - Steam（PC/Mac）
   - スマホ（短時間・非同期）
@@ -45,7 +45,7 @@ Accepted（PoC 期間中。Prototype 0.1 完了時に再評価する）
 - 改行は LF に固定する（`.gitattributes` の `* text=auto eol=lf` と `.editorconfig`）。このマシンは `core.autocrlf=true` なので、これがないと OS ごとに差分が反転する。
 - Node のバージョンは `.nvmrc`（`22`）と `package.json` の `engines`（`>=22.12.0`）で固定する。Mac でも Windows でも使える **fnm** か **mise** を推奨する（どちらも `.nvmrc` を読める）。
 - npm scripts に OS 固有コマンド（`rm -rf`、`set VAR=`、`cp`、PowerShell 構文）を書かない。必要になったら Node スクリプト（`scripts/*.mjs`）で書く。
-- ファイル名・ディレクトリ名は ASCII のみにする。macOS では日本語ファイル名の Unicode 正規化（NFC/NFD）の差で Git が別ファイルと扱うことがある。引き継ぎメモを `docs/original-docs/handoff-memo.md` に改名したのもこのため。
+- ファイル名・ディレクトリ名は ASCII のみにする。macOS では日本語ファイル名の Unicode 正規化（NFC/NFD）の差で Git が別ファイルと扱うことがある。引き継ぎメモを `docs/original-docs/CAPITAL_FRONTIER_handoff-memo.md` に改名したのもこのため。
 - import のパスは実ファイルと大文字小文字まで一致させる。Windows と macOS の既定はどちらも大文字小文字を区別しないため、ずれていても手元では動き、Linux の CI やホスティングで初めて壊れる。
 - `node_modules/` はコミットしない。Mac では必ず `npm ci` で入れ直す。`package-lock.json` には macOS 用（darwin-arm64 / darwin-x64）のネイティブバイナリ（rolldown・oxlint・TypeScript・lightningcss）が記録されていることを 2026-12-05 に確認済み。
 - Claude Code の設定（`.claude/settings.json`）には OS 固有のフックを置かない。権限ルールは `Bash(...)` と `PowerShell(...)` の両方を書く。
@@ -98,6 +98,6 @@ Accepted（PoC 期間中。Prototype 0.1 完了時に再評価する）
 - 3D・リッチな演出が中心になった場合は、ゲームエンジンへの移行を再検討する。その場合もエンジンのロジックと仕様（`docs/rules.md`）は移植元として使える。
 
 ## Related
-- `docs/original-docs/handoff-memo.md` §13, §16
+- `docs/original-docs/CAPITAL_FRONTIER_handoff-memo.md` §13, §16
 - `docs/rules.md`（ゲームルール仮仕様）
 - `docs/ai-context/common-commands.md`（Windows / Mac のセットアップ手順）

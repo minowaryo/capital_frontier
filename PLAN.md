@@ -1,7 +1,7 @@
 # PLAN.md — 開発計画
 
 最終更新：2026-12-05
-原典：[docs/original-docs/handoff-memo.md](docs/original-docs/handoff-memo.md)（§14〜§18）
+原典：[docs/original-docs/CAPITAL_FRONTIER_handoff-memo.md](docs/original-docs/CAPITAL_FRONTIER_handoff-memo.md)（§14〜§18）
 
 ## 方針
 

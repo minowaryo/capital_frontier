@@ -1,7 +1,7 @@
 # Prototype 0.02 ゲームルール仮仕様
 
 > ステータス：**仮仕様（ドラフト）**。数値はすべて暫定で、74 が実装とシミュレーションで詰めた確定値を受けて更新する。変更は本ファイルを先に更新してから実装に反映する。
-> 出典：[original-docs/handoff-memo.md](original-docs/handoff-memo.md) §5, §7, §9, §10, §14, §16、[original-docs/idea-bank.md](original-docs/idea-bank.md) §7, §11, §13。
+> 出典：[original-docs/CAPITAL_FRONTIER_handoff-memo.md](original-docs/CAPITAL_FRONTIER_handoff-memo.md) §5, §7, §9, §10, §14, §16、[original-docs/CAPITAL_FRONTIER_idea-bank.md](original-docs/CAPITAL_FRONTIER_idea-bank.md) §7, §11, §13。
 > 0.01 からの改訂理由：初回プレイ（[playtest-log.md](playtest-log.md) #1）で「1つの能力を上げ切って株を買えば終わり」「ゴールが資産だけ」「社会の変化で差が出ない」となった。Grow と Predict を「選択」にするため、A 持ち時間の配分、B 能力ごとの役割、C 役職と職業、D 社会の変化が仕事と暮らしに効く、E 株の手直し、F 中間目標と多軸の結果、を入れる（2026-12-05 ユーザー合意）。
 > 0.01 の仕様は git の履歴（コミット 6cd935e 時点の本ファイル）を参照。
 > 74 の設計に無かった細部は 77 が補い、74 が実装で確認した（2026-12-05、0e16c61）。f1 の「人生の荒波」差分（[superpowers/specs/2026-12-05-life-shock-events.md](superpowers/specs/2026-12-05-life-shock-events.md) §7、ユーザー採用分）も取り込み済み。

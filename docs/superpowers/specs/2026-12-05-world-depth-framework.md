@@ -322,7 +322,7 @@ art-direction §8（bd 案）は「社会イベントの前兆 12 種に 12 枚�
 
 | 段階 | 置き場所 | 書き方 |
 |---|---|---|
-| 素材（網羅） | `docs/research/`（f1）、`docs/original-docs/idea-bank.md`（参照のみ） | 出典つきで多めに並べる。採否は決めない |
+| 素材（網羅） | `docs/research/`（f1）、`docs/original-docs/CAPITAL_FRONTIER_idea-bank.md`（参照のみ） | 出典つきで多めに並べる。採否は決めない |
 | 型（抽象化） | 本書 §1・§2 | 層・変化源・経路・珍しさで分類する。新しい素材はまずこの型のどこに入るかを書く |
 | 候補（羅列） | `docs/superpowers/specs/`（共有） | 型の表に沿って一覧にし、どの核（Predict / Grow / Replay）を強めるかを書く |
 | 正（採用） | `docs/rules.md`（77）、`src/data/`（74）、ui-guidelines（bd） | 採用した分だけを、数値つきで書く |

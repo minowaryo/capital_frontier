@@ -19,7 +19,7 @@
 - DOM を直接操作しない（`document.querySelector` 等）。必要なら `useRef`。
 - UI の変更は `docs/design/ui-guidelines.md` に従い、`npm run check:ui` を通す。
 - 画像は `docs/design/ui-guidelines.md` の範囲だけ使う（0.01 は国の情景 3 枚とタイトル 1 枚。主人公は描かない）。置き場所は `public/images/`、`alt` は必須。生成と上限は ADR-0003。
-- アニメーションは 150ms 程度の状態遷移だけ。UI ライブラリは入れない（`handoff-memo.md` §13 の「グラフィック先行にしない」を守る）。
+- アニメーションは 150ms 程度の状態遷移だけ。UI ライブラリは入れない（`CAPITAL_FRONTIER_handoff-memo.md` §13 の「グラフィック先行にしない」を守る）。
 - スタイルは `src/index.css` と CSS Modules（`*.module.css`）。グローバル CSS を増やさない。
 - 数値の表示は桁区切り（`toLocaleString('ja-JP')`）と `.num` クラスで右寄せ。
 

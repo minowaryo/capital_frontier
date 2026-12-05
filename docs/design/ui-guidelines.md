@@ -1,7 +1,7 @@
 # UI / UX ガイドライン（Prototype 0.02）
 
 > ステータス：**ドラフト v2**（bd、2026-12-05。Fable 5.2 の審査を反映）。画面の変更はこのガイドラインに従い、`npm run check:ui` と節目のスクリーンショット審査（§9）を通す。
-> 方針の出典：`BACKGROUND.md`、`docs/rules.md` §3.0（世界の前提）、`docs/original-docs/idea-bank.md` §15（演出は段階的に足す）。
+> 方針の出典：`BACKGROUND.md`、`docs/rules.md` §3.0（世界の前提）、`docs/original-docs/CAPITAL_FRONTIER_idea-bank.md` §15（演出は段階的に足す）。
 
 ## 1. デザインの考え方
 

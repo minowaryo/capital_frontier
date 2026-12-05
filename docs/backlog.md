@@ -1,6 +1,6 @@
 # バックログ
 
-原典：[original-docs/handoff-memo.md](original-docs/handoff-memo.md) §17。上から順に着手する。担当は PLAN.md「作業体制」を参照。
+原典：[original-docs/CAPITAL_FRONTIER_handoff-memo.md](original-docs/CAPITAL_FRONTIER_handoff-memo.md) §17。上から順に着手する。担当は PLAN.md「作業体制」を参照。
 
 ## Prototype 0.01
 
@@ -52,7 +52,7 @@
 
 ### 補足アイデアバンク由来の候補（未承認・素材）
 
-出典：[original-docs/idea-bank.md](original-docs/idea-bank.md)。採用するときは rules.md を先に更新し、プレイヤーから見える変更はユーザーに確認する。
+出典：[original-docs/CAPITAL_FRONTIER_idea-bank.md](original-docs/CAPITAL_FRONTIER_idea-bank.md)。採用するときは rules.md を先に更新し、プレイヤーから見える変更はユーザーに確認する。
 
 - [ ] 前兆が外れた理由を短いニュースで説明する（次に何を調べればよいかが分かる）（§4）[Predict]
 - [ ] 同じニュースでも直接投資と間接投資（例：AI株と電力・土地）で結果が分かれる連鎖（§4・§8G）[Predict]
