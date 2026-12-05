@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { INDUSTRIES, INDUSTRY_IDS } from '../data/rules.ts'
-import { industryParams, maxAffordable, pendingEvents, tradeFeeRate } from '../engine/game.ts'
+import { averageCost, industryParams, maxAffordable, pendingEvents, tradeFeeRate, unrealizedPnl } from '../engine/game.ts'
 import type { Action, GameState, IndustryId } from '../engine/types.ts'
-import { cr, num, pct, pctChange } from './format.ts'
+import { cr, num, pct, pctChange, signedCr } from './format.ts'
 import { ActButton, Badge, Card, Delta } from './parts.tsx'
 import styles from './ui.module.css'
 
@@ -56,9 +56,7 @@ function MarketRow({ game, industryId, dispatch, omens }: Props & { industryId: 
           {name}
           <Badge tone="neutral">配当 {pct(params.dividendYield)}/3年</Badge>
         </div>
-        <div className={styles.holding}>
-          {held > 0 ? `保有 ${num(held)}株・評価額 ${cr(held * price)}` : '保有なし'}
-        </div>
+        {held > 0 ? <Holding game={game} industryId={industryId} /> : <div className={styles.holding}>保有なし</div>}
         {/* Omens that can move this industry, whatever the outcome (f1 review S5). Direction is not shown. */}
         {omens.map((o) => (
           <div key={o.eventId} className={styles.rowOmen}>
@@ -83,9 +81,6 @@ function MarketRow({ game, industryId, dispatch, omens }: Props & { industryId: 
         <button type="button" className={styles.ghost} disabled={maxBuy === 0} onClick={() => setQty(Math.max(1, maxBuy))}>
           最大{maxBuy > 0 ? `${num(maxBuy)}` : ''}
         </button>
-        <button type="button" className={styles.ghost} disabled={held === 0} onClick={() => setQty(Math.max(1, held))}>
-          全株
-        </button>
         <ActButton game={game} action={{ type: 'BUY_STOCK', industryId, quantity: qty }} dispatch={dispatch} showReason>
           買う
         </ActButton>
@@ -93,6 +88,40 @@ function MarketRow({ game, industryId, dispatch, omens }: Props & { industryId: 
           売る
         </ActButton>
       </div>
+      {held > 0 ? (
+        // One-tap sells so that "when to sell" is a decision, not arithmetic (playtest #2).
+        <div className={styles.sellQuick}>
+          {held > 1 ? (
+            <ActButton game={game} action={{ type: 'SELL_STOCK', industryId, quantity: Math.floor(held / 2) }} dispatch={dispatch} variant="ghost">
+              半分売る（{num(Math.floor(held / 2))}株）
+            </ActButton>
+          ) : null}
+          <ActButton game={game} action={{ type: 'SELL_STOCK', industryId, quantity: held }} dispatch={dispatch} variant="ghost">
+            全部売る（{num(held)}株）
+          </ActButton>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** Holdings at a glance (playtest #2): shares, average cost, unrealized gain and dividends so far (rules §15.4). */
+function Holding({ game, industryId }: { game: GameState; industryId: IndustryId }) {
+  const held = game.player.holdings[industryId]
+  const price = game.world.prices[industryId]
+  const avg = averageCost(game, industryId)
+  const pnl = unrealizedPnl(game, industryId)
+  const cost = game.player.costBasis[industryId]
+  const dividends = game.player.dividendsReceived[industryId]
+  return (
+    <div className={styles.holdBox}>
+      <span className={styles.holdQty}>保有 {num(held)}株</span>
+      <span className={styles.holding}>評価額 {cr(held * price)}</span>
+      {avg !== null ? <span className={styles.holding}>平均 {num(Math.floor(avg))}で取得</span> : null}
+      <span className={styles.holding}>
+        含み損益 <Delta value={pnl} text={`${signedCr(pnl)}${cost > 0 ? `（${pctChange(cost, cost + pnl)}）` : ''}`} />
+      </span>
+      {dividends > 0 ? <span className={styles.holding}>受け取った配当 {cr(dividends)}</span> : null}
     </div>
   )
 }

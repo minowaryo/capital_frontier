@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { SIDE_MIN_TECH, SKILL_IDS, SKILL_MAX, SKILLS, TIME_PER_TURN } from '../data/rules.ts'
-import { annualIncome, applyAction, isRetired, networkGain, studyXpNeeded } from '../engine/game.ts'
+import { SHOPS } from '../data/possessions.ts'
+import { annualIncome, applyAction, isRetired, networkGain, shopProjection, studyXpNeeded } from '../engine/game.ts'
 import type { Action, GameState, Plan, SkillId } from '../engine/types.ts'
 import { cr } from './format.ts'
 import { Card, Meter } from './parts.tsx'
@@ -11,12 +12,13 @@ interface Props {
   dispatch: (action: Action) => void
 }
 
-type Slot = 'work' | 'study' | 'network' | 'side'
+type Slot = 'work' | 'study' | 'network' | 'side' | 'shop'
 const SLOTS: { id: Slot; name: string }[] = [
   { id: 'work', name: '仕事' },
   { id: 'study', name: '学習' },
   { id: 'network', name: '人脈' },
   { id: 'side', name: '副業' },
+  { id: 'shop', name: 'お店' },
 ]
 
 /**
@@ -28,7 +30,7 @@ export function PlanCard({ game, dispatch }: Props) {
   const [draft, setDraft] = useState<Plan | null>(null)
   const plan = draft ?? game.player.plan
   const { player } = game
-  const used = plan.work + plan.study + plan.network + plan.side
+  const used = plan.work + plan.study + plan.network + plan.side + plan.shop
   const free = TIME_PER_TURN - used
   const income = annualIncome(game, plan)
   const retired = isRetired(game.age)
@@ -55,12 +57,15 @@ export function PlanCard({ game, dispatch }: Props) {
     study: `${SKILLS[plan.studyFocus].name}の経験 +${plan.study * (player.retraining ? 2 : 1)}/ターン${player.retraining ? '（学び直し中は2倍）' : ''}`,
     network: plan.network > 0 ? `人脈 +${networkGain(player.skills, plan.network)}/ターン（毎ターン1割減る）` : '人脈は毎ターン1割減る',
     side: sideLocked ? `技術${SIDE_MIN_TECH}からできる` : `副業 年${cr(income.side)}`,
+    shop: shopText(game, plan),
   }
+  // The shop row appears only while the player runs a shop (rules §15.3).
+  const slots = SLOTS.filter((s) => s.id !== 'shop' || player.shop !== null || plan.shop > 0)
 
   return (
     <Card title="時間の使い方" aside={`毎ターン${TIME_PER_TURN}時間。次のターンも同じ配分が続く`}>
       <div className={styles.planList}>
-        {SLOTS.map(({ id, name }) => {
+        {slots.map(({ id, name }) => {
           const value = plan[id]
           const plusOff = free <= 0 || (id === 'side' && sideLocked)
           return (
@@ -117,7 +122,8 @@ export function PlanCard({ game, dispatch }: Props) {
         <p className={`${styles.planWarn}`} role="status">
           {free > 0 ? `あと${free}時間を割り振ると反映されます。` : `${-free}時間多すぎます。`}
           今は前の配分（仕事{game.player.plan.work}・学習{game.player.plan.study}・人脈{game.player.plan.network}・副業
-          {game.player.plan.side}）のままです。
+          {game.player.plan.side}
+          {game.player.shop ? `・お店${game.player.plan.shop}` : ''}）のままです。
         </p>
       ) : (
         <p className={styles.muted}>
@@ -127,4 +133,11 @@ export function PlanCard({ game, dispatch }: Props) {
       )}
     </Card>
   )
+}
+
+function shopText(game: GameState, plan: Plan): string {
+  const shop = game.player.shop
+  if (!shop) return '店を持つと時間を割ける'
+  const p = shopProjection(game, plan)
+  return p ? `${SHOPS[shop.shopId].name}の利益 年${cr(p.profit)}` : ''
 }
