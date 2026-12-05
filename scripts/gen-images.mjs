@@ -5,6 +5,7 @@
 //   node scripts/gen-images.mjs --run           generate missing images (billed)
 //   node scripts/gen-images.mjs --run --only nation-novaria   one image (or a comma-separated list, max 4)
 //   node scripts/gen-images.mjs --run --force --only title    regenerate an existing image
+//   node scripts/gen-images.mjs --usage                         tokens used so far and an estimated cost
 //
 // Guards (ADR-0003, docs/design/ui-guidelines.md §6):
 //   - dry run by default; --run is required to call the API
@@ -24,6 +25,7 @@ const MAX_BYTES = 400 * 1024
 const args = process.argv.slice(2)
 const run = args.includes('--run')
 const force = args.includes('--force')
+const usage = args.includes('--usage')
 const onlyIndex = args.indexOf('--only')
 // --only accepts one id or a comma-separated list (e.g. --only event-ai_boom,event-rate_hike)
 const only = onlyIndex >= 0 ? (args[onlyIndex + 1] ?? '').split(',').filter(Boolean) : null
@@ -94,7 +96,29 @@ async function generate(key, item) {
   return bytes.length
 }
 
+/** Token usage and an estimated cost from logs/image-gen.jsonl (prices in scripts/images.json). */
+function printUsage() {
+  const rows = existsSync(LOG)
+    ? readFileSync(LOG, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.status === 'ok')
+    : []
+  const p = manifest.price
+  let input = 0
+  let output = 0
+  for (const r of rows) {
+    input += r.usage?.input_tokens ?? 0
+    output += r.usage?.output_tokens ?? 0
+  }
+  const usd = (input * p.textInputPerM + output * p.imageOutputPerM) / 1e6
+  const perImage = rows.length > 0 ? usd / rows.length : 0
+  console.log(`generated images: ${rows.length}/${MAX_TOTAL}`)
+  console.log(`tokens: input ${input}, image output ${output}`)
+  console.log(`estimated cost: $${usd.toFixed(3)} (about ${Math.round(usd * p.usdJpy)} yen at ${p.usdJpy} yen/USD)`)
+  console.log(`per image: $${perImage.toFixed(3)}; all ${MAX_TOTAL} images: about $${(perImage * MAX_TOTAL).toFixed(2)}`)
+  console.log(`note: ${p.note}`)
+}
+
 async function main() {
+  if (usage) return printUsage()
   for (const i of manifest.images) buildPrompt(i) // fail early on a missing kind, even in a dry run
   const targets = manifest.images.filter((i) => (only ? only.includes(i.id) : true))
   if (targets.length === 0 || (only && targets.length !== only.length)) throw new Error(`unknown image id in --only ${only}`)

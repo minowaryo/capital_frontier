@@ -4,6 +4,12 @@
   "quality": "medium",
   "format": "webp",
   "compression": 80,
+  "price": {
+    "note": "USD per 1M tokens for gpt-image-2, from third-party summaries of OpenAI pricing checked 2026-12-05. Confirm on OpenAI's pricing page; the official usage is on the OpenAI dashboard.",
+    "textInputPerM": 5,
+    "imageOutputPerM": 30,
+    "usdJpy": 150
+  },
   "base": "Painterly gouache illustration with faint visible brush strokes, for a calm economic life-simulation game set on an alternative Earth in a present-day era. Quiet observer's viewpoint: show the atmosphere of places, buildings, light and weather rather than dramatic moments or facial expressions. Muted, low-saturation palette: ochre, sepia and red earth for warm tones; slate blue-grey and misty white for cool tones; dusty olive greens; one accent of warm amber window light. No pure primary or neon colours. Full-bleed: the illustration fills the whole canvas edge to edge, with no borders, frames or white margins. Keep the important subject inside the central horizontal band; the top and bottom may be cropped in the game. Never include: text, letters, numbers, logos, signage text, flags or emblems; real-world landmarks, companies or brands; flying cars, UFO-like aircraft, robots or holograms; gore, injuries, disasters shown directly. Not photorealistic, not a 3D render, not anime or manga style.",
   "kinds": {
     "nation": "Distant panoramic landscape of a whole region; horizon around the upper third. People only as tiny distant crowds. No main character.",
