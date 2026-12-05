@@ -44,6 +44,8 @@ export type EventEffect =
   | { kind: 'independent' }
   /** Pay X as a startup stake. */
   | { kind: 'invest' }
+  /** Pay X; with `chance` (decided by the event's hidden roll) X × multiplier comes back at once. */
+  | { kind: 'gamble'; chance: number; multiplier: number }
 
 export interface LifeOptionDef {
   id: string
@@ -94,6 +96,7 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     condition: (c) => c.isCompany && under65(c),
     options: [
       { id: 'endure', effects: [{ kind: 'careerPoints', amount: -8 }] },
+      { id: 'transfer', effects: [{ kind: 'modifier', target: 'work', multiplier: 0.9, turns: 1 }] },
       { id: 'talk', requires: (c) => c.skills.social >= 5, effects: [{ kind: 'network', amount: 3 }] },
     ],
   },
@@ -141,7 +144,7 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     condition: (c) => c.cash >= 1000,
     amount: (c) => Math.floor(c.cash * 0.3),
     options: [
-      { id: 'bite', effects: [{ kind: 'cashX', factor: -1 }] },
+      { id: 'bite', effects: [{ kind: 'gamble', chance: 0.2, multiplier: 1.5 }] },
       { id: 'refuse', effects: [] },
       { id: 'expose', requires: (c) => c.skills.finance >= 6, effects: [{ kind: 'network', amount: 5 }] },
     ],

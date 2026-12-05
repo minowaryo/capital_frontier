@@ -2170,3 +2170,39 @@ describe('人生の記録の区分', () => {
     expect(worlds).toBeGreaterThan(0)
   })
 })
+
+describe('職場の人間関係と投資話の二つ目の道（rules §15.7.5、F-5）', () => {
+  test('部署を変えると、次の1ターンだけ仕事の稼ぎが0.9倍', () => {
+    const base = calm('novaria')
+    const s = choose(withEvent(base, 'workplace'), 'transfer')
+    const full = salaryAt(base, 'clerk', 0)
+    const next = advance(s)
+    expect(next.lastReport!.salary).toBe(Math.floor((full * 9) / 10) * 3)
+    expect(next.player.modifiers).toEqual([])
+  })
+
+  test('投資話に乗ると −X。隠れた乱数が0.2未満なら X×1.5 が戻り、結末が記録に残る', () => {
+    for (const [roll, back] of [[0.1, true], [0.5, false]] as const) {
+      const s = withEvent(calm('novaria', (x) => (x.player.cash = 2000)), 'scam', 0.5, roll)
+      s.player.lifeEvents.push({ eventId: 'scam', age: s.age, optionId: null, links: [] })
+      const x = s.player.decision!.amount!
+      expect(x).toBe(600)
+      expect(JSON.stringify(s.player.decision)).not.toContain(String(roll))
+      const after = choose(s, 'bite')
+      expect(after.player.cash).toBe(2000 - x + (back ? Math.floor((x * 15) / 10) : 0))
+      expect(after.player.lifeEvents.at(-1)!.outcome).toBe(back ? 'win' : 'lose')
+      expect(after.lifeLog.at(-1)!.text).toBe(LIFE_EVENT_TEXT.scam.outcomes![back ? 'win' : 'lose'](x))
+      expect(after.player.eventRoll).toBeNull()
+    }
+  })
+
+  test('投資話に乗って戻ってくるのは約2割', () => {
+    let wins = 0
+    const n = 400
+    for (let i = 0; i < n; i++) {
+      const s = withEvent(calm('novaria', (x) => (x.player.cash = 2000)), 'scam', 0.5, new Rng(i * 31337 + 5).next())
+      if (choose(s, 'bite').player.cash > 2000 - 600) wins++
+    }
+    expect(Math.abs(wins / n - 0.2)).toBeLessThan(0.06)
+  })
+})

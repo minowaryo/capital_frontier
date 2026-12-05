@@ -7,6 +7,8 @@ export interface LifeEventText {
   title: string
   body: (x: number) => string
   options: Record<string, { label: string; description: (x: number) => string }>
+  /** Result lines of a gamble option ('win' / 'lose'), for the turn result and the life log. */
+  outcomes?: Record<'win' | 'lose', (x: number) => string>
 }
 
 const cr = (n: number) => `${n.toLocaleString('ja-JP')}万Cr`
@@ -33,6 +35,7 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
     body: () => '職場の人間関係がこじれてしまった。どう向き合うかで、この先の居心地が変わる。',
     options: {
       endure: { label: '我慢する', description: () => '昇進までの仕事の時間が 8 時間ぶん遠のく' },
+      transfer: { label: '部署を変える', description: () => '新しい部署で一からやり直す。慣れるまで、次の3年は仕事の稼ぎが 0.9 倍' },
       talk: { label: '話して収める（対人5以上）', description: () => '腹を割って話し、こじれがほどける。人脈 +3' },
     },
   },
@@ -73,9 +76,13 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
     title: 'うまい投資話',
     body: (x) => `知人から「必ず儲かる」投資話を持ちかけられた。求められた額は ${cr(x)}。`,
     options: {
-      bite: { label: '乗る', description: (x) => `現金 −${cr(x)}。話の相手とは、やがて連絡がつかなくなる` },
+      bite: { label: '乗る', description: (x) => `${cr(x)} を預ける。「半年で倍になる」と言う` },
       refuse: { label: '断る', description: () => '何も起きない' },
       expose: { label: '見抜いて周りに知らせる（金融6以上）', description: () => '話の裏を見抜いて知らせ、感謝される。人脈 +5' },
+    },
+    outcomes: {
+      win: (x) => `話は本当だった。${cr(Math.floor(x * 1.5))} が戻ってきた。ただ、二度目はないだろう。`,
+      lose: () => '話の相手とは連絡がつかなくなった。預けたお金は戻らなかった。高い授業料だったが、次は見抜ける。',
     },
   },
   care: {

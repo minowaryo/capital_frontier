@@ -294,6 +294,8 @@ export interface LifeEventEntry {
   optionId: string | null
   /** Flags that made this event more likely (rules §15.12). */
   links: FlagId[]
+  /** For gambles (scam: bite): whether the money came back. Absent otherwise. */
+  outcome?: 'win' | 'lose'
 }
 
 export interface Modifier {

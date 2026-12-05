@@ -1099,15 +1099,29 @@ function resolveLifeEvent(state: GameState, decision: PendingDecision, optionId:
   const focus = decision.studyFocus ?? p.plan.studyFocus
   for (const e of effects) {
     const scaled = e.kind === 'cash' && e.amount < 0 ? { ...e, amount: floorAmount(e.amount * costs) } : e
-    applyEventEffect(next, scaled, x, p.eventRoll ?? 0, focus)
+    const outcome = applyEventEffect(next, scaled, x, p.eventRoll ?? 0, focus)
+    if (outcome) {
+      if (entry) entry.outcome = outcome
+      const line = text.outcomes?.[outcome](x)
+      if (line) next.lifeLog.push({ kind: 'self', age, text: line })
+    }
   }
   p.decision = null
   p.eventRoll = null
   return { ok: true, state: next }
 }
 
-/** Applies one life event effect to `state` (mutates it). `x` is the event's amount X. */
-function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRoll: number, focus: SkillId) {
+/**
+ * Applies one life event effect to `state` (mutates it). `x` is the event's amount X.
+ * Returns the outcome of a gamble, null for every other effect.
+ */
+function applyEventEffect(
+  state: GameState,
+  e: EventEffect,
+  x: number,
+  hiddenRoll: number,
+  focus: SkillId,
+): 'win' | 'lose' | null {
   const p = state.player
   const age = state.age
   switch (e.kind) {
@@ -1162,6 +1176,13 @@ function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRol
       p.careerPoints = 0
       p.changedJobThisTurn = true
       break
+    case 'gamble': {
+      // The event's hidden roll decides it (rules §15.7.1); nothing about it is shown before choosing.
+      const win = hiddenRoll < e.chance
+      p.cash -= x
+      if (win) p.cash += floorAmount(x * e.multiplier)
+      return win ? 'win' : 'lose'
+    }
     case 'invest': {
       const bonus = p.network >= STARTUP_NETWORK_MIN || activeFlags(p).has('angel') ? STARTUP_NETWORK_BONUS : 0
       p.cash -= x
@@ -1176,6 +1197,7 @@ function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRol
       break
     }
   }
+  return null
 }
 
 /** Reputation kept in range and to two decimals (steps are multiples of 0.05; avoids float drift). */
