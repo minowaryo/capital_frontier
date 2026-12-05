@@ -276,8 +276,8 @@ export interface PendingDecision {
   /** For life events: which event, and its amount X (0 when the event has none). */
   eventId?: LifeEventId
   amount?: number
-  /** Hidden roll drawn with the event (startup stake result). Never shown; use the query helpers for display. */
-  hiddenRoll?: number
+  /** Skill that the event's study effects go to, fixed when the event happens. */
+  studyFocus?: SkillId
   /** Multiplier on the event's cash costs (an illness found by a checkup costs half). */
   costMultiplier?: number
   /** Flags that made this event more likely (rules §15.12). */
@@ -437,6 +437,11 @@ export interface PlayerState {
   lifeEvents: LifeEventEntry[]
   /** Flags raised so far, in order (state flags stay listed after the state ends; see `activeFlags`). */
   flags: Flag[]
+  /**
+   * Hidden roll drawn with the pending life event (decides a startup stake). Engine-only:
+   * the UI must never show it (rules §15.10); use `investmentView` for display.
+   */
+  eventRoll: number | null
   /** Time advances left with a raised offer chance after exposing a scam. */
   sharpEyeTurnsLeft: number
   /** Time advances left with a lower illness weight after a lasting exercise habit ended. */

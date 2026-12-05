@@ -3,7 +3,7 @@ import { LIFE_EVENT_IDS, LIFE_EVENTS } from '../src/data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../src/data/lifeEventText.ts'
 import { LINK_BODY_TEXT } from '../src/data/linkText.ts'
 import { LINK_WEIGHTS } from '../src/data/links.ts'
-import { LOTTERY_EXPECTED_RETURN, LOTTERY_PRIZES } from '../src/data/possessions.ts'
+import { LOTTERY_EXPECTED_RETURN, LOTTERY_PRIZES, SHOPS } from '../src/data/possessions.ts'
 import { EVENTS, INDUSTRY_IDS, JOBS, ORIGINS, RANKS } from '../src/data/rules.ts'
 import {
   annualSalary,
@@ -1213,7 +1213,8 @@ function calm(nation: NationId, patch: (s: GameState) => void = () => {}): GameS
 /** Puts a life event in front of the player, as the engine would build it. */
 function withEvent(s: GameState, eventId: LifeEventId, amountRoll = 0.5, hiddenRoll = 0.5): GameState {
   const x = structuredClone(s)
-  x.player.decision = lifeEventDecision(x, eventId, amountRoll, hiddenRoll)
+  x.player.decision = lifeEventDecision(x, eventId, amountRoll)
+  x.player.eventRoll = hiddenRoll
   return x
 }
 
@@ -1566,6 +1567,7 @@ describe('人生の出来事（rules §15.7）', () => {
       let t = choose(s, 'invest')
       expect(t.player.cash).toBe(1000)
       expect(JSON.stringify(investmentView(t))).not.toContain(String(roll))
+      expect(JSON.stringify(s.player.decision)).not.toContain(String(roll))
       for (let i = 0; i < 2; i++) {
         t = advance(t)
         expect(t.lastReport!.investment).toBeNull()
@@ -1993,4 +1995,162 @@ describe('つながり：旗と線（rules §15.12）', () => {
     }
     expect(lifeEventWeight(s, 'illness')).toBe(1)
   })
+})
+
+describe('Fable §15 レビューの再発防止', () => {
+  test('副業の権利を売る額は出来事が起きた時点で決まり、選ぶ前に配分を変えても動かない', () => {
+    const s = withEvent(
+      calm('novaria', (x) => {
+        x.player.skills.tech = 6
+        x.player.plan = { work: 7, study: 2, network: 0, side: 1, shop: 0, studyFocus: 'tech' }
+      }),
+      'side_hit',
+    )
+    // 1 h × (10 + 6 × 6) = 46 a year → X = 46 × 4
+    expect(s.player.decision!.amount).toBe(184)
+    const gamed = act(s, { type: 'SET_PLAN', plan: { work: 0, study: 0, network: 0, side: 10, studyFocus: 'tech' } })
+    expect(choose(gamed, 'sell').player.cash).toBe(s.player.cash + 184)
+  })
+
+  test('師のもとで伸びる能力は、出来事が起きた時点の学習対象で決まる', () => {
+    const s = withEvent(calm('novaria'), 'mentor')
+    const focus = s.player.plan.studyFocus
+    const other = focus === 'finance' ? 'social' : 'finance'
+    const switched = act(s, { type: 'SET_PLAN', plan: { ...s.player.plan, studyFocus: other } })
+    const after = choose(switched, 'change')
+    expect(after.player.skills[focus]).toBe(s.player.skills[focus] + 2)
+    expect(after.player.skills[other]).toBe(s.player.skills[other])
+  })
+
+  test('出資の隠れた乱数は、選ぶ前の決定にも、選んだ後の画面用データにも出ない', () => {
+    for (const seed of seeds) {
+      let s = createGame(seed)
+      while (!s.finished) {
+        s = advance(decide(s, 'active'))
+        if (s.player.decision?.kind === 'event') {
+          expect(Object.keys(s.player.decision)).not.toContain('hiddenRoll')
+          expect(JSON.stringify(s.player.decision)).not.toContain(String(s.player.eventRoll))
+        }
+      }
+    }
+  })
+
+  test('出会いを探しても会えない状況（到達年齢が60歳以上・出会いが2回済み）では受け付けない', () => {
+    expect(errorCode(calm('novaria', (x) => (x.age = 57)), lifeAction('seek_partner'))).toBe('ACTION_UNAVAILABLE')
+    const twice = calm('novaria', (x) => {
+      x.age = 41
+      x.player.lifeEvents = [
+        { eventId: 'meet', age: 23, optionId: 'friends', links: [] },
+        { eventId: 'meet', age: 32, optionId: 'friends', links: [] },
+      ]
+    })
+    expect(errorCode(twice, lifeAction('seek_partner'))).toBe('ACTION_UNAVAILABLE')
+    const recent = calm('novaria', (x) => {
+      x.age = 26
+      x.player.lifeEvents = [{ eventId: 'meet', age: 23, optionId: 'friends', links: [] }]
+    })
+    expect(errorCode(recent, lifeAction('seek_partner'))).toBe('ACTION_UNAVAILABLE')
+  })
+
+  test('出会いを探したターンは、大が引かれても候補がなければ「出会い」になる', () => {
+    let checked = 0
+    for (let i = 0; i < 300; i++) {
+      const s = act(
+        calm('novaria', (x) => {
+          x.player.cash = 500
+          x.player.turnsSinceBigEvent = 20 // big chance 30%
+          // Every big and mega event out of reach: each already happened twice
+          x.player.lifeEvents = LIFE_EVENT_IDS.filter((id) => LIFE_EVENTS[id].size !== 'small').flatMap((id) => [
+            { eventId: id, age: 14, optionId: 'x', links: [] },
+            { eventId: id, age: 17, optionId: 'x', links: [] },
+          ])
+          x.personalRng = new Rng(i * 15485863 + 7).state
+        }),
+        lifeAction('seek_partner'),
+      )
+      const d = advance(s).player.decision
+      if (d?.kind !== 'event') continue
+      expect(d.eventId).toBe('meet')
+      checked++
+    }
+    expect(checked).toBeGreaterThan(200)
+  })
+
+  test('65歳以上では副業が話題になっても独立は選べない', () => {
+    const s = withEvent(
+      calm('novaria', (x) => {
+        x.age = 68
+        x.player.skills.tech = 6
+        x.player.plan = { work: 0, study: 0, network: 0, side: 10, shop: 0, studyFocus: 'tech' }
+      }),
+      'side_hit',
+    )
+    expect(s.player.decision!.options.find((o) => o.id === 'independent')!.available).toBe(false)
+  })
+
+  test('ランダムな行動を続けても不変条件が保たれ、入力の state は書き換えられない', () => {
+    const deepFreeze = <T,>(o: T): T => {
+      if (o && typeof o === 'object' && !Object.isFrozen(o)) {
+        Object.freeze(o)
+        for (const v of Object.values(o)) deepFreeze(v)
+      }
+      return o
+    }
+    const assets = ['home', 'pc', 'diner', 'grocery', 'online_shop', 'classroom', 'inn', 'home_service', 'food_truck']
+    for (let g = 0; g < 60; g++) {
+      const rng = new Rng(g * 2654435761 + 1)
+      const pick = <T,>(xs: readonly T[]) => xs[rng.int(xs.length)]
+      let s = createGame(`fuzz-${g}`)
+      while (!s.finished) {
+        for (let k = 0; k < 6; k++) {
+          const hours = [0, 0, 0, 0, 0]
+          for (let h = 0; h < 10; h++) hours[rng.int(5)]++
+          const candidates: Action[] = [
+            { type: 'BUY_ASSET', assetId: pick(assets) },
+            { type: 'SELL_ASSET', assetId: pick(assets) },
+            { type: 'BUY_LOTTERY', stake: pick([10, 30, 100]) },
+            { type: 'BUY_STOCK', industryId: pick(INDUSTRY_IDS), quantity: 1 + rng.int(20) },
+            { type: 'SELL_STOCK', industryId: pick(INDUSTRY_IDS), quantity: 1 + rng.int(20) },
+            { type: 'SET_PLAN', plan: { work: hours[0], study: hours[1], network: hours[2], side: hours[3], shop: hours[4], studyFocus: pick(['finance', 'tech', 'social']) } },
+            lifeAction(pick(['move', 'seek_partner', 'propose', 'checkup', 'exercise']), pick(['city', 'suburb', 'rural', 'start', 'stop'])),
+            { type: 'CHANGE_JOB', jobId: pick(['engineer', 'analyst', 'sales', 'rnd', 'planning', 'clerk']) },
+          ]
+          if (s.player.decision) {
+            const o = pick(s.player.decision.options)
+            candidates.push({ type: 'RESOLVE_DECISION', optionId: o.id, jobId: o.jobId })
+          }
+          const frozen = deepFreeze(structuredClone(s))
+          const r = applyAction(frozen, pick(candidates))
+          if (r.ok) s = r.state
+        }
+        while (s.player.decision) {
+          const o = s.player.decision.options.find((x) => x.available)!
+          const r = applyAction(s, { type: 'RESOLVE_DECISION', optionId: o.id, jobId: o.jobId })
+          s = r.ok ? r.state : act(s, { type: 'RESOLVE_DECISION', optionId: s.player.decision.options.filter((x) => x.available).at(-1)!.id })
+        }
+        s = advance(s)
+        const p = s.player
+        const plan = p.plan
+        expect(plan.work + plan.study + plan.network + plan.side + plan.shop).toBe(10)
+        expect(Number.isInteger(p.cash)).toBe(true)
+        for (const id of INDUSTRY_IDS) {
+          expect(Number.isInteger(p.costBasis[id]) && p.costBasis[id] >= 0).toBe(true)
+          if (p.holdings[id] === 0) expect(p.costBasis[id]).toBe(0)
+          expect(Number.isInteger(s.world.prices[id]) && s.world.prices[id] >= 1).toBe(true)
+        }
+        expect(p.network).toBeGreaterThanOrEqual(0)
+        expect(p.network).toBeLessThanOrEqual(100)
+        if (p.shop) {
+          const r = SHOPS[p.shop.shopId].reputation
+          expect(p.shop.reputation).toBeGreaterThanOrEqual(r.min)
+          expect(p.shop.reputation).toBeLessThanOrEqual(r.max)
+        } else {
+          expect(plan.shop).toBe(0)
+        }
+        const report = s.lastReport!
+        if (report.shop) expect(Number.isInteger(report.shop.profit)).toBe(true)
+        expect(Number.isFinite(netWorth(s))).toBe(true)
+      }
+    }
+  }, 60_000)
 })

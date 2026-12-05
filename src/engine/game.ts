@@ -667,6 +667,7 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
       exercising: false,
       exerciseTurns: 0,
       lifeEvents: [],
+      eventRoll: null,
       flags: [],
       sharpEyeTurnsLeft: 0,
       fitTurnsLeft: 0,
@@ -920,9 +921,12 @@ function lifeAction(state: GameState, actionId: string, option: string | undefin
       break
     }
     case 'seek_partner': {
-      if (p.partner || age >= SEEK_PARTNER_MAX_AGE) {
-        return fail('ACTION_UNAVAILABLE', `出会いを探せるのは、パートナーがいない${SEEK_PARTNER_MAX_AGE}歳未満のときです`)
+      // The meeting is drawn at the age reached by the next advance (rules §15.11, §15.7.1 R-3).
+      const reached = { ...state, age: age + YEARS_PER_TURN }
+      if (p.partner || reached.age >= SEEK_PARTNER_MAX_AGE) {
+        return fail('ACTION_UNAVAILABLE', `出会いを探せるのは、パートナーがいない${SEEK_PARTNER_MAX_AGE - YEARS_PER_TURN}歳未満のときです`)
       }
+      if (!canRecur(reached, 'meet')) return fail('ACTION_UNAVAILABLE', '今は新しい出会いが見つかりそうにありません')
       const short = cash(SEEK_PARTNER_COST)
       if (short) return short
       np.cash -= SEEK_PARTNER_COST
@@ -1053,6 +1057,7 @@ function eventContext(state: GameState): EventContext {
     investing: p.investment !== null,
     homePrice: homePrice(state),
     annualSalary: isCompanyJob(p.jobId) && !isRetired(state.age) ? salaryAt(state, p.jobId, p.rank) : 0,
+    sideAnnual: sideAnnualIncome(state),
   }
 }
 
@@ -1090,16 +1095,18 @@ function resolveLifeEvent(state: GameState, decision: PendingDecision, optionId:
   if (flag) raiseFlag(next, flag, eventId)
   if (flag === 'sharp_eye') p.sharpEyeTurnsLeft = SHARP_EYE_TURNS
   const costs = decision.costMultiplier ?? 1
+  const focus = decision.studyFocus ?? p.plan.studyFocus
   for (const e of effects) {
     const scaled = e.kind === 'cash' && e.amount < 0 ? { ...e, amount: floorAmount(e.amount * costs) } : e
-    applyEventEffect(next, scaled, x, decision.hiddenRoll ?? 0)
+    applyEventEffect(next, scaled, x, p.eventRoll ?? 0, focus)
   }
   p.decision = null
+  p.eventRoll = null
   return { ok: true, state: next }
 }
 
 /** Applies one life event effect to `state` (mutates it). `x` is the event's amount X. */
-function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRoll: number) {
+function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRoll: number, focus: SkillId) {
   const p = state.player
   const age = state.age
   switch (e.kind) {
@@ -1110,7 +1117,7 @@ function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRol
       p.cash += floorAmount(e.factor * x)
       break
     case 'xp':
-      gainStudyXp(state, e.amount)
+      gainStudyXp(state, e.amount, focus)
       break
     case 'network':
       p.network = clamp(p.network + e.amount, 0, NETWORK_MAX)
@@ -1125,7 +1132,6 @@ function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRol
       p.modifiers.push({ target: e.target, multiplier: e.multiplier, turnsLeft: e.turns })
       break
     case 'skillUp': {
-      const focus = p.plan.studyFocus
       p.skills[focus] = Math.min(SKILL_MAX, p.skills[focus] + e.amount)
       if (p.skills[focus] >= SKILL_MAX) p.studyXp[focus] = 0
       break
@@ -1168,9 +1174,6 @@ function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRol
       }
       break
     }
-    case 'sellSide':
-      p.cash += floorAmount(sideAnnualIncome(state) * e.factor)
-      break
   }
 }
 
@@ -1186,9 +1189,8 @@ function openingReputation(player: PlayerState, shopId: ShopId, start: number): 
 }
 
 /** Adds study XP to the study focus and levels it up on the spot (rules §4.2). Returns the levels gained. */
-function gainStudyXp(state: GameState, xp: number): number {
+function gainStudyXp(state: GameState, xp: number, focus: SkillId = state.player.plan.studyFocus): number {
   const p = state.player
-  const focus = p.plan.studyFocus
   let ups = 0
   p.studyXp[focus] += xp
   while (p.skills[focus] < SKILL_MAX && p.studyXp[focus] >= studyXpNeeded(p.skills[focus])) {
@@ -1473,6 +1475,7 @@ function advanceTime(state: GameState): GameState {
     if (drawn) {
       lifeEvent = drawn.eventId
       player.decision = drawn
+      player.eventRoll = rolls.hidden
       player.lifeEvents.push({ eventId: drawn.eventId, age: toAge, optionId: null, links: drawn.links ?? [] })
       const x = drawn.amount ?? 0
       news.push({ kind: 'personal', text: LIFE_EVENT_TEXT[drawn.eventId].body(x) })
@@ -1737,17 +1740,16 @@ function drawLifeEvent(state: GameState, rolls: PersonalRolls): (PendingDecision
     r < big * MEGA_EVENT_SHARE ? ['mega', 'big'] : r < big ? ['big'] : r < big + (1 - big) * SMALL_EVENT_CHANCE ? ['small'] : []
   const ctx = eventContext(state)
   const eligible = (id: LifeEventId) => LIFE_EVENTS[id].condition(ctx) && canRecur(state, id)
-  // Seeking a partner: unless something big happens, the small event is a meeting (rules §15.11).
-  if (state.player.actionsThisTurn.includes('seek_partner') && !sizes.includes('big') && eligible('meet')) {
-    return lifeEventDecision(state, 'meet', rolls.eventAmount, rolls.hidden)
-  }
+  // Seeking a partner: unless a big event actually happens, the event is a meeting (rules §15.11, §15.13).
+  const seeking = state.player.actionsThisTurn.includes('seek_partner') && eligible('meet')
   for (const size of sizes) {
+    if (size === 'small' && seeking) break
     const candidates = LIFE_EVENT_IDS.filter((id) => LIFE_EVENTS[id].size === size && eligible(id))
     const weights = candidates.map((id) => lifeEventWeight(state, id))
     if (candidates.length === 0 || weights.every((w) => w <= 0)) continue
-    return lifeEventDecision(state, candidates[pickWeighted(weights, rolls.eventPick)], rolls.eventAmount, rolls.hidden)
+    return lifeEventDecision(state, candidates[pickWeighted(weights, rolls.eventPick)], rolls.eventAmount)
   }
-  return null
+  return seeking ? lifeEventDecision(state, 'meet', rolls.eventAmount) : null
 }
 
 /**
@@ -1758,7 +1760,6 @@ export function lifeEventDecision(
   state: GameState,
   eventId: LifeEventId,
   amountRoll: number,
-  hiddenRoll: number,
 ): PendingDecision & { eventId: LifeEventId } {
   const def = LIFE_EVENTS[eventId]
   const ctx = eventContext(state)
@@ -1767,7 +1768,7 @@ export function lifeEventDecision(
     jobId: state.player.jobId,
     eventId,
     amount: def.amount ? def.amount(ctx, amountRoll) : 0,
-    hiddenRoll,
+    studyFocus: state.player.plan.studyFocus,
     options: def.options.map((o) => ({ id: o.id, available: o.requires ? o.requires(ctx) : true })),
     ...(eventId === 'illness' && state.player.checkupTurnsLeft > 0 ? { costMultiplier: CHECKUP_ILLNESS_COST } : {}),
     links: eventLinks(state, eventId),

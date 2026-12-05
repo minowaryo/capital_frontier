@@ -20,6 +20,8 @@ export interface EventContext {
   homePrice: number
   /** Full-time annual salary in the current job (0 if not employed). */
   annualSalary: number
+  /** Annual side-business income under the current plan. */
+  sideAnnual: number
 }
 
 export type EventEffect =
@@ -42,8 +44,6 @@ export type EventEffect =
   | { kind: 'independent' }
   /** Pay X as a startup stake. */
   | { kind: 'invest' }
-  /** Cash + side annual income × factor. */
-  | { kind: 'sellSide'; factor: number }
 
 export interface LifeOptionDef {
   id: string
@@ -175,10 +175,16 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     size: 'big',
     tone: 'good',
     condition: (c) => c.plan.side >= 1,
+    // X = 4 years of side income, fixed when the event happens (changing the plan before choosing does not move it).
+    amount: (c) => Math.floor(c.sideAnnual * 4),
     options: [
       { id: 'continue', effects: [{ kind: 'modifier', target: 'side', multiplier: 3, turns: 2 }] },
-      { id: 'sell', effects: [{ kind: 'sellSide', factor: 4 }] },
-      { id: 'independent', requires: (c) => c.skills.tech >= 5 && c.isCompany, effects: [{ kind: 'independent' }] },
+      { id: 'sell', effects: [{ kind: 'cashX', factor: 1 }] },
+      {
+        id: 'independent',
+        requires: (c) => c.skills.tech >= 5 && c.isCompany && under65(c),
+        effects: [{ kind: 'independent' }],
+      },
     ],
   },
   mentor: {
