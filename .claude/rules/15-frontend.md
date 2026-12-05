@@ -17,7 +17,9 @@
 - 関数コンポーネントと Hooks だけを使う（クラスコンポーネントは使わない）。
 - 状態は `useReducer` でエンジンの `applyAction` を呼ぶ。ゲームのルールを UI に書かない。
 - DOM を直接操作しない（`document.querySelector` 等）。必要なら `useRef`。
-- 0.01 はテキスト・数字・ボタンだけ。画像・アニメーション・UI ライブラリは入れない（`handoff-memo.md` §13）。
+- UI の変更は `docs/design/ui-guidelines.md` に従い、`npm run check:ui` を通す。
+- 画像は `docs/design/ui-guidelines.md` の範囲だけ使う（0.01 は国の情景 3 枚とタイトル 1 枚。主人公は描かない）。置き場所は `public/images/`、`alt` は必須。生成と上限は ADR-0003。
+- アニメーションは 150ms 程度の状態遷移だけ。UI ライブラリは入れない（`handoff-memo.md` §13 の「グラフィック先行にしない」を守る）。
 - スタイルは `src/index.css` と CSS Modules（`*.module.css`）。グローバル CSS を増やさない。
 - 数値の表示は桁区切り（`toLocaleString('ja-JP')`）と `.num` クラスで右寄せ。
 

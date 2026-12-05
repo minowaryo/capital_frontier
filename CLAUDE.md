@@ -6,7 +6,7 @@
 - **Phase**: PoC / Prototype 0.01（1 人用・テキストとボタンだけで 20〜80 歳を 1 周）
 - **Stack**: TypeScript + React + Vite + Vitest（エンジンは純粋な TS）。選定理由は `docs/adr/ADR-0001-tech-stack.md`
 - **Platform**: ブラウザ（静的ホスティング）。開発機は Windows → Mac 移行予定。両対応が必須
-- **Repository**: 未作成（GitHub は HTTPS で接続する）
+- **Repository**: https://github.com/minowaryo/capital_frontier.git（公開。HTTPS で接続する）
 
 このファイルと `.claude/` は、ユーザーの AI 駆動開発ハーネステンプレートから PoC に必要な部分だけを取り込んで作った。
 
