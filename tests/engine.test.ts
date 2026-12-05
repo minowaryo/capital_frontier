@@ -1866,9 +1866,9 @@ describe('自分から選ぶ人生の行動（rules §15.11）', () => {
 describe('つながり：旗と線（rules §15.12）', () => {
   const flagsOf = (s: GameState) => s.player.flags.map((f) => f.id)
 
-  test('旗が呼んだ出来事に足す一言は、実際につながりのある組み合わせだけにある', () => {
+  test('旗が呼んだ出来事に足す一言は、つながりのある組み合わせのすべてに、それだけにある', () => {
     const pairs = new Set(LINK_WEIGHTS.map((l) => `${l.eventId}:${l.flag}`))
-    for (const key of Object.keys(LINK_BODY_TEXT)) expect(pairs).toContain(key)
+    expect(new Set(Object.keys(LINK_BODY_TEXT))).toEqual(pairs)
   })
 
   test('師に学ぶと旗が立ち、副業が話題に・起業の誘いの重みが2倍になる', () => {
