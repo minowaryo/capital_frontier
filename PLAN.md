@@ -63,7 +63,7 @@ Vite + React + TypeScript、Vitest、状態は useReducer、保存は LocalStora
 |---|---|
 | ユーザー | docs/original-docs/**（一次資料。AI は参照のみ。編集・削除・新規作成はユーザーの明示指示がある場合だけ） |
 | 77 | PLAN.md, BACKGROUND.md, README.md, .gitignore, docs/**（original-docs・ai-context・adr・research・design を除く） |
-| f1 | package.json・ビルド/TS設定・index.html、CLAUDE.md、.claude/**、.gitattributes、.editorconfig、.nvmrc、docs/ai-context/**、docs/adr/**、docs/research/** |
+| f1 | package.json・ビルド/TS設定・index.html、CLAUDE.md、.claude/**、.gitattributes、.editorconfig、.nvmrc、docs/ai-context/**、docs/adr/**、docs/research/**。src/data/lifeEventText.ts の**文字列だけ**（ライフイベントの文面。型・キー・関数の形は 74 が作り、変更は 74 に依頼。2026-12-05 74 と合意）。各コミット後の check とスクリーンショットでの確認 |
 | 74 | src/**（engine, data, storage。ui・App.tsx・index.css を除く）、tests/** |
 | bd | 世界観の整理（叩き台は docs/superpowers/specs/ に置き、採用分は 77 が rules.md に反映）、UI/UX（src/ui/**、src/App.tsx、src/index.css、public/images/**、docs/design/**、scripts/check-ui.mjs、scripts/gen-images.mjs、scripts/ui-shots.mjs、scripts/images.json）。UI のルールは docs/design/ui-guidelines.md。ゲームのルール・表示ルールの正は引き続き rules.md |
 | 共有 | docs/superpowers/**（brainstorming の設計メモ・計画。誰でも追加可。採用内容は docs/rules.md か ADR に反映して初めて正） |
