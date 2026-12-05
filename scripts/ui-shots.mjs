@@ -1,0 +1,206 @@
+// Take screenshots of the four key scenes (intro, early play, late play, result)
+// at desktop and mobile widths, for the UI review in docs/design/ui-guidelines.md §9.
+//
+// Usage: node scripts/ui-shots.mjs [url] [label]
+//   url   defaults to http://localhost:5173/ (start `npm run dev` first)
+//   label output folder name under logs/ui-shots/ (default: timestamp)
+//
+// Drives a headless Chrome / Edge through the DevTools protocol with Node's built-in
+// WebSocket, so it adds no dependencies. Works on Windows and macOS.
+import { spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const url = process.argv[2] ?? 'http://localhost:5173/'
+const label = process.argv[3] ?? new Date().toISOString().replace(/[:.]/g, '-')
+const outDir = join('logs', 'ui-shots', label)
+const PORT = 9333
+
+const VIEWPORTS = [
+  { name: 'pc', width: 1280, height: 900, mobile: false },
+  { name: 'sp', width: 390, height: 844, mobile: true },
+]
+
+const BROWSERS = [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+]
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function findBrowser() {
+  const found = BROWSERS.find((p) => existsSync(p))
+  if (!found) throw new Error('Chrome or Edge not found')
+  return found
+}
+
+async function waitForDebugger() {
+  for (let i = 0; i < 50; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${PORT}/json/version`)
+      if (res.ok) return
+    } catch {
+      // not up yet
+    }
+    await wait(200)
+  }
+  throw new Error('browser did not start')
+}
+
+/** Minimal DevTools protocol client over one page target. */
+async function connect() {
+  const res = await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })
+  const target = await res.json()
+  const ws = new WebSocket(target.webSocketDebuggerUrl)
+  await new Promise((resolve, reject) => {
+    ws.onopen = resolve
+    ws.onerror = reject
+  })
+  let id = 0
+  const pending = new Map()
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data)
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id)
+      pending.delete(msg.id)
+      if (msg.error) reject(new Error(msg.error.message))
+      else resolve(msg.result)
+    }
+  }
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      id += 1
+      pending.set(id, { resolve, reject })
+      ws.send(JSON.stringify({ id, method, params }))
+    })
+  return { send, close: () => ws.close() }
+}
+
+async function evaluate(cdp, expression) {
+  const r = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+  return r.result.value
+}
+
+/** Click the first enabled button whose text contains the label. Returns true when clicked. */
+function click(cdp, text) {
+  return evaluate(
+    cdp,
+    `(() => {
+      const b = [...document.querySelectorAll('button')].find((x) => !x.disabled && x.textContent.includes(${JSON.stringify(text)}))
+      if (!b) return false
+      b.click()
+      return true
+    })()`,
+  )
+}
+
+/** First view: exactly what the player sees without scrolling (fixed bars in place). */
+async function viewShot(cdp, vp, scene) {
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+  const file = join(outDir, `${vp.name}-${scene}-view.png`)
+  writeFileSync(file, Buffer.from(data, 'base64'))
+  console.log(`saved ${file} (${vp.width}x${vp.height})`)
+}
+
+/** Full page. Fixed bars appear where the first viewport ends; judge them on the view shot. */
+/**
+ * Advance one turn. If a life decision dialog is open (0.02: DECISION_PENDING blocks advancing),
+ * pick its first enabled option first so the run can reach the result screen.
+ */
+async function advance(cdp) {
+  await evaluate(
+    cdp,
+    `(() => {
+      const b = document.querySelector('[role="dialog"] button:not(:disabled)')
+      if (b) b.click()
+    })()`,
+  )
+  await click(cdp, '3年進める')
+}
+
+async function shot(cdp, vp, scene) {
+  await wait(400)
+  await viewShot(cdp, vp, scene)
+  const { cssContentSize } = await cdp.send('Page.getLayoutMetrics')
+  const height = Math.ceil(Math.max(vp.height, cssContentSize.height))
+  const { data } = await cdp.send('Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: true,
+    clip: { x: 0, y: 0, width: vp.width, height, scale: 1 },
+  })
+  const file = join(outDir, `${vp.name}-${scene}.png`)
+  writeFileSync(file, Buffer.from(data, 'base64'))
+  console.log(`saved ${file} (${vp.width}x${height})`)
+}
+
+async function run(cdp, vp) {
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: vp.width,
+    height: vp.height,
+    deviceScaleFactor: 1,
+    mobile: vp.mobile,
+  })
+  await cdp.send('Page.navigate', { url })
+  await wait(2500)
+  await shot(cdp, vp, '1-intro')
+
+  await click(cdp, '人生を始める')
+  await wait(500)
+  // Buy something so holdings and valuations show up.
+  await click(cdp, '最大')
+  await click(cdp, '買う')
+  await advance(cdp)
+  await wait(300)
+  await evaluate(cdp, 'window.scrollTo(0, 0)')
+  await shot(cdp, vp, '2-play-early')
+
+  for (let i = 0; i < 9; i++) await advance(cdp)
+  await evaluate(cdp, 'window.scrollTo(0, 0)')
+  await shot(cdp, vp, '3-play-late')
+
+  for (let i = 0; i < 16; i++) await advance(cdp)
+  await evaluate(cdp, 'window.scrollTo(0, 0)')
+  await shot(cdp, vp, '4-result')
+}
+
+async function main() {
+  mkdirSync(outDir, { recursive: true })
+  const profile = mkdtempSync(join(tmpdir(), 'cf-shots-'))
+  const browser = spawn(
+    findBrowser(),
+    [
+      '--headless=new',
+      `--remote-debugging-port=${PORT}`,
+      `--user-data-dir=${profile}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--hide-scrollbars',
+    ],
+    { stdio: 'ignore' },
+  )
+  try {
+    await waitForDebugger()
+    const cdp = await connect()
+    await cdp.send('Page.enable')
+    await cdp.send('Runtime.enable')
+    for (const vp of VIEWPORTS) await run(cdp, vp)
+    cdp.close()
+  } finally {
+    browser.kill()
+    await wait(500)
+    try {
+      rmSync(profile, { recursive: true, force: true })
+    } catch {
+      // the browser may still hold the profile on Windows; it lives in the OS temp folder
+    }
+  }
+}
+
+main().catch((err) => {
+  console.error(err.message)
+  process.exit(1)
+})
