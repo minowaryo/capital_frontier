@@ -155,7 +155,8 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
       { id: 'facility', effects: [{ kind: 'cash', amount: -800 }] },
       {
         id: 'share',
-        requires: (c) => c.skills.social >= 5,
+        // Living with a partner lets you share the care without the social condition (rules §15.12).
+        requires: (c) => c.skills.social >= 5 || c.partner?.status === 'living',
         effects: [{ kind: 'cash', amount: -300 }, { kind: 'modifier', target: 'work', multiplier: 0.85, turns: 1 }],
       },
     ],

@@ -80,6 +80,25 @@ export type LifeEventSize = 'small' | 'big' | 'mega'
 export type RegionId = 'city' | 'suburb' | 'rural'
 /** Self-chosen life actions (rules §15.11). */
 export type LifeActionId = 'move' | 'seek_partner' | 'propose' | 'checkup' | 'exercise'
+/** Marks left by choices that change later events (rules §15.12). */
+export type FlagId =
+  | 'mentored'
+  | 'side_buzz'
+  | 'shopkeeper'
+  | 'sharp_eye'
+  | 'cared'
+  | 'local_roots'
+  | 'city_network'
+  | 'angel'
+  | 'partnered'
+  | 'fit'
+
+/** When a flag was first raised, and the life event that raised it (null for actions and states). */
+export interface Flag {
+  id: FlagId
+  age: number
+  eventId: LifeEventId | null
+}
 /** What a temporary modifier multiplies (possessions spec §7.2). */
 export type ModifierTarget = 'work' | 'study' | 'side'
 
@@ -261,6 +280,8 @@ export interface PendingDecision {
   hiddenRoll?: number
   /** Multiplier on the event's cash costs (an illness found by a checkup costs half). */
   costMultiplier?: number
+  /** Flags that made this event more likely (rules §15.12). */
+  links?: FlagId[]
 }
 
 /** A life event that happened, with the choice made (null while pending). */
@@ -269,6 +290,8 @@ export interface LifeEventEntry {
   /** Age the player reached when it happened. */
   age: number
   optionId: string | null
+  /** Flags that made this event more likely (rules §15.12). */
+  links: FlagId[]
 }
 
 export interface Modifier {
@@ -412,6 +435,12 @@ export interface PlayerState {
   exerciseTurns: number
   /** Every life event so far, oldest first. */
   lifeEvents: LifeEventEntry[]
+  /** Flags raised so far, in order (state flags stay listed after the state ends; see `activeFlags`). */
+  flags: Flag[]
+  /** Time advances left with a raised offer chance after exposing a scam. */
+  sharpEyeTurnsLeft: number
+  /** Time advances left with a lower illness weight after a lasting exercise habit ended. */
+  fitTurnsLeft: number
 }
 
 export interface GameState {

@@ -61,6 +61,18 @@ import {
 import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from '../data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import {
+  ANGEL_NETWORK_BONUS,
+  FIT_AFTER_TURNS,
+  FIT_ILLNESS_WEIGHT,
+  FIT_TURNS,
+  LINK_WEIGHTS,
+  OPTION_FLAGS,
+  PARTNERED_MOVE_COST,
+  REGION_FLAG_TURNS,
+  SHARP_EYE_OFFER_MULTIPLIER,
+  SHARP_EYE_TURNS,
+} from '../data/links.ts'
+import {
   CHECKUP_COST,
   CHECKUP_ILLNESS_COST,
   CHECKUP_ILLNESS_WEIGHT,
@@ -121,6 +133,7 @@ import type {
   EraRecord,
   ErrorCode,
   EventId,
+  FlagId,
   GameState,
   Holdings,
   IndustryId,
@@ -654,6 +667,9 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
       exercising: false,
       exerciseTurns: 0,
       lifeEvents: [],
+      flags: [],
+      sharpEyeTurnsLeft: 0,
+      fitTurnsLeft: 0,
     },
     news: [],
     lastReport: null,
@@ -816,6 +832,7 @@ function buyAsset(state: GameState, assetId: string): ActionResult {
     np.pcTurnsLeft = PC_TURNS
   } else if (isShop(assetId)) {
     np.shop = { shopId: assetId, openedAge: state.age, reputation: openingReputation(np, assetId, SHOPS[assetId].reputation.start) }
+    raiseFlag(next, 'shopkeeper', null)
     next.lifeLog.push({ age: state.age, text: `${SHOPS[assetId].name}を開いた` })
   }
   return { ok: true, state: next }
@@ -872,8 +889,8 @@ export function proposeChance(skills: Skills): number {
 }
 
 /** Cash cost of moving (rules §15.11). */
-export function moveCost(_state: GameState): number {
-  return MOVE_COST
+export function moveCost(state: GameState): number {
+  return floorAmount(MOVE_COST * (activeFlags(state.player).has('partnered') ? PARTNERED_MOVE_COST : 1))
 }
 
 /** Self-chosen life actions (rules §15.11). */
@@ -935,7 +952,10 @@ function lifeAction(state: GameState, actionId: string, option: string | undefin
         return fail('ACTION_UNAVAILABLE', p.exercising ? 'すでに運動を続けています' : '運動はしていません')
       }
       np.exercising = option === 'start'
-      if (!np.exercising) np.exerciseTurns = 0
+      if (!np.exercising) {
+        if (p.exerciseTurns >= FIT_TURNS) np.fitTurnsLeft = FIT_AFTER_TURNS
+        np.exerciseTurns = 0
+      }
       next.lifeLog.push({ age, text: np.exercising ? '運動の習慣を始めた' : '運動の習慣をやめた' })
       break
     }
@@ -1066,6 +1086,9 @@ function resolveLifeEvent(state: GameState, decision: PendingDecision, optionId:
   next.lifeLog.push({ age, text: `${text.title}：${text.options[optionId]?.label ?? optionId}` })
   const entry = p.lifeEvents.findLast((e) => e.eventId === eventId && e.optionId === null)
   if (entry) entry.optionId = optionId
+  const flag = OPTION_FLAGS[`${eventId}:${optionId}`]
+  if (flag) raiseFlag(next, flag, eventId)
+  if (flag === 'sharp_eye') p.sharpEyeTurnsLeft = SHARP_EYE_TURNS
   const costs = decision.costMultiplier ?? 1
   for (const e of effects) {
     const scaled = e.kind === 'cash' && e.amount < 0 ? { ...e, amount: floorAmount(e.amount * costs) } : e
@@ -1112,6 +1135,7 @@ function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRol
         p.partner = null
       } else {
         p.partner = { status: e.status, since: age, income: e.status === 'living' ? x : 0 }
+        if (e.status === 'living') raiseFlag(state, 'partnered', null)
       }
       break
     case 'buyHomeX':
@@ -1132,7 +1156,7 @@ function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRol
       p.changedJobThisTurn = true
       break
     case 'invest': {
-      const bonus = p.network >= STARTUP_NETWORK_MIN ? STARTUP_NETWORK_BONUS : 0
+      const bonus = p.network >= STARTUP_NETWORK_MIN || activeFlags(p).has('angel') ? STARTUP_NETWORK_BONUS : 0
       p.cash -= x
       p.luck.invested += x
       p.investment = {
@@ -1400,6 +1424,7 @@ function advanceTime(state: GameState): GameState {
       const income =
         Math.floor((PARTNER_INCOME_MIN + u * (PARTNER_INCOME_MAX - PARTNER_INCOME_MIN)) / 10) * 10
       player.partner = { status: 'living', since: toAge, income }
+      raiseFlag(next, 'partnered', null, toAge)
       next.lifeLog.push({ age: toAge, text: '一緒に暮らそうと言い、二人で暮らし始めた' })
     } else {
       player.proposeWait = PROPOSE_RETRY_TURNS + 1
@@ -1427,7 +1452,7 @@ function advanceTime(state: GameState): GameState {
       player.careerPoints = 0
       news.push({ kind: 'personal', text: `勤め先の人員削減で、${JOBS[lost].name}の職を失った` })
       next.lifeLog.push({ age: toAge, text: `${JOBS[lost].name}の職を失った` })
-    } else if (offers.length > 0 && offerRoll < player.network / OFFER_NETWORK_DIVISOR) {
+    } else if (offers.length > 0 && offerRoll < offerChance(player)) {
       const best = offers.reduce((a, b) => (salaryAt(next, b, player.rank) > salaryAt(next, a, player.rank) ? b : a))
       player.decision = {
         kind: 'offer',
@@ -1448,7 +1473,7 @@ function advanceTime(state: GameState): GameState {
     if (drawn) {
       lifeEvent = drawn.eventId
       player.decision = drawn
-      player.lifeEvents.push({ eventId: drawn.eventId, age: toAge, optionId: null })
+      player.lifeEvents.push({ eventId: drawn.eventId, age: toAge, optionId: null, links: drawn.links ?? [] })
       const x = drawn.amount ?? 0
       news.push({ kind: 'personal', text: LIFE_EVENT_TEXT[drawn.eventId].body(x) })
     }
@@ -1469,6 +1494,11 @@ function advanceTime(state: GameState): GameState {
   player.checkupTurnsLeft = Math.max(0, player.checkupTurnsLeft - 1)
   if (player.exercising) player.exerciseTurns += 1
   player.regionTurns += 1
+  player.sharpEyeTurnsLeft = Math.max(0, player.sharpEyeTurnsLeft - 1)
+  player.fitTurnsLeft = Math.max(0, player.fitTurnsLeft - 1)
+  if (player.exerciseTurns >= FIT_TURNS) raiseFlag(next, 'fit', null, toAge)
+  if (player.regionTurns >= REGION_FLAG_TURNS && player.region === 'rural') raiseFlag(next, 'local_roots', null, toAge)
+  if (player.regionTurns >= REGION_FLAG_TURNS && player.region === 'city') raiseFlag(next, 'city_network', null, toAge)
   player.modifiers = player.modifiers
     .map((m) => ({ ...m, turnsLeft: m.turnsLeft - 1 }))
     .filter((m) => m.turnsLeft > 0)
@@ -1591,6 +1621,10 @@ function settleInvestment(state: GameState, age: number) {
   p.cash += payout
   p.luck.investReturned += payout
   p.investment = null
+  if (multiplier >= STARTUP_OUTCOMES.big.multiplier) {
+    p.network = Math.min(NETWORK_MAX, p.network + ANGEL_NETWORK_BONUS)
+    raiseFlag(state, 'angel', 'startup_invite', age)
+  }
   state.lifeLog.push({
     age,
     text:
@@ -1606,12 +1640,68 @@ export function bigEventChance(turnsSinceBigEvent: number): number {
   return Math.min(BIG_EVENT_MAX, BIG_EVENT_BASE + BIG_EVENT_PER_TURN * turnsSinceBigEvent)
 }
 
-/** Weight of a life event among its candidates: base 1 × region × checkup × exercise (rules §15.11). */
+/**
+ * Flags in effect now: raised flags, except state flags whose state has ended
+ * (local_roots / city_network need the region, partnered needs living together) (rules §15.12).
+ */
+export function activeFlags(player: PlayerState): Set<FlagId> {
+  const active = new Set<FlagId>(player.flags.map((f) => f.id))
+  const settled = player.regionTurns >= REGION_FLAG_TURNS
+  if (!(settled && player.region === 'rural')) active.delete('local_roots')
+  if (!(settled && player.region === 'city')) active.delete('city_network')
+  if (player.partner?.status !== 'living') active.delete('partnered')
+  else active.add('partnered')
+  return active
+}
+
+/** Records a flag the first time it is raised (mutates `state`). */
+function raiseFlag(state: GameState, id: FlagId, eventId: LifeEventId | null, age: number = state.age) {
+  if (!state.player.flags.some((f) => f.id === id)) state.player.flags.push({ id, age, eventId })
+}
+
+/**
+ * Lines for the result screen: each life event a flag made more likely, with where the flag came from
+ * (rules §15.12). `from.eventId` is null when an action or a state raised the flag.
+ */
+export function lifeLinks(state: GameState): {
+  flag: FlagId
+  from: { age: number; eventId: LifeEventId | null }
+  to: { age: number; eventId: LifeEventId; optionId: string | null }
+}[] {
+  return state.player.lifeEvents.flatMap((e) =>
+    e.links.flatMap((flag) => {
+      const f = state.player.flags.find((x) => x.id === flag)
+      return f ? [{ flag, from: { age: f.age, eventId: f.eventId }, to: { age: e.age, eventId: e.eventId, optionId: e.optionId } }] : []
+    }),
+  )
+}
+
+/** Chance of a job offer: network / 400, × 1.5 for a while after exposing a scam (rules §10.3, §15.12). */
+export function offerChance(player: PlayerState): number {
+  return (player.network / OFFER_NETWORK_DIVISOR) * (player.sharpEyeTurnsLeft > 0 ? SHARP_EYE_OFFER_MULTIPLIER : 1)
+}
+
+/** Flags that raise this event's weight now (rules §15.12). */
+export function eventLinks(state: GameState, eventId: LifeEventId): FlagId[] {
+  const flags = activeFlags(state.player)
+  const shop = state.player.shop
+  return LINK_WEIGHTS.filter(
+    (l) =>
+      l.eventId === eventId &&
+      flags.has(l.flag) &&
+      (l.when !== 'shopReputation15' || (shop !== null && shop.reputation >= 1.5 - 1e-9)),
+  ).map((l) => l.flag)
+}
+
+/** Weight of a life event among its candidates: base 1 × region × flags × checkup × exercise (rules §15.11–12). */
 export function lifeEventWeight(state: GameState, eventId: LifeEventId): number {
   const p = state.player
   let w = REGIONS[p.region].eventWeight[eventId] ?? 1
+  const links = eventLinks(state, eventId)
+  for (const l of LINK_WEIGHTS) if (l.eventId === eventId && links.includes(l.flag)) w *= l.multiplier
   if (eventId === 'illness' && p.checkupTurnsLeft > 0) w *= CHECKUP_ILLNESS_WEIGHT
   if ((eventId === 'illness' || eventId === 'accident') && p.exercising) w *= EXERCISE_WEIGHT
+  if (eventId === 'illness' && !p.exercising && p.fitTurnsLeft > 0) w *= FIT_ILLNESS_WEIGHT
   return w
 }
 
@@ -1680,6 +1770,7 @@ export function lifeEventDecision(
     hiddenRoll,
     options: def.options.map((o) => ({ id: o.id, available: o.requires ? o.requires(ctx) : true })),
     ...(eventId === 'illness' && state.player.checkupTurnsLeft > 0 ? { costMultiplier: CHECKUP_ILLNESS_COST } : {}),
+    links: eventLinks(state, eventId),
   }
 }
 

@@ -12,8 +12,12 @@ import {
   currentEras,
   eraEffects,
   homePrice,
+  activeFlags,
   investmentView,
   lifeEventDecision,
+  lifeLinks,
+  moveCost,
+  offerChance,
   lifeEventWeight,
   proposeChance,
   lifeScores,
@@ -1854,5 +1858,132 @@ describe('自分から選ぶ人生の行動（rules §15.11）', () => {
         expect(s.personalRng).toBe(r.state)
       }
     }
+  })
+})
+
+describe('つながり：旗と線（rules §15.12）', () => {
+  const flagsOf = (s: GameState) => s.player.flags.map((f) => f.id)
+
+  test('師に学ぶと旗が立ち、副業が話題に・起業の誘いの重みが2倍になる', () => {
+    const s = choose(withEvent(calm('novaria', (x) => (x.age = 30)), 'mentor'), 'change')
+    expect(s.player.flags).toContainEqual({ id: 'mentored', age: 30, eventId: 'mentor' })
+    expect(lifeEventWeight(s, 'side_hit')).toBe(2)
+    expect(lifeEventWeight(s, 'startup_invite')).toBe(2)
+    expect(lifeEventWeight(choose(withEvent(calm('novaria'), 'mentor'), 'decline'), 'side_hit')).toBe(1)
+  })
+
+  test('どの旗が出来事を呼んだかが記録され、結果画面の線になる', () => {
+    let s = choose(withEvent(calm('novaria', (x) => (x.age = 28)), 'mentor'), 'change')
+    s.player.plan = { ...s.player.plan, side: 2, work: 6 }
+    s.player.skills.tech = 5
+    const hit = withEvent(s, 'side_hit')
+    expect(hit.player.decision!.links).toEqual(['mentored'])
+    // As the engine records it when drawn
+    hit.age = 34
+    hit.player.lifeEvents.push({ eventId: 'side_hit', age: 34, optionId: null, links: ['mentored'] })
+    const after = choose(hit, 'continue')
+    expect(lifeLinks(after)).toEqual([
+      { flag: 'mentored', from: { age: 28, eventId: 'mentor' }, to: { age: 34, eventId: 'side_hit', optionId: 'continue' } },
+    ])
+    // The chain goes on: continuing raises side_buzz, which makes a big hit 3× as likely
+    expect(flagsOf(after)).toContain('side_buzz')
+    expect(lifeEventWeight(after, 'mega_hit')).toBe(3)
+  })
+
+  test('ふつうに遊ぶと、旗に呼ばれた出来事の記録は実際に立った旗だけを指す', () => {
+    let linked = 0
+    for (const seed of seeds) {
+      const s = playToEnd(createGame(seed), (x) => {
+        const r = applyAction(x, lifeAction('exercise', 'start'))
+        return r.ok ? r.state : x
+      })
+      for (const l of lifeLinks(s)) {
+        expect(l.from.age).toBeLessThanOrEqual(l.to.age)
+        linked++
+      }
+      expect(flagsOf(s)).toContain('fit')
+    }
+    expect(linked).toBeGreaterThan(0)
+  })
+
+  test('店を開くと shopkeeper：評判1.5以上で常連×2、閉めた後も店の話×2', () => {
+    let s = act(calm('novaria', (x) => (x.player.cash = 5000)), { type: 'BUY_ASSET', assetId: 'diner' })
+    expect(flagsOf(s)).toContain('shopkeeper')
+    expect(lifeEventWeight(s, 'regulars')).toBe(1)
+    s.player.shop!.reputation = 1.5
+    expect(lifeEventWeight(s, 'regulars')).toBe(2)
+    s = act(s, { type: 'SELL_ASSET', assetId: 'diner' })
+    expect(lifeEventWeight(s, 'shop_offer')).toBe(2)
+  })
+
+  test('うまい話を見抜くと、次の2回の時間進行で引き抜きの確率が1.5倍', () => {
+    const s = choose(withEvent(calm('novaria', (x) => ((x.player.cash = 5000), (x.player.skills.finance = 6), (x.player.network = 40))), 'scam'), 'expose')
+    expect(s.player.network).toBe(45)
+    expect(offerChance(s.player)).toBeCloseTo((45 / 400) * 1.5)
+    let t = advance(s)
+    t.player.decision = null
+    expect(offerChance(t.player)).toBeCloseTo((t.player.network / 400) * 1.5)
+    t = advance(t)
+    expect(offerChance(t.player)).toBeCloseTo(t.player.network / 400)
+  })
+
+  test('親を看ると遺産の重みが2倍。一緒に暮らしていれば、対人に関係なく分担を選べる', () => {
+    const base = calm('novaria', (x) => (x.age = 50))
+    expect(lifeEventWeight(choose(withEvent(base, 'care'), 'self'), 'inherit')).toBe(2)
+    expect(withEvent(base, 'care').player.decision!.options.find((o) => o.id === 'share')!.available).toBe(false)
+    const living = calm('novaria', (x) => ((x.age = 50), (x.player.partner = { status: 'living', since: 30, income: 200 })))
+    expect(withEvent(living, 'care').player.decision!.options.find((o) => o.id === 'share')!.available).toBe(true)
+  })
+
+  test('地方・都心に2回の時間進行住むと旗が立ち、引っ越すと効かなくなる', () => {
+    let s = calm('novaria', (x) => ((x.player.region = 'rural'), (x.player.cash = 5000)))
+    s = advance(s)
+    s.player.decision = null
+    expect(activeFlags(s.player).has('local_roots')).toBe(false)
+    s = advance(s)
+    s.player.decision = null
+    expect(activeFlags(s.player).has('local_roots')).toBe(true)
+    expect(lifeEventWeight(s, 'home_deal')).toBe(1.5 * 2)
+    const moved = act(s, lifeAction('move', 'city'))
+    expect(activeFlags(moved.player).has('local_roots')).toBe(false)
+    expect(flagsOf(moved)).toContain('local_roots') // the record stays
+  })
+
+  test('一緒に暮らしていると引っ越しの費用が1.5倍', () => {
+    const s = calm('novaria', (x) => ((x.player.cash = 5000), (x.player.partner = { status: 'living', since: 20, income: 200 })))
+    expect(moveCost(s)).toBe(450)
+    expect(act(s, lifeAction('move', 'city')).player.cash).toBe(4550)
+  })
+
+  test('出資が×6で当たると angel：人脈+10、人脈50未満でも次の出資の成功率+3%', () => {
+    let s = choose(withEvent(calm('novaria', (x) => ((x.player.cash = 2000), (x.player.network = 10))), 'startup_invite', 0.5, 0.01), 'invest')
+    for (let i = 0; i < 3; i++) {
+      s.player.decision = null
+      s = advance(s)
+    }
+    expect(s.lastReport!.investment!.multiplier).toBe(6)
+    expect(flagsOf(s)).toContain('angel')
+    expect(s.player.network).toBeGreaterThanOrEqual(10)
+    expect(lifeEventWeight(s, 'startup_invite')).toBe(2)
+    s.player.decision = null
+    s.player.cash = 5000
+    s.player.network = 0
+    expect(choose(withEvent(s, 'startup_invite'), 'invest').player.investment!.chances).toEqual({ big: 0.13, small: 0.28 })
+  })
+
+  test('運動を2回の時間進行続けると fit。やめた後も2回、入院の重み×0.8', () => {
+    let s = act(calm('novaria'), lifeAction('exercise', 'start'))
+    for (let i = 0; i < 2; i++) {
+      s = advance(s)
+      s.player.decision = null
+    }
+    expect(flagsOf(s)).toContain('fit')
+    s = act(s, lifeAction('exercise', 'stop'))
+    expect(lifeEventWeight(s, 'illness')).toBeCloseTo(0.8)
+    for (let i = 0; i < 2; i++) {
+      s = advance(s)
+      s.player.decision = null
+    }
+    expect(lifeEventWeight(s, 'illness')).toBe(1)
   })
 })
