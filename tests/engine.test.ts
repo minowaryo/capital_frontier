@@ -2304,6 +2304,17 @@ describe('出会いと健診の線（rules §15.12、F-2）', () => {
     })
   })
 
+  test('健診の効き目がある間の入院は、選択肢の説明の額も実際に引かれる額も半分', () => {
+    const s = act(calm('novaria', (x) => (x.player.cash = 2000)), lifeAction('checkup'))
+    const d = lifeEventDecision(s, 'illness', 0.5)
+    for (const o of LIFE_EVENTS.illness.options) {
+      const paid = s.player.cash - choose(withEvent(s, 'illness'), o.id).player.cash
+      const text = LIFE_EVENT_TEXT.illness.options[o.id].description(0, d.costMultiplier)
+      expect(text).toContain(`−${paid.toLocaleString('ja-JP')}万Cr`)
+      expect(LIFE_EVENT_TEXT.illness.options[o.id].description(0)).toContain(`−${(paid * 2).toLocaleString('ja-JP')}万Cr`)
+    }
+  })
+
   test('健診の効き目が切れた後の入院には線がない', () => {
     let s = act(calm('novaria', (x) => ((x.player.cash = 2000), (x.player.turnsSinceBigEvent = 20))), lifeAction('checkup'))
     for (let i = 0; i < 2; i++) {

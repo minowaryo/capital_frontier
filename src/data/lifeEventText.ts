@@ -6,7 +6,8 @@ import { HOME_LIVING_MULTIPLIER, PARTNER_LIVING_MULTIPLIER, PARTNER_PENSION_PER_
 export interface LifeEventText {
   title: string
   body: (x: number) => string
-  options: Record<string, { label: string; description: (x: number) => string }>
+  /** `costs` is the decision's multiplier on cash costs (an illness found by a checkup costs half); 1 when absent. */
+  options: Record<string, { label: string; description: (x: number, costs?: number) => string }>
   /** Result lines of a gamble option ('win' / 'lose'), for the turn result and the life log. */
   outcomes?: Record<'win' | 'lose', (x: number) => string>
 }
@@ -60,8 +61,14 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
     title: '入院',
     body: () => '体調を崩して入院した。無理をしなければ、体は戻ってくる。',
     options: {
-      rest: { label: '治療に専念する', description: () => 'しばらく仕事を離れ、体を休める。現金 −400万Cr、次の3年は仕事の稼ぎが半分' },
-      work: { label: '働きながら治す', description: () => '仕事を続けながら通院する。長引いて医療費がかさむ。現金 −700万Cr' },
+      rest: {
+        label: '治療に専念する',
+        description: (_x, costs = 1) => `しばらく仕事を離れ、体を休める。現金 −${cr(Math.floor(400 * costs))}、次の3年は仕事の稼ぎが半分`,
+      },
+      work: {
+        label: '働きながら治す',
+        description: (_x, costs = 1) => `仕事を続けながら通院する。長引いて医療費がかさむ。現金 −${cr(Math.floor(700 * costs))}`,
+      },
     },
   },
   accident: {
