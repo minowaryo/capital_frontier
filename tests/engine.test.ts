@@ -1606,3 +1606,58 @@ describe('人生の出来事（rules §15.7）', () => {
     expect(ids).toEqual(expect.arrayContaining(['home_owner', 'shop_fame', 'partner']))
   })
 })
+
+describe('お店の種類（rules §15.3.1）', () => {
+  test('7種の店が開店費どおりに開ける', () => {
+    const costs = { diner: 1000, grocery: 1200, online_shop: 400, classroom: 600, inn: 3000, home_service: 800, food_truck: 400 }
+    for (const [shopId, cost] of Object.entries(costs)) {
+      const s = act(calm('novaria', (x) => (x.player.cash = 5000)), { type: 'BUY_ASSET', assetId: shopId })
+      expect(s.player.cash).toBe(5000 - cost)
+      expect(s.player.shop!.shopId).toBe(shopId)
+    }
+  })
+
+  test('評判の伸び・落ちは店ごと：食品店は2時間以上で+0.05、0時間で−0.05、範囲0.7〜1.5', () => {
+    const open = (hours: number, reputation: number) => {
+      const s = act(calm('novaria', (x) => (x.player.cash = 5000)), { type: 'BUY_ASSET', assetId: 'grocery' })
+      s.player.shop!.reputation = reputation
+      s.player.plan = { work: 10 - hours, study: 0, network: 0, side: 0, shop: hours, studyFocus: 'tech' }
+      return advance(s).player.shop!.reputation
+    }
+    expect(open(2, 1)).toBe(1.05)
+    expect(open(1, 1)).toBe(1)
+    expect(open(0, 1)).toBe(0.95)
+    expect(open(5, 1.5)).toBe(1.5)
+    expect(open(0, 0.7)).toBe(0.7)
+  })
+
+  test('商店を営む家庭に生まれると、開店時の評判が+0.1（上限は超えない）', () => {
+    const modest = calm('novaria', (x) => ((x.player.originId = 'modest'), (x.player.cash = 5000)))
+    expect(act(modest, { type: 'BUY_ASSET', assetId: 'diner' }).player.shop!.reputation).toBe(1.1)
+    const other = calm('novaria', (x) => ((x.player.originId = 'middle'), (x.player.cash = 5000)))
+    expect(act(other, { type: 'BUY_ASSET', assetId: 'diner' }).player.shop!.reputation).toBe(1)
+    // Taking over a shop with regulars (1.3) also gets the bonus
+    expect(choose(withEvent(modest, 'shop_offer'), 'take_over').player.shop!.reputation).toBe(1.4)
+  })
+})
+
+describe('前兆の回数と記録の重複（rules §10 R-1、S10）', () => {
+  test('同じイベントの前兆は、1回の人生で2回まで', () => {
+    for (let i = 0; i < 300; i++) {
+      const s = playToEnd(createGame(`r1-${i}`))
+      const counts = new Map<string, number>()
+      for (const h of s.world.omenHistory) counts.set(h.eventId, (counts.get(h.eventId) ?? 0) + 1)
+      expect(Math.max(...counts.values())).toBeLessThanOrEqual(2)
+    }
+  })
+
+  test('「このとき保有」の同じ注記は、人生の記録に1回だけ出る', () => {
+    for (const seed of seeds) {
+      const start = structuredClone(createGame(seed))
+      start.player.cash = 5000
+      const s = playToEnd(act(start, { type: 'BUY_STOCK', industryId: 'tech', quantity: 24 }))
+      const notes = s.lifeLog.map((e) => /（このとき保有：.*）$/.exec(e.text)?.[0]).filter((n) => n !== undefined)
+      expect(new Set(notes).size).toBe(notes.length)
+    }
+  })
+})

@@ -54,7 +54,7 @@ export type MilestoneId =
   | 'partner'
 export type DecisionKind = 'layoff' | 'offer' | 'event'
 /** Shop kinds (possessions spec §3). Data rows add more. */
-export type ShopId = 'diner'
+export type ShopId = 'diner' | 'grocery' | 'online_shop' | 'classroom' | 'inn' | 'home_service' | 'food_truck'
 export type AssetId = 'home' | 'pc' | ShopId
 export type LifeEventId =
   | 'bonus'
@@ -268,7 +268,7 @@ export interface OwnedHome {
 export interface OwnedShop {
   shopId: ShopId
   openedAge: number
-  /** 0.5〜2.0, one decimal. */
+  /** Within the shop kind's range (rules §15.3.1), two decimals at most. */
   reputation: number
 }
 

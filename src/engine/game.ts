@@ -31,6 +31,7 @@ import {
   NETWORK_MAX,
   OFFER_NETWORK_DIVISOR,
   OMEN_COOLDOWN_TURNS,
+  OMEN_MAX_PER_LIFE,
   OMEN_PROBABILITY,
   ORIGIN_IDS,
   ORIGINS,
@@ -75,6 +76,7 @@ import {
   PC_SIDE_MULTIPLIER,
   PC_STUDY_XP,
   PC_TURNS,
+  SHOPKEEPER_ORIGIN_REPUTATION_BONUS,
   SHOPS,
   SMALL_EVENT_CHANCE,
   STARTUP_NETWORK_BONUS,
@@ -764,7 +766,7 @@ function buyAsset(state: GameState, assetId: string): ActionResult {
   } else if (assetId === 'pc') {
     np.pcTurnsLeft = PC_TURNS
   } else if (isShop(assetId)) {
-    np.shop = { shopId: assetId, openedAge: state.age, reputation: SHOPS[assetId].reputation.start }
+    np.shop = { shopId: assetId, openedAge: state.age, reputation: openingReputation(np, assetId, SHOPS[assetId].reputation.start) }
     next.lifeLog.push({ age: state.age, text: `${SHOPS[assetId].name}を開いた` })
   }
   return { ok: true, state: next }
@@ -982,7 +984,7 @@ function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRol
       break
     case 'openShop':
       p.cash -= e.cost
-      p.shop = { shopId: e.shopId, openedAge: age, reputation: e.reputation }
+      p.shop = { shopId: e.shopId, openedAge: age, reputation: openingReputation(p, e.shopId, e.reputation) }
       break
     case 'closeShop':
       closeShop(state)
@@ -1012,10 +1014,15 @@ function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRol
   }
 }
 
-/** Reputation kept in range and to one decimal (avoids float drift). */
+/** Reputation kept in range and to two decimals (steps are multiples of 0.05; avoids float drift). */
 function clampReputation(shopId: ShopId, value: number): number {
   const r = SHOPS[shopId].reputation
-  return clamp(Math.round(value * 10) / 10, r.min, r.max)
+  return clamp(Math.round(value * 100) / 100, r.min, r.max)
+}
+
+/** Reputation a new shop opens with: the given start, +0.1 for a shopkeeping family (rules §15.3.1). */
+function openingReputation(player: PlayerState, shopId: ShopId, start: number): number {
+  return clampReputation(shopId, start + (player.originId === 'modest' ? SHOPKEEPER_ORIGIN_REPUTATION_BONUS : 0))
 }
 
 /** Adds study XP to the study focus and levels it up on the spot (rules §4.2). Returns the levels gained. */
@@ -1115,7 +1122,7 @@ function advanceTime(state: GameState): GameState {
   const reputationBefore = player.shop?.reputation ?? 0
   if (player.shop) {
     const r = SHOPS[player.shop.shopId].reputation
-    const delta = plan.shop >= r.growHours ? r.step : plan.shop <= r.shrinkHours ? -r.step : 0
+    const delta = plan.shop >= r.growHours ? r.growStep : plan.shop <= r.shrinkHours ? -r.shrinkStep : 0
     player.shop.reputation = clampReputation(player.shop.shopId, player.shop.reputation + delta)
   }
 
@@ -1157,7 +1164,6 @@ function advanceTime(state: GameState): GameState {
   // 6. Event disclosure: resolve leads reaching 0 and start eras; follow-ups for the rest.
   const eventMods: Record<IndustryId, number> = { tech: 0, energy: 0, construction: 0, consumer: 0 }
   const stillActive: ActiveEvent[] = []
-  let lastExposure = ''
   for (const active of world.activeEvents) {
     const def = EVENTS[active.eventId]
     const remaining = active.leadRemaining - 1
@@ -1187,13 +1193,13 @@ function advanceTime(state: GameState): GameState {
       yearsAgo,
       tone: toneOf(outcome.modifiers),
     })
-    // Holdings note only when it differs from the previous result of this turn (avoids repeated lines).
+    // Holdings note only the first time the same note would appear in the life log (avoids repeated lines).
     const exposure = exposureText(state, outcome.modifiers)
+    const seen = exposure !== '' && next.lifeLog.some((e) => e.text.endsWith(exposure))
     next.lifeLog.push({
       age: toAge,
-      text: `${yearsAgo}年前の「${def.omen}」→ ${outcome.text}${exposure === lastExposure ? '' : exposure}`,
+      text: `${yearsAgo}年前の「${def.omen}」→ ${outcome.text}${seen ? '' : exposure}`,
     })
-    if (exposure) lastExposure = exposure
     if (outcome.trend) startTrend(next, outcome.trend, toAge, news)
     if (outcome.shift) startShift(next, outcome.shift, toAge, news)
   }
@@ -1563,6 +1569,8 @@ function drawOmen(world: WorldState, player: PlayerState, rng: Rng, age: number,
       age + EVENTS[id].lead * YEARS_PER_TURN <= END_AGE &&
       !world.activeEvents.some((a) => a.eventId === id) &&
       !world.omenHistory.some((h) => h.eventId === id && age - h.age <= cooldownYears) &&
+      // At most OMEN_MAX_PER_LIFE omens of the same event in one life (rules §10, R-1).
+      world.omenHistory.filter((h) => h.eventId === id).length < OMEN_MAX_PER_LIFE &&
       // Once a shift has started, the event that triggers it is never drawn again (§9.2).
       !EVENTS[id].outcomes.some((o) => o.shift && world.shifts.some((s) => s.shiftId === o.shift)),
   )

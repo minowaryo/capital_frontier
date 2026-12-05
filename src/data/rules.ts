@@ -90,6 +90,8 @@ export const OMEN_PROBABILITY = 0.6
 export const MAX_ACTIVE_EVENTS = 2
 /** An event cannot reappear while active or within this many turns of its last omen. */
 export const OMEN_COOLDOWN_TURNS = 3
+/** An event's omen appears at most this many times in one life (rules §10, R-1). */
+export const OMEN_MAX_PER_LIFE = 2
 
 /** Event modifiers at or beyond this magnitude count as a "wave" in the prediction review (rules §12.2). */
 export const WAVE_THRESHOLD = 0.15
@@ -532,7 +534,7 @@ export const MILESTONES: Record<MilestoneId, { name: string }> = {
   dual_expert: { name: '2つの能力が7以上' },
   comeback: { name: '失業前の年収に戻った' },
   home_owner: { name: '家を持った' },
-  shop_fame: { name: '店の評判が2.0になった' },
+  shop_fame: { name: '店の評判が最高になった' },
   partner: { name: '誰かと暮らし始めた' },
 }
 
