@@ -1,4 +1,5 @@
 import { useReducer } from 'react'
+import { stateChanges, type Change } from './engine/changes.ts'
 import { applyAction, createGame } from './engine/game.ts'
 import type { Action, GameState } from './engine/types.ts'
 import { GameScreen } from './ui/GameScreen.tsx'
@@ -11,6 +12,8 @@ interface AppState {
   game: GameState
   phase: Phase
   error: string | null
+  /** What the last single action changed, for the 「ポン」 popup (P3-6). `id` restarts the popup. */
+  changes: { id: number; list: Change[] }
 }
 
 type AppAction =
@@ -29,12 +32,16 @@ function newSeed(): string {
 function reducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case 'NEW_LIFE':
-      return { game: createGame(action.seed), phase: 'intro', error: null }
+      return { game: createGame(action.seed), phase: 'intro', error: null, changes: { id: 0, list: [] } }
     case 'START':
       return { ...state, phase: 'play' }
     case 'GAME': {
       const result = applyAction(state.game, action.action)
-      return result.ok ? { ...state, game: result.state, error: null } : { ...state, error: result.error.message }
+      if (!result.ok) return { ...state, error: result.error.message }
+      // A time advance has its own report; plan edits change nothing worth a popup.
+      const single = action.action.type !== 'ADVANCE_TIME' && action.action.type !== 'SET_PLAN'
+      const list = single ? stateChanges(state.game, result.state) : []
+      return { ...state, game: result.state, error: null, changes: { id: state.changes.id + 1, list } }
     }
     case 'DISMISS_ERROR':
       return { ...state, error: null }
@@ -46,6 +53,7 @@ function App() {
     game: createGame(newSeed()),
     phase: 'intro' as Phase,
     error: null,
+    changes: { id: 0, list: [] },
   }))
   const newLife = () => {
     dispatch({ type: 'NEW_LIFE', seed: newSeed() })
@@ -62,6 +70,7 @@ function App() {
     <GameScreen
       game={state.game}
       error={state.error}
+      changes={state.changes}
       dispatch={(action) => dispatch({ type: 'GAME', action })}
       onDismissError={() => dispatch({ type: 'DISMISS_ERROR' })}
     />

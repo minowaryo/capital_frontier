@@ -1301,3 +1301,64 @@
     scroll-margin-top: calc(var(--topbar-h-sp, 120px) + var(--sp-2));
   }
 }
+
+/* 「ポン」 (backlog P3-6): what a choice changed, above the bottom bar for a few seconds. */
+.changeToast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tap) + var(--sp-6) * 2);
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: min(640px, calc(100vw - var(--sp-6)));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  box-shadow: var(--shadow-2);
+  animation: changePop var(--motion);
+}
+
+@keyframes changePop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .changeToast {
+    animation: none;
+  }
+}
+
+.changeHead {
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+.changeChip {
+  padding: 2px var(--sp-2);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface-2);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.changeUp {
+  background: var(--c-up-soft);
+  color: var(--c-up);
+}
+
+.changeDown {
+  background: var(--c-down-soft);
+  color: var(--c-down);
+}

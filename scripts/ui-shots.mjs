@@ -225,6 +225,9 @@ async function run(cdp, vp) {
   await clickTab(cdp, '人生の行動')
   await click(cdp, '探す')
   await click(cdp, '受ける')
+  // The 「ポン」 popup right after a choice (P3-6).
+  await wait(300)
+  await viewShot(cdp, vp, '1-pon')
   await clickTab(cdp, '株')
   // Buy something so holdings and valuations show up.
   await click(cdp, '最大')

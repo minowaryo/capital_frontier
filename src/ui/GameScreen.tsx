@@ -1,8 +1,10 @@
 import { useRef } from 'react'
 import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SKILLS, START_AGE, YEARS_PER_TURN } from '../data/rules.ts'
 import { currentEras, isCompanyJob, isRetired, netWorth, pendingEvents, stockValue } from '../engine/game.ts'
+import type { Change } from '../engine/changes.ts'
 import type { Action, EconomyState, GameState, TurnReport } from '../engine/types.ts'
 import { ActTabs } from './ActTabs.tsx'
+import { ChangeToast } from './ChangeToast.tsx'
 import { DecisionDialog } from './DecisionDialog.tsx'
 import { cr, num, pctChange, signedCr, tone } from './format.ts'
 import { SHOPS } from '../data/possessions.ts'
@@ -17,6 +19,7 @@ import styles from './ui.module.css'
 interface Props {
   game: GameState
   error: string | null
+  changes: { id: number; list: Change[] }
   dispatch: (action: Action) => void
   onDismissError: () => void
 }
@@ -27,7 +30,7 @@ const ECONOMY_TONE: Record<EconomyState, BadgeTone> = { boom: 'up', normal: 'neu
  * Play screen (ui-guidelines §3.1): fixed status bar on top, reading column (news, results)
  * on the left, acting column (market, career) on the right, fixed "advance" bar at the bottom.
  */
-export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
+export function GameScreen({ game, error, changes, dispatch, onDismissError }: Props) {
   const nextAge = game.age + YEARS_PER_TURN
   const report = game.lastReport
   const decision = game.player.decision
@@ -57,6 +60,8 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
           </button>
         </div>
       ) : null}
+
+      {!error && !decision ? <ChangeToast changes={changes.list} id={changes.id} /> : null}
 
       {decision ? <DecisionDialog game={game} decision={decision} dispatch={dispatch} /> : null}
 
@@ -189,7 +194,7 @@ function FirstTurnHint() {
         毎ターン10時間を、仕事・学習・人脈・副業に配分します。学習で能力を上げると年収の高い職に転職でき、人脈を育てると続報が当たりやすくなります。
       </p>
       <p className={styles.note}>
-        株のほかにも、右のタブから選べます。「持ちもの」で家・お店・宝くじ、「人生の行動」で引っ越し・出会い・健康。選んだことは、何年も先の出来事につながります。
+        株のほかにも、タブから選べます。「持ちもの」で家・お店・宝くじ、「人生の行動」で引っ越し・出会い・健康。選んだことは、何年も先の出来事につながります。
       </p>
     </Card>
   )
