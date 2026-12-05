@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
+import { LINK_BODY_TEXT } from '../data/linkText.ts'
 import { JOBS, LAYOFF_OPTIONS, OFFER_OPTIONS, RANKS } from '../data/rules.ts'
 import { annualSalary, salaryAt } from '../engine/game.ts'
 import type { Action, DecisionOption, GameState, PendingDecision } from '../engine/types.ts'
 import { cr, signedCr } from './format.ts'
 import { decisionImage } from './lifeImages.ts'
-import { ActButton, SceneImage } from './parts.tsx'
+import { ActButton, Badge, SceneImage } from './parts.tsx'
 import styles from './ui.module.css'
 
 interface Props {
@@ -45,6 +46,11 @@ export function DecisionDialog({ game, decision, dispatch }: Props) {
               ? '勤め先の人員削減で、仕事がなくなった。次の3年をどう過ごすかを選ぶ。選ぶまで時間は進まない。'
               : `知人の紹介で、別の職から声がかかった。今の役職（${RANKS[game.player.rank].name}）のまま移れる。`}
         </p>
+        {linkLine(decision) ? (
+          <p className={styles.note}>
+            <Badge tone="accent">つながり</Badge> {linkLine(decision)}
+          </p>
+        ) : null}
         <div className={styles.optionList}>
           {decision.options.map((option) => (
             <OptionRow
@@ -60,6 +66,13 @@ export function DecisionDialog({ game, decision, dispatch }: Props) {
       </div>
     </div>
   )
+}
+
+/** The line telling which earlier choice called this event (rules §15.12, Fable review F-2). */
+function linkLine(decision: PendingDecision): string {
+  if (!decision.eventId) return ''
+  const eventId = decision.eventId
+  return (decision.links ?? []).map((flag) => LINK_BODY_TEXT[`${eventId}:${flag}`] ?? '').join('')
 }
 
 type EventText = (typeof LIFE_EVENT_TEXT)[keyof typeof LIFE_EVENT_TEXT]

@@ -1192,3 +1192,64 @@
   background: var(--c-accent-soft);
   font-size: var(--fs-xs);
 }
+
+/* Acting column tabs (Fable review F-1): label and a one-line state. */
+.actTabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  background: var(--c-surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+}
+
+.actTab,
+.actTabOn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--tap);
+  padding: var(--sp-2) var(--sp-1);
+  border: none;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+  text-align: center;
+}
+
+.actTab {
+  background: transparent;
+  color: var(--c-ink);
+}
+
+.actTab:hover {
+  background: var(--c-surface-2);
+}
+
+.actTabOn {
+  background: var(--c-accent);
+  color: var(--c-on-accent);
+}
+
+.actTabLabel {
+  font-weight: var(--fw-bold);
+  font-size: var(--fs-sm);
+}
+
+.actTabState {
+  font-size: var(--fs-xs);
+  opacity: 0.85;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.actPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}

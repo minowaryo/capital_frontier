@@ -4,6 +4,8 @@ import type { ShiftId, TrendId } from '../engine/types.ts'
 import type { GameState } from '../engine/types.ts'
 import { cr, cssVar, num, signedCr } from './format.ts'
 import { LifeLinesCard } from './LifeLinesCard.tsx'
+import { regionName } from './regions.ts'
+import { SHOPS } from '../data/possessions.ts'
 import { Badge, Card, SceneImage, type BadgeTone } from './parts.tsx'
 import styles from './ui.module.css'
 
@@ -29,6 +31,7 @@ export function ResultScreen({ game, onRestart }: Props) {
             </span>
             <span className={styles.statLabel}>80歳時点の純資産</span>
             <div className={`${styles.heroName} ${finalWorth < 0 ? styles.down : ''}`}>{cr(finalWorth)}</div>
+            <p className={styles.lead}>{lifeSummary(game)}</p>
             <p className={styles.note}>
               20歳の {cr(start)} から{start >= 100 && finalWorth > 0 ? ` ${(finalWorth / start).toFixed(1)} 倍に` : '始めた人生'}。最後の仕事は
               {JOBS[game.player.jobId].name}、能力は {SKILL_IDS.map((id) => `${SKILLS[id].name} ${game.player.skills[id]}`).join(' / ')}。
@@ -97,6 +100,14 @@ export function ResultScreen({ game, onRestart }: Props) {
       </footer>
     </>
   )
+}
+
+/** 「地方で、パートナーと暮らし、持ち家とネットの雑貨店を持って80歳を迎えた。」 (Fable review F-7): who, where, what. */
+function lifeSummary(game: GameState): string {
+  const p = game.player
+  const withWhom = p.partner?.status === 'living' ? 'パートナーと暮らし' : p.partner ? '交際相手がいて' : 'ひとりで暮らし'
+  const owned = [p.home ? '持ち家' : '', p.shop ? SHOPS[p.shop.shopId].name : ''].filter(Boolean)
+  return `${regionName(p.region)}で、${withWhom}、${owned.length ? `${owned.join('と')}を持って` : ''}${END_AGE}歳を迎えた。`
 }
 
 /** Four axes of a life (rules §12.4): net worth is not the only measure. */

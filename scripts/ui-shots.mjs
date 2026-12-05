@@ -116,15 +116,35 @@ function clickLabel(cdp, label) {
   )
 }
 
+/** Switch the acting column's tab (ActTabs): 株 / 持ちもの / 人生の行動 / 時間と仕事. */
+function clickTab(cdp, name) {
+  return evaluate(
+    cdp,
+    `(() => {
+      const t = [...document.querySelectorAll('[role="tab"]')].find((x) => x.firstElementChild?.textContent === ${JSON.stringify(name)})
+      if (!t) return false
+      t.click()
+      return true
+    })()`,
+  )
+}
+
 /** Open the first affordable shop and move 2 hours from work to it. Returns true when a shop opened. */
 async function openShop(cdp) {
   await wait(200)
+  await clickTab(cdp, '持ちもの')
   await evaluate(cdp, `document.querySelectorAll('details').forEach((d) => { d.open = true })`)
-  if (!(await click(cdp, '開く'))) return false
+  const opened = await click(cdp, '開く')
+  if (!opened) {
+    await clickTab(cdp, '株')
+    return false
+  }
+  await clickTab(cdp, '時間と仕事')
   for (const label of ['仕事を1時間減らす', '仕事を1時間減らす', 'お店を1時間増やす', 'お店を1時間増やす']) {
     await clickLabel(cdp, label)
     await wait(100)
   }
+  await clickTab(cdp, '株')
   return true
 }
 
@@ -190,8 +210,10 @@ async function run(cdp, vp) {
   await click(cdp, '人生を始める')
   await wait(500)
   // Life actions (rules §15.11): look for a partner and take a checkup, so their lines show up.
+  await clickTab(cdp, '人生の行動')
   await click(cdp, '探す')
   await click(cdp, '受ける')
+  await clickTab(cdp, '株')
   // Buy something so holdings and valuations show up.
   await click(cdp, '最大')
   await click(cdp, '買う')
@@ -199,13 +221,22 @@ async function run(cdp, vp) {
   await wait(300)
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '2-play-early')
+  // The other tabs as the player sees them after a click.
+  for (const [name, scene] of [['持ちもの', '2-tab-assets'], ['人生の行動', '2-tab-life'], ['時間と仕事', '2-tab-time']]) {
+    await clickTab(cdp, name)
+    await wait(300)
+    await viewShot(cdp, vp, scene)
+  }
+  await clickTab(cdp, '株')
 
   // Open a shop as soon as one is affordable, so the shop line shows in later reports.
   let shopOpen = false
   for (let i = 0; i < 9; i++) {
     await advance(cdp, vp)
     if (!shopOpen) shopOpen = await openShop(cdp)
+    await clickTab(cdp, '人生の行動')
     await click(cdp, '言う')
+    await clickTab(cdp, '株')
   }
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '3-play-late')

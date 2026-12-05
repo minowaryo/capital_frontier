@@ -1,0 +1,85 @@
+import { useState, type ReactNode } from 'react'
+import { SHOPS } from '../data/possessions.ts'
+import { INDUSTRY_IDS } from '../data/rules.ts'
+import type { Action, GameState } from '../engine/types.ts'
+import { AssetsPanel } from './AssetsPanel.tsx'
+import { CareerPanel } from './CareerPanel.tsx'
+import { LifeActionsPanel } from './LifeActionsPanel.tsx'
+import { MarketPanel } from './MarketPanel.tsx'
+import { PlanCard } from './PlanCard.tsx'
+import { regionName } from './regions.ts'
+import styles from './ui.module.css'
+
+type TabId = 'market' | 'assets' | 'life' | 'time'
+
+interface Props {
+  game: GameState
+  dispatch: (action: Action) => void
+}
+
+/**
+ * The acting column as four tabs (Fable review F-1): shares were the only thing on the first screen,
+ * so possessions and life actions get the same weight as the market. Each tab shows a one-line state.
+ */
+export function ActTabs({ game, dispatch }: Props) {
+  const [tab, setTab] = useState<TabId>('market')
+  const p = game.player
+  const held = INDUSTRY_IDS.filter((id) => p.holdings[id] > 0).length
+  const owned = [p.home ? '家' : '', p.shop ? SHOPS[p.shop.shopId].name : '', p.pcTurnsLeft > 0 ? 'PC' : ''].filter(Boolean)
+  const tabs: { id: TabId; label: string; state: string }[] = [
+    { id: 'market', label: '株', state: held > 0 ? `${held}業種を保有` : '保有なし' },
+    { id: 'assets', label: '持ちもの', state: owned.length > 0 ? owned.join('・') : '家・店・宝くじ' },
+    {
+      id: 'life',
+      label: '人生の行動',
+      state: `${regionName(p.region)}${p.partner ? (p.partner.status === 'living' ? '・同居' : '・交際中') : ''}`,
+    },
+    { id: 'time', label: '時間と仕事', state: `仕事${p.plan.work}・学習${p.plan.study}` },
+  ]
+
+  let panel: ReactNode
+  switch (tab) {
+    case 'market':
+      panel = <MarketPanel game={game} dispatch={dispatch} />
+      break
+    case 'assets':
+      panel = <AssetsPanel game={game} dispatch={dispatch} />
+      break
+    case 'life':
+      panel = <LifeActionsPanel game={game} dispatch={dispatch} />
+      break
+    case 'time':
+      panel = (
+        <>
+          <PlanCard game={game} dispatch={dispatch} />
+          <CareerPanel game={game} dispatch={dispatch} />
+        </>
+      )
+      break
+  }
+
+  return (
+    <>
+      <div className={styles.actTabs} role="tablist" aria-label="この3年にすること">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            id={`tab-${t.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            aria-controls="act-panel"
+            className={tab === t.id ? styles.actTabOn : styles.actTab}
+            onClick={() => setTab(t.id)}
+          >
+            <span className={styles.actTabLabel}>{t.label}</span>
+            <span className={styles.actTabState}>{t.state}</span>
+          </button>
+        ))}
+      </div>
+      <div id="act-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className={styles.actPanel}>
+        {panel}
+      </div>
+    </>
+  )
+}

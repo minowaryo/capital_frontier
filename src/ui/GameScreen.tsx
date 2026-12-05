@@ -1,15 +1,11 @@
 import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SKILLS, START_AGE, YEARS_PER_TURN } from '../data/rules.ts'
 import { currentEras, isCompanyJob, isRetired, netWorth, pendingEvents, stockValue } from '../engine/game.ts'
 import type { Action, EconomyState, GameState, TurnReport } from '../engine/types.ts'
-import { AssetsPanel } from './AssetsPanel.tsx'
-import { LifeActionsPanel } from './LifeActionsPanel.tsx'
-import { CareerPanel } from './CareerPanel.tsx'
+import { ActTabs } from './ActTabs.tsx'
 import { DecisionDialog } from './DecisionDialog.tsx'
 import { cr, num, pctChange, signedCr, tone } from './format.ts'
 import { SHOPS } from '../data/possessions.ts'
-import { MarketPanel } from './MarketPanel.tsx'
 import { NewsList } from './NewsList.tsx'
-import { PlanCard } from './PlanCard.tsx'
 import { regionName } from './regions.ts'
 import { shopFlowText } from './shops.ts'
 import { historyEra, stageAt } from './history.ts'
@@ -46,11 +42,7 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
             {report ? <ReportCard game={game} report={report} /> : <FirstTurnHint />}
           </div>
           <div className={styles.actColumn}>
-            <MarketPanel game={game} dispatch={dispatch} />
-            <AssetsPanel game={game} dispatch={dispatch} />
-            <LifeActionsPanel game={game} dispatch={dispatch} />
-            <PlanCard game={game} dispatch={dispatch} />
-            <CareerPanel game={game} dispatch={dispatch} />
+            <ActTabs game={game} dispatch={dispatch} />
           </div>
         </div>
       </main>
@@ -68,7 +60,7 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
 
       <footer className={styles.bottombar} inert={decision !== null}>
         <div className={styles.bottombarInner}>
-          <span className={styles.bottomNote}>売買・時間の使い方・転職を決めたら</span>
+          <span className={styles.bottomNote}>株・持ちもの・人生の行動・時間の使い方を決めたら</span>
           <button
             type="button"
             className={styles.primary}
@@ -190,6 +182,9 @@ function FirstTurnHint() {
       </p>
       <p className={styles.note}>
         毎ターン10時間を、仕事・学習・人脈・副業に配分します。学習で能力を上げると年収の高い職に転職でき、人脈を育てると続報が当たりやすくなります。
+      </p>
+      <p className={styles.note}>
+        株のほかにも、右のタブから選べます。「持ちもの」で家・お店・宝くじ、「人生の行動」で引っ越し・出会い・健康。選んだことは、何年も先の出来事につながります。
       </p>
     </Card>
   )
