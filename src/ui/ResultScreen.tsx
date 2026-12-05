@@ -21,7 +21,7 @@ export function ResultScreen({ game, onRestart }: Props) {
     <>
       <main className={styles.page}>
         <section className={`${styles.card} ${styles.hero}`}>
-          <SceneImage src="/images/title.webp" alt="もう一つの地球の街並み" fallbackClass={styles.sceneFallback} className={styles.sceneThin} />
+          <SceneImage src="/images/stage-80.webp" alt="80歳、庭の椅子に座って町を眺める後ろ姿" fallbackClass={styles.sceneFallback} className={styles.sceneResult} />
           <div className={styles.heroBody}>
             <span className={styles.eyebrow}>
               人生の終わりに ― {NATIONS[game.world.nationId].name}・{ORIGINS[game.player.originId].name}に生まれた人生

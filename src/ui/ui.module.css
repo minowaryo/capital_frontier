@@ -1065,3 +1065,18 @@
   font-size: var(--fs-xs);
   color: var(--c-omen);
 }
+
+/* Picture across the top of a card: bleeds to the card edges (ui-guidelines §6). */
+.cardImage {
+  margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) 0;
+  width: calc(100% + var(--sp-4) * 2);
+  max-width: none;
+  aspect-ratio: 21 / 7;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+/* Result: the 80-year-old in the garden; taller than the thin strip so the figure is not cut. */
+.sceneResult {
+  aspect-ratio: 21 / 7;
+  object-position: 50% 45%;
+}

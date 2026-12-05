@@ -10,14 +10,18 @@ export function Card({
   aside,
   children,
   className = '',
+  image,
 }: {
   title?: ReactNode
   aside?: ReactNode
   children: ReactNode
   className?: string
+  /** Optional picture across the top of the card (ui-guidelines §6). */
+  image?: { src: string; alt: string } | null
 }) {
   return (
     <section className={`${styles.card} ${className}`}>
+      {image ? <SceneImage src={image.src} alt={image.alt} fallbackClass={styles.sceneFallback} className={styles.cardImage} /> : null}
       {title ? (
         <header className={styles.cardHead}>
           <h2 className={styles.cardTitle}>{title}</h2>

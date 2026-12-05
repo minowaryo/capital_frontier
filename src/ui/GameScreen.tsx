@@ -7,6 +7,7 @@ import { cr, num, pctChange, signedCr, tone } from './format.ts'
 import { MarketPanel } from './MarketPanel.tsx'
 import { NewsList } from './NewsList.tsx'
 import { PlanCard } from './PlanCard.tsx'
+import { historyEra, stageAt } from './history.ts'
 import { omenImage } from './omenImages.ts'
 import { Badge, Card, Delta, Meter, OmenThumb, Stat, type BadgeTone } from './parts.tsx'
 import styles from './ui.module.css'
@@ -111,6 +112,9 @@ function StatusBar({ game, inert }: { game: GameState; inert: boolean }) {
           <Stat label="株式" className={styles.hideSp}>
             {cr(stockValue(game))}
           </Stat>
+          <Stat label="時代" className={styles.hideSp}>
+            {historyEra(game).name}
+          </Stat>
           <Stat label="景気">
             <Badge tone={ECONOMY_TONE[game.world.economy]}>{ECONOMY[game.world.economy].name}</Badge>
           </Stat>
@@ -134,7 +138,7 @@ function NewsCard({ game }: { game: GameState }) {
   const inNews = new Set(game.news.map((n) => n.eventId).filter(Boolean))
   const pending = all.filter((p) => !inNews.has(p.eventId))
   return (
-    <Card title="ニュース" aside={`${game.age}歳の時点`}>
+    <Card title="ニュース" aside={`${historyEra(game).name}・${game.age}歳の時点`} image={historyEra(game).image}>
       <EraList game={game} />
       <NewsList news={game.news} yearsLeft={yearsLeft} />
       {pending.length > 0 ? (
@@ -187,8 +191,17 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
   const delta = report.netWorthAfter - report.netWorthBefore
   const deltaPct = report.netWorthBefore > 0 ? ` (${pctChange(report.netWorthBefore, report.netWorthAfter)})` : ''
   const resolved = game.eventRecords.filter((r) => r.resolvedAge === report.toAge)
+  const stage = stageAt(report.toAge)
+  const eraBefore = historyEra(game, report.fromAge).name
+  const eraNow = historyEra(game, report.toAge).name
   return (
-    <Card title="この3年の結果" aside={`${report.fromAge}→${report.toAge}歳`}>
+    <Card title="この3年の結果" aside={`${report.fromAge}→${report.toAge}歳`} image={stage}>
+      {stage ? <p className={styles.lead}>{stage.text}</p> : null}
+      {eraNow !== eraBefore ? (
+        <p className={styles.note}>
+          <Badge tone="accent">時代</Badge> 「{eraBefore}」が終わり、「{eraNow}」に入った。町の様子が変わっていく。
+        </p>
+      ) : null}
       <table className={styles.ledger}>
         <tbody>
           {report.pension > 0 ? <Row label="年金（3年分）" value={report.pension} /> : <Row label="給与（3年分）" value={report.salary} />}

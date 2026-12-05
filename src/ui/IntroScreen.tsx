@@ -44,7 +44,7 @@ export function IntroScreen({ game, onStart }: Props) {
               <div className={styles.bigNumber}>{cr(game.player.cash)}</div>
             </div>
           </Card>
-          <Card title="20歳のあなた">
+          <Card title="20歳のあなた" image={{ src: '/images/stage-20.webp', alt: '朝の駅のホームに立つ20歳の後ろ姿' }}>
             {SKILL_IDS.map((id) => (
               <div key={id} className={styles.profileRow}>
                 <span className={styles.jobName}>{SKILLS[id].name}</span>
