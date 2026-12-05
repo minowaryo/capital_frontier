@@ -2,7 +2,7 @@ import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, NATIONS, ORIGINS, SKI
 import { isRetired, netWorth, pendingEvents, stockValue } from '../engine/game.ts'
 import type { Action, GameState, TurnReport } from '../engine/types.ts'
 import { CareerPanel } from './CareerPanel.tsx'
-import { cr, signedCr, tone } from './format.ts'
+import { cr, num, pctChange, signedCr, tone } from './format.ts'
 import { MarketPanel } from './MarketPanel.tsx'
 import { NewsList } from './NewsList.tsx'
 import styles from './ui.module.css'
@@ -60,7 +60,7 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
             </>
           ) : null}
         </div>
-        {game.lastReport ? <ReportPanel report={game.lastReport} /> : <FirstTurnHint />}
+        {game.lastReport ? <ReportPanel game={game} report={game.lastReport} /> : <FirstTurnHint />}
       </div>
 
       <MarketPanel game={game} dispatch={dispatch} />
@@ -98,10 +98,11 @@ function FirstTurnHint() {
   )
 }
 
-/** "What happened and why" for the last 3 years. */
-function ReportPanel({ report }: { report: TurnReport }) {
-  const income = report.salary + report.pension + report.dividends
+/** Turn result in the fixed order of rules §12.1. */
+function ReportPanel({ game, report }: { game: GameState; report: TurnReport }) {
   const delta = report.netWorthAfter - report.netWorthBefore
+  const deltaPct = report.netWorthBefore > 0 ? ` (${pctChange(report.netWorthBefore, report.netWorthAfter)})` : ''
+  const resolved = game.eventRecords.filter((r) => r.resolvedAge === report.toAge)
   return (
     <div className={styles.panel}>
       <h2>
@@ -109,40 +110,67 @@ function ReportPanel({ report }: { report: TurnReport }) {
       </h2>
       <table className={styles.table}>
         <tbody>
-          {report.salary > 0 ? <Row label="給与（3年分）" value={report.salary} /> : null}
-          {report.pension > 0 ? <Row label="年金（3年分）" value={report.pension} /> : null}
+          {report.pension > 0 ? <Row label="年金（3年分）" value={report.pension} /> : <Row label="給与（3年分）" value={report.salary} />}
           <Row label="配当" value={report.dividends} />
           <Row label="生活費" value={-report.livingCost} />
           {report.interest > 0 ? <Row label="借金の利息" value={-report.interest} /> : null}
-          <Row label="現金収支" value={income - report.livingCost - report.interest} strong />
-          <Row label="保有株の値動き" value={report.holdingsPnl} strong />
-          <Row label="純資産の増減" value={delta} strong />
         </tbody>
       </table>
       {report.trainedSkill ? (
-        <p className={styles.small}>{SKILLS[report.trainedSkill].name}の学習が身についた。</p>
+        <p className={styles.small}>
+          <span className={styles.up}>▲</span> {SKILLS[report.trainedSkill].name}の学習が身につき、
+          {game.player.skills[report.trainedSkill]} になった。
+        </p>
       ) : null}
-      <h3>株価の動き</h3>
+      {resolved.map((r) => (
+        <p key={r.eventId} className={styles.small}>
+          <span className={styles.muted}>
+            {report.toAge - r.omenAge}年前の「{r.omenText}」→{' '}
+          </span>
+          <strong>{r.outcomeText}</strong>
+          {r.waves.map((w) => (
+            <span key={w.industryId} className={styles[tone(w.modifier)]}>
+              {' '}
+              {INDUSTRIES[w.industryId].name} {w.modifier > 0 ? '+' : ''}
+              {Math.round(w.modifier * 100)}%{w.held > 0 ? `（${num(w.held)}株保有）` : ''}
+            </span>
+          ))}
+        </p>
+      ))}
       <p className={styles.small}>
         {INDUSTRY_IDS.map((id) => {
           const c = report.priceChanges[id]
-          const diff = c.after - c.before
           return (
-            <span key={id} className={styles[tone(diff)]} style={{ marginRight: '1rem' }}>
-              {INDUSTRIES[id].name} {c.before}→{c.after}
+            <span key={id} className={styles[tone(c.after - c.before)]} style={{ marginRight: '1rem' }}>
+              {INDUSTRIES[id].name} {pctChange(c.before, c.after)}
             </span>
           )
         })}
       </p>
+      <table className={styles.table}>
+        <tbody>
+          <Row label="うち保有株の値動き" value={report.holdingsPnl} />
+          <tr>
+            <th>純資産</th>
+            <td className="num">
+              <strong>{cr(report.netWorthAfter)}</strong>{' '}
+              <span className={styles[tone(delta)]}>
+                {signedCr(delta)}
+                {deltaPct}
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   )
 }
 
-function Row({ label, value, strong = false }: { label: string; value: number; strong?: boolean }) {
+function Row({ label, value }: { label: string; value: number }) {
   return (
     <tr>
       <th>{label}</th>
-      <td className={`num ${styles[tone(value)]}`}>{strong ? <strong>{signedCr(value)}</strong> : signedCr(value)}</td>
+      <td className={`num ${styles[tone(value)]}`}>{signedCr(value)}</td>
     </tr>
   )
 }
