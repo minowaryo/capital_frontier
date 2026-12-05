@@ -18,6 +18,7 @@
 //   - existing files are skipped unless --force
 //   - the key is read from .env (OPENAI_API_KEY) and never printed or logged; prompts are not logged
 // An image may set its own "quality" (e.g. "high" for the main screens); otherwise the manifest's is used.
+// An image may set its own "size" too (portraits are square: "1024x1024").
 // No dependencies: uses Node's built-in fetch.
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -111,7 +112,7 @@ function request(key, item, quality) {
   const fields = {
     model: manifest.model,
     prompt: buildPrompt(item),
-    size: manifest.size,
+    size: item.size ?? manifest.size,
     quality,
     output_format: manifest.format,
     output_compression: manifest.compression,
@@ -146,7 +147,7 @@ async function generate(key, item, outFile) {
   log({
     id: item.id,
     model: manifest.model,
-    size: manifest.size,
+    size: item.size ?? manifest.size,
     quality,
     status: 'ok',
     bytes: bytes.length,

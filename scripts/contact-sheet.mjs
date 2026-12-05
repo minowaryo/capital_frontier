@@ -2,6 +2,7 @@
 // shows them, for the acceptance check in docs/design/art-direction.md §7.
 //
 // Usage: node scripts/contact-sheet.mjs   -> logs/contact-sheet/index.html and contact-sheet.png
+//        node scripts/contact-sheet.mjs --kind person   -> only that kind: index-person.html and contact-sheet-person.png
 // Uses a headless Chrome / Edge for the PNG; no dependencies.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
@@ -10,7 +11,7 @@ import { pathToFileURL } from 'node:url'
 import manifest from './images.json' with { type: 'json' }
 
 const OUT = join('logs', 'contact-sheet')
-const CROP = { nation: '21 / 8', title: '21 / 8', omen: '3 / 2', town: '21 / 8', protagonist: '21 / 8', life: '4 / 3' }
+const CROP = { nation: '21 / 8', title: '21 / 8', omen: '3 / 2', town: '21 / 8', protagonist: '21 / 8', life: '4 / 3', person: '1 / 1' }
 const BROWSERS = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -21,7 +22,12 @@ const BROWSERS = [
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
 
+// --kind <kind>: a sheet of one kind only (e.g. the portraits, to choose a style).
+const kindArg = process.argv.includes('--kind') ? process.argv[process.argv.indexOf('--kind') + 1] : null
+const suffix = kindArg ? `-${kindArg}` : ''
+
 const tiles = manifest.images
+  .filter((img) => !kindArg || img.kind === kindArg)
   .map((img) => {
     const file = resolve('public', 'images', img.file)
     const body = existsSync(file)
@@ -33,7 +39,12 @@ const tiles = manifest.images
 
 // Candidates from `gen-images.mjs --candidates`, shown under the adopted images for choosing.
 const CAND = resolve('logs', 'image-candidates')
-const candFiles = existsSync(CAND) ? readdirSync(CAND).filter((f) => f.endsWith('.webp')).sort() : []
+const kindOf = (f) => manifest.images.find((i) => i.id === f.replace(/-\d+\.webp$/, ''))?.kind
+const candFiles = existsSync(CAND)
+  ? readdirSync(CAND)
+      .filter((f) => f.endsWith('.webp') && (!kindArg || kindOf(f) === kindArg))
+      .sort()
+  : []
 const candTiles = candFiles
   .map((f) => {
     const id = f.replace(/-\d+\.webp$/, '')
@@ -57,7 +68,7 @@ const html = `<!doctype html><html lang="ja"><meta charset="utf-8"><title>contac
 ${candTiles ? `<h1>候補（npm run images -- --pick &lt;id&gt; &lt;番号&gt; で採用）</h1><div class="grid">${candTiles}</div>` : ''}</html>`
 
 mkdirSync(OUT, { recursive: true })
-const htmlPath = resolve(OUT, 'index.html')
+const htmlPath = resolve(OUT, `index${suffix}.html`)
 writeFileSync(htmlPath, html)
 console.log(`saved ${htmlPath}`)
 
@@ -67,7 +78,7 @@ if (!browser) {
   process.exit(0)
 }
 const rows = Math.ceil(manifest.images.length / 4) + Math.ceil(candFiles.length / 4) + (candFiles.length ? 1 : 0)
-const png = resolve(OUT, 'contact-sheet.png')
+const png = resolve(OUT, `contact-sheet${suffix}.png`)
 const r = spawnSync(
   browser,
   ['--headless=new', '--hide-scrollbars', `--screenshot=${png}`, `--window-size=1600,${120 + rows * 300}`, pathToFileURL(htmlPath).href],
