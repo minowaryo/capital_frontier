@@ -842,6 +842,7 @@ function buyAsset(state: GameState, assetId: string): ActionResult {
     raiseFlag(next, 'shopkeeper', null)
     next.lifeLog.push({ kind: 'self', age: state.age, text: `${SHOPS[assetId].name}を開いた` })
   }
+  checkLifeMilestones(next)
   return { ok: true, state: next }
 }
 
@@ -1115,6 +1116,7 @@ function resolveLifeEvent(state: GameState, decision: PendingDecision, optionId:
   }
   p.decision = null
   p.eventRoll = null
+  checkLifeMilestones(next)
   return { ok: true, state: next }
 }
 
@@ -1995,6 +1997,21 @@ function checkMilestones(
     ],
     ['home_owner', p.home !== null],
     ['shop_fame', p.shop !== null && p.shop.reputation >= SHOPS[p.shop.shopId].reputation.max],
+    ['partner', p.partner?.status === 'living'],
+  ]
+  for (const [id, ok] of reached) {
+    if (ok && !state.milestones.some((m) => m.id === id)) state.milestones.push({ id, age: state.age })
+  }
+}
+
+/**
+ * Milestones of a life choice, recorded at the age it was made (a home bought, living together), so they
+ * match the life log rather than waiting for the next time advance (f1 C-6). Mutates `state`.
+ */
+function checkLifeMilestones(state: GameState) {
+  const p = state.player
+  const reached: [MilestoneId, boolean][] = [
+    ['home_owner', p.home !== null],
     ['partner', p.partner?.status === 'living'],
   ]
   for (const [id, ok] of reached) {

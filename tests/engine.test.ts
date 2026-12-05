@@ -2356,3 +2356,23 @@ describe('健康の記録（rules §15.12、F-6）', () => {
     }
   })
 })
+
+describe('達成の年齢（f1 C-6）', () => {
+  test('一緒に暮らし始めた達成は、選んだ時点の年齢で記録され、時間を進めても変わらない', () => {
+    const s = calm('novaria', (x) => {
+      x.age = 50
+      x.player.partner = { status: 'dating', since: 44, income: 0 }
+    })
+    const lived = choose(withEvent(s, 'move_in'), 'live')
+    expect(lived.milestones).toContainEqual({ id: 'partner', age: 50 })
+    expect(advance(lived).milestones.filter((m) => m.id === 'partner')).toEqual([{ id: 'partner', age: 50 }])
+  })
+
+  test('持ち家の達成は、買った時点の年齢で記録される（家を譲られたときも）', () => {
+    const bought = act(calm('novaria', (x) => ((x.age = 32), (x.player.cash = 5000))), { type: 'BUY_ASSET', assetId: 'home' })
+    expect(bought.milestones).toContainEqual({ id: 'home_owner', age: 32 })
+    const deal = choose(withEvent(calm('novaria', (x) => ((x.age = 41), (x.player.cash = 5000))), 'home_deal'), 'buy')
+    expect(deal.milestones).toContainEqual({ id: 'home_owner', age: 41 })
+    expect(advance(deal).milestones.filter((m) => m.id === 'home_owner')).toEqual([{ id: 'home_owner', age: 41 }])
+  })
+})
