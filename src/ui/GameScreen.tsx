@@ -7,7 +7,8 @@ import { cr, num, pctChange, signedCr, tone } from './format.ts'
 import { MarketPanel } from './MarketPanel.tsx'
 import { NewsList } from './NewsList.tsx'
 import { PlanCard } from './PlanCard.tsx'
-import { Badge, Card, Delta, Meter, Stat, type BadgeTone } from './parts.tsx'
+import { omenImage } from './omenImages.ts'
+import { Badge, Card, Delta, Meter, OmenThumb, Stat, type BadgeTone } from './parts.tsx'
 import styles from './ui.module.css'
 
 interface Props {
@@ -142,6 +143,7 @@ function NewsCard({ game }: { game: GameState }) {
           <ul className={styles.newsList}>
             {pending.map((p) => (
               <li key={p.eventId} className={`${styles.newsItem} ${styles.newsOmen}`}>
+                <OmenThumb image={omenImage(p.eventId)} />
                 <Badge tone="omen">前兆</Badge>
                 <span className={styles.newsText}>
                   {p.omen}

@@ -1018,3 +1018,44 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Omen rows carry a small field picture first (art-direction §8.1). */
+.newsOmen {
+  grid-template-columns: 72px auto minmax(0, 1fr) auto;
+}
+
+.thumb {
+  display: block;
+  width: 72px;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  align-self: start;
+}
+
+@media (max-width: 640px) {
+  .newsOmen {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+  }
+
+  .newsOmen .thumb {
+    width: 56px;
+    grid-row: span 2;
+  }
+
+  .newsOmen .badge_omen {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: start;
+  }
+
+  .newsOmen .countdown {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .newsOmen .newsText {
+    grid-column: 2 / -1;
+  }
+}

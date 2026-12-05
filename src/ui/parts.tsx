@@ -150,3 +150,13 @@ export function SceneImage({
   if (failed) return <div className={`${styles.scene} ${styles.sceneFallback} ${fallbackClass} ${className}`} role="img" aria-label={alt} />
   return <img className={`${styles.scene} ${className}`} src={src} alt={alt} onError={() => setFailed(true)} />
 }
+
+/**
+ * Small omen-field picture at the start of an omen row (ui-guidelines §6). The omen text carries the
+ * meaning; the alt names the field. Missing pictures leave a blank tile of the same size.
+ */
+export function OmenThumb({ image }: { image: { src: string; alt: string } | null }) {
+  const [failed, setFailed] = useState(false)
+  if (!image || failed) return <span className={styles.thumb} aria-hidden="true" />
+  return <img className={styles.thumb} src={image.src} alt={image.alt} loading="lazy" onError={() => setFailed(true)} />
+}

@@ -1,5 +1,6 @@
 import type { EventId, NewsItem } from '../engine/types.ts'
-import { Badge, type BadgeTone } from './parts.tsx'
+import { omenImage } from './omenImages.ts'
+import { Badge, OmenThumb, type BadgeTone } from './parts.tsx'
 import styles from './ui.module.css'
 
 // Partial so new kinds from the engine fall back to a neutral badge instead of breaking the build.
@@ -26,6 +27,7 @@ export function NewsList({ news, yearsLeft = {} }: { news: NewsItem[]; yearsLeft
     <ul className={styles.newsList}>
       {news.map((item, i) => (
         <li key={i} className={`${styles.newsItem} ${item.kind === 'omen' ? styles.newsOmen : ''}`}>
+          {item.kind === 'omen' ? <OmenThumb image={omenImage(item.eventId)} /> : null}
           <Badge tone={(TAG[item.kind] ?? FALLBACK).tone}>{(TAG[item.kind] ?? FALLBACK).label}</Badge>
           <span className={styles.newsText}>
             {item.kind === 'result' ? (
