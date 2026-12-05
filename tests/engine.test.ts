@@ -2457,12 +2457,12 @@ describe('町のマス目（rules §16.1〜16.4）', () => {
     expect(step(sold).lastReport!.livingCost).toBe(200 * 3)
   })
 
-  test('貸すと次の時間進行から、前のターンの値段と傷みで floor(値段 × 4.5% × (1 − 傷み/200)) の家賃が入る', () => {
+  test('貸すと次の時間進行から、前のターンの値段と傷みで floor(値段 × 9% × (1 − 傷み/200)) の家賃が入る（年3%）', () => {
     const s = act(act(rich(), town(3, 'buy')), town(3, 'rent'))
     const price = tilePrice(s, 3)
     const n = step(s)
-    // Damage 20 at the start of the turn: rent = price × 45/1000 × 180/200
-    const rent = Math.floor((price * 45 * 180) / 200000)
+    // Damage 20 at the start of the turn: rent = price × 9/100 × 180/200
+    const rent = Math.floor((price * 9 * 180) / 20000)
     expect(n.lastReport!.town.rent).toBe(rent)
     expect(n.lastReport!.town.tiles[0]).toMatchObject({ tileId: 3, rent, damageBefore: 20, damageAfter: 28, priceBefore: price })
     expect(n.lastReport!.town.tiles[0].priceAfter).toBe(tilePrice(n, 3))

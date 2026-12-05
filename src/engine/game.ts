@@ -329,7 +329,7 @@ export function tileSellValue(state: GameState, tile: OwnedTile): number {
   return floorAmount(tileValue(state, tile) * (1 - TILE_SELL_FEE))
 }
 
-/** Rent for one time advance if the tile is rented out: price × 4.5% × (1 − damage / 200) (rules §16.4). */
+/** Rent for one time advance if the tile is rented out: price × 9% × (1 − damage / 200) (rules §16.4). */
 export function tileRent(state: GameState, tile: OwnedTile): number {
   return floorAmount((tilePrice(state, tile.tileId) * RENT_PER_TURN * (VALUE_DAMAGE_DIVISOR - tile.damage)) / VALUE_DAMAGE_DIVISOR)
 }

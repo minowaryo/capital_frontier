@@ -54,8 +54,8 @@ export const DAMAGE_MAX = 100
 export const VALUE_DAMAGE_DIVISOR = 200
 /** Selling fee on the value. */
 export const TILE_SELL_FEE = 0.05
-/** Rent per time advance = price × RENT_PER_TURN × (1 − damage / 200): 1.5% a year. */
-export const RENT_PER_TURN = 0.045
+/** Rent per time advance = price × RENT_PER_TURN × (1 − damage / 200): 3% a year. */
+export const RENT_PER_TURN = 0.09
 /** Repair cost = price × damage / REPAIR_DIVISOR. */
 export const REPAIR_DIVISOR = 500
 /** Moving to another owned tile in town. Moving in from renting is free. */
