@@ -16,6 +16,10 @@ npm-debug.log*
 .env.*
 !.env.example
 
+# Claude Code (local only)
+.claude/settings.local.json
+.claude/worktrees/
+
 # Editor / OS
 .vscode/*
 !.vscode/extensions.json
