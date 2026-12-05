@@ -1,7 +1,7 @@
 # 世界観・前提条件の最小セット（Prototype 0.01）— 叩き台
 
 > ステータス：**ユーザー承認済み（2026-12-05）**：A1〜A11、B1（77 案）、B2、B3 をすべて採用。`docs/rules.md`（77 担当）に反映して初めて正になる。セッション bd 作成、77・74 確認済み。
-> 出典：`docs/handoff-memo.md` §3・§4・§14、`BACKGROUND.md`「方針」、`docs/rules.md` §3、`src/data/rules.ts` の画面文言。
+> 出典：`docs/original-docs/handoff-memo.md` §3・§4・§14、`BACKGROUND.md`「方針」、`docs/rules.md` §3、`src/data/rules.ts` の画面文言。
 
 ## 考え方
 

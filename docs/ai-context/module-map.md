@@ -33,7 +33,7 @@
 |---|---|
 | `PLAN.md` | 開発計画・フェーズ・完了条件・作業体制 |
 | `BACKGROUND.md` | 企画背景・方針・位置づけ |
-| `docs/handoff-memo.md` | 一次資料（企画の引き継ぎメモ）。参照のみ、編集しない |
+| `docs/original-docs/` | ユーザーが持ち込んだ一次資料（`handoff-memo.md` マスターメモ、`idea-bank.md` 補足アイデアバンク）。一覧は README。参照のみ、編集しない |
 | `docs/rules.md` | Prototype 0.01 のゲームルール仮仕様（**実装の正**） |
 | `docs/backlog.md` | 作業順のバックログ |
 | `docs/playtest-log.md` | プレイテストの記録（面白さの検証結果） |

@@ -1,7 +1,7 @@
 # Prototype 0.01 ゲームルール仮仕様
 
 > ステータス：**仮仕様（ドラフト）**。数値はすべてプレイテスト前の仮置き。変更は本ファイルを先に更新してから実装に反映する。
-> 出典：[handoff-memo.md](handoff-memo.md) §9, §14, §16。
+> 出典：[original-docs/handoff-memo.md](original-docs/handoff-memo.md) §9, §14, §16。
 
 ## 1. 目的とスコープ
 

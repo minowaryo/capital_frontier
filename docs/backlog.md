@@ -1,6 +1,6 @@
 # バックログ
 
-原典：[handoff-memo.md](handoff-memo.md) §17。上から順に着手する。担当は PLAN.md「作業体制」を参照。
+原典：[original-docs/handoff-memo.md](original-docs/handoff-memo.md) §17。上から順に着手する。担当は PLAN.md「作業体制」を参照。
 
 ## Prototype 0.01
 

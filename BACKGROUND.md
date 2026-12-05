@@ -1,7 +1,7 @@
 # BACKGROUND.md — 企画背景
 
 最終更新：2026-12-05
-原典：[docs/handoff-memo.md](docs/handoff-memo.md)（§1〜§3, §11, §13）
+原典：[docs/original-docs/handoff-memo.md](docs/original-docs/handoff-memo.md)（§1〜§3, §11, §13）
 
 ## 何を作るか
 
