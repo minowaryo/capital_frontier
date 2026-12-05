@@ -6,8 +6,9 @@
 
 - [x] Gitリポジトリ作成。企画メモを docs/ 配下へ格納（77）
 - [x] PLAN.md / BACKGROUND.md / docs/rules.md 初版（77）
-- [ ] Vite + React + TypeScript で空の画面を表示、Vitest 導入（f1）
-- [ ] ハーネス（CLAUDE.md, .claude/）と Mac/Windows 両対応設定、ADR-0001（f1）
+- [x] Vite + React + TypeScript で空の画面を表示、Vitest 導入（f1）
+- [x] ハーネス（CLAUDE.md, .claude/）と Mac/Windows 両対応設定、ADR-0001（f1）
+- [ ] 競合分析（docs/research/、f1・調査中）
 - [ ] 年齢・現金・給与の GameState（74）
 - [ ] 3年進めるボタンで年齢と現金が増える（74）
 - [ ] 80歳で終了し最終資産を表示、もう一度遊ぶボタン（74）
