@@ -76,6 +76,10 @@ export type LifeEventId =
   | 'big_inherit'
   | 'mega_hit'
 export type LifeEventSize = 'small' | 'big' | 'mega'
+/** Where the player lives (rules §15.11). */
+export type RegionId = 'city' | 'suburb' | 'rural'
+/** Self-chosen life actions (rules §15.11). */
+export type LifeActionId = 'move' | 'seek_partner' | 'propose' | 'checkup' | 'exercise'
 /** What a temporary modifier multiplies (possessions spec §7.2). */
 export type ModifierTarget = 'work' | 'study' | 'side'
 
@@ -180,6 +184,10 @@ export interface TurnReport {
   shop: ShopReport | null
   lottery: { stake: number; payout: number; prize: string | null } | null
   investment: { amount: number; payout: number; multiplier: number } | null
+  /** Result of proposing this turn, or null when nobody proposed. */
+  propose: { success: boolean } | null
+  /** Cost of the exercise habit this turn (0 when not exercising). */
+  exerciseCost: number
   /** Life event drawn at the end of this advance (waiting in `player.decision`), or null. */
   lifeEvent: LifeEventId | null
   /**
@@ -251,6 +259,16 @@ export interface PendingDecision {
   amount?: number
   /** Hidden roll drawn with the event (startup stake result). Never shown; use the query helpers for display. */
   hiddenRoll?: number
+  /** Multiplier on the event's cash costs (an illness found by a checkup costs half). */
+  costMultiplier?: number
+}
+
+/** A life event that happened, with the choice made (null while pending). */
+export interface LifeEventEntry {
+  eventId: LifeEventId
+  /** Age the player reached when it happened. */
+  age: number
+  optionId: string | null
 }
 
 export interface Modifier {
@@ -302,7 +320,7 @@ export interface ShopReport {
   reputationAfter: number
   /** Combined customer flow and the factors behind it. */
   flow: number
-  flowFactors: { source: 'trend' | 'shift' | 'economy' | 'event'; id: string; multiplier: number }[]
+  flowFactors: { source: 'trend' | 'shift' | 'economy' | 'event' | 'region'; id: string; multiplier: number }[]
 }
 
 /** One era the player lived through, for 「あなたが生きた時代」 (rules §12.5). */
@@ -380,6 +398,20 @@ export interface PlayerState {
   turnsSinceBigEvent: number
   /** Lifetime luck record (possessions spec §6). */
   luck: { lotteryStaked: number; lotteryWon: number; invested: number; investReturned: number }
+  region: RegionId
+  /** Time advances lived in the current region. */
+  regionTurns: number
+  /** Life actions taken this turn (each at most once per turn). */
+  actionsThisTurn: LifeActionId[]
+  /** Time advances left before proposing again after a refusal. */
+  proposeWait: number
+  /** Time advances left under the last checkup. */
+  checkupTurnsLeft: number
+  exercising: boolean
+  /** Consecutive time advances spent exercising. */
+  exerciseTurns: number
+  /** Every life event so far, oldest first. */
+  lifeEvents: LifeEventEntry[]
 }
 
 export interface GameState {
@@ -417,6 +449,8 @@ export type Action =
   | { type: 'BUY_ASSET'; assetId: string }
   | { type: 'SELL_ASSET'; assetId: string }
   | { type: 'BUY_LOTTERY'; stake: number }
+  /** `option`: the region for move, 'start' / 'stop' for exercise. */
+  | { type: 'LIFE_ACTION'; actionId: string; option?: string }
   | { type: 'CHANGE_JOB'; jobId: string }
   /** `jobId` picks the job when accepting an offer with several options. */
   | { type: 'RESOLVE_DECISION'; optionId: string; jobId?: string }
@@ -451,6 +485,12 @@ export type ErrorCode =
   | 'NOT_SELLABLE'
   | 'ALREADY_BOUGHT'
   | 'INVALID_STAKE'
+  | 'UNKNOWN_ACTION'
+  | 'ALREADY_DONE'
+  | 'ACTION_UNAVAILABLE'
+  | 'HOME_OWNED'
+  | 'UNKNOWN_REGION'
+  | 'SAME_REGION'
 
 export interface ActionError {
   code: ErrorCode

@@ -202,6 +202,9 @@ export const STARTUP_NETWORK_BONUS = 0.03
 // --- Partner (spec §7.3) ---
 export const PARTNER_LIVING_MULTIPLIER = 1.5
 export const PARTNER_PENSION_PER_YEAR = 60
+/** Range of the partner's annual income when moving in (floored to tens). */
+export const PARTNER_INCOME_MIN = 150
+export const PARTNER_INCOME_MAX = 400
 
 // --- Life event frequency (spec §7.1) ---
 export const SMALL_EVENT_CHANCE = 0.4

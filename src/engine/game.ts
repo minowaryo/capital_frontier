@@ -61,6 +61,29 @@ import {
 import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from '../data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import {
+  CHECKUP_COST,
+  CHECKUP_ILLNESS_COST,
+  CHECKUP_ILLNESS_WEIGHT,
+  CHECKUP_TURNS,
+  EXERCISE_COST_PER_TURN,
+  EXERCISE_WEIGHT,
+  LIFE_ACTION_IDS,
+  LIFE_EVENT_COOLDOWN_TURNS,
+  LIFE_EVENT_MAX_PER_LIFE,
+  MOVE_COST,
+  MOVE_NETWORK_LOSS,
+  ORIGIN_REGION,
+  PROPOSE_BASE_CHANCE,
+  PROPOSE_CHANCE_PER_SOCIAL,
+  PROPOSE_COST,
+  PROPOSE_MAX_CHANCE,
+  PROPOSE_MIN_DATING_TURNS,
+  PROPOSE_RETRY_TURNS,
+  REGIONS,
+  SEEK_PARTNER_COST,
+  SEEK_PARTNER_MAX_AGE,
+} from '../data/lifeActions.ts'
+import {
   BIG_EVENT_BASE,
   BIG_EVENT_MAX,
   BIG_EVENT_PER_TURN,
@@ -70,6 +93,8 @@ import {
   LOTTERY_PRIZES,
   LOTTERY_STAKES,
   MEGA_EVENT_SHARE,
+  PARTNER_INCOME_MAX,
+  PARTNER_INCOME_MIN,
   PARTNER_LIVING_MULTIPLIER,
   PARTNER_PENSION_PER_YEAR,
   PC_PRICE,
@@ -100,6 +125,7 @@ import type {
   Holdings,
   IndustryId,
   JobId,
+  LifeActionId,
   LifeEventId,
   LifeEventSize,
   MilestoneId,
@@ -111,6 +137,7 @@ import type {
   PlayerState,
   PriceChange,
   Prices,
+  RegionId,
   ShiftId,
   ShopId,
   ShopReport,
@@ -230,10 +257,17 @@ export function netWorth(state: GameState): number {
   return state.player.cash + stockValue(state) + (homeValue(state) ?? 0) + (shopValue(state) ?? 0)
 }
 
-/** Price of a home now: base × construction price / 100 × nation living-cost multiplier (rules §15.2). */
-export function homePrice(state: GameState): number {
+/**
+ * Price of a home now: base × construction price / 100 × nation living-cost multiplier × region (rules §15.2, §15.11).
+ * `region` lets the UI price a home elsewhere before moving.
+ */
+export function homePrice(state: GameState, region: RegionId = state.player.region): number {
   return floorAmount(
-    (HOME_BASE_PRICE * state.world.prices.construction * NATIONS[state.world.nationId].livingCostMultiplier) / 100,
+    (HOME_BASE_PRICE *
+      state.world.prices.construction *
+      NATIONS[state.world.nationId].livingCostMultiplier *
+      REGIONS[region].homePriceMultiplier) /
+      100,
   )
 }
 
@@ -289,6 +323,8 @@ function shopFlow(state: GameState, shopId: ShopId, eventMods: Partial<Record<In
   }
   const mod = eventMods[def.industry] ?? 0
   if (mod !== 0) factors.push({ source: 'event', id: def.industry, multiplier: 1 + def.industryLink * mod })
+  const region = REGIONS[state.player.region].shopFlowMultiplier
+  if (region !== 1) factors.push({ source: 'region', id: state.player.region, multiplier: region })
   return { flow: factors.reduce((acc, f) => acc * f.multiplier, 1), factors }
 }
 
@@ -298,7 +334,8 @@ function shopYear(state: GameState, shop: OwnedShop, hours: number, flow: number
   const sales = floorAmount(
     hours * (def.salesPerHour + def.salesPerSkill * state.player.skills[def.skill]) * shop.reputation * flow,
   )
-  return { sales, fixedCost: def.fixedCostPerYear, profit: sales - def.fixedCostPerYear }
+  const fixedCost = floorAmount(def.fixedCostPerYear * REGIONS[state.player.region].shopFixedCostMultiplier)
+  return { sales, fixedCost, profit: sales - fixedCost }
 }
 
 /**
@@ -335,7 +372,8 @@ function floorAmount(x: number): number {
 /** Unrounded full-time annual salary: base × nation × era × rank (rules §5.3). */
 function rawSalary(state: GameState, jobId: JobId, rank: number, skills: Skills, fx: EraEffects): number {
   const nation = NATIONS[state.world.nationId].salaryMultiplier[jobId] ?? 1
-  return JOBS[jobId].annualSalary(skills) * nation * (fx.salaryMultiplier[jobId] ?? 1) * RANKS[rank].salaryMultiplier
+  const region = REGIONS[state.player.region].salaryMultiplier
+  return JOBS[jobId].annualSalary(skills) * nation * region * (fx.salaryMultiplier[jobId] ?? 1) * RANKS[rank].salaryMultiplier
 }
 
 /** Full-time (8 hours) annual salary for a job at a given rank (rules §5.3). */
@@ -386,6 +424,7 @@ function yearlyFlows(state: GameState, plan: Plan, fx: EraEffects) {
     LIVING_COST_PER_YEAR *
       NATIONS[state.world.nationId].livingCostMultiplier *
       fx.livingCostMultiplier *
+      REGIONS[p.region].livingCostMultiplier *
       (p.home ? HOME_LIVING_MULTIPLIER : 1) *
       (p.partner?.status === 'living' ? PARTNER_LIVING_MULTIPLIER : 1),
   )
@@ -607,6 +646,14 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
       lotteryStake: 0,
       turnsSinceBigEvent: 0,
       luck: { lotteryStaked: 0, lotteryWon: 0, invested: 0, investReturned: 0 },
+      region: ORIGIN_REGION[originId],
+      regionTurns: 0,
+      actionsThisTurn: [],
+      proposeWait: 0,
+      checkupTurnsLeft: 0,
+      exercising: false,
+      exerciseTurns: 0,
+      lifeEvents: [],
     },
     news: [],
     lastReport: null,
@@ -625,7 +672,7 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
   state.history.push(record(state))
   state.lifeLog.push({
     age: START_AGE,
-    text: `${NATIONS[nationId].name}の${origin.name}に生まれ、事務職として社会に出た`,
+    text: `${NATIONS[nationId].name}の${origin.name}に生まれ、${REGIONS[ORIGIN_REGION[originId]].name}で事務職として社会に出た`,
   })
   return state
 }
@@ -671,6 +718,8 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       return sellAsset(state, action.assetId)
     case 'BUY_LOTTERY':
       return buyLottery(state, action.stake)
+    case 'LIFE_ACTION':
+      return lifeAction(state, action.actionId, action.option)
     case 'CHANGE_JOB':
       return changeJob(state, action.jobId)
     case 'RESOLVE_DECISION':
@@ -814,6 +863,87 @@ function buyLottery(state: GameState, stake: number): ActionResult {
   return { ok: true, state: next }
 }
 
+const isLifeAction = (id: string): id is LifeActionId => (LIFE_ACTION_IDS as readonly string[]).includes(id)
+const isRegion = (id: string): id is RegionId => Object.hasOwn(REGIONS, id)
+
+/** Success chance of proposing to live together: min(95%, 60% + 5% × social) (rules §15.11). */
+export function proposeChance(skills: Skills): number {
+  return Math.min(PROPOSE_MAX_CHANCE, PROPOSE_BASE_CHANCE + PROPOSE_CHANCE_PER_SOCIAL * skills.social)
+}
+
+/** Cash cost of moving (rules §15.11). */
+export function moveCost(_state: GameState): number {
+  return MOVE_COST
+}
+
+/** Self-chosen life actions (rules §15.11). */
+function lifeAction(state: GameState, actionId: string, option: string | undefined): ActionResult {
+  if (!isLifeAction(actionId)) return fail('UNKNOWN_ACTION', '存在しない行動です')
+  const p = state.player
+  if (p.decision) return fail('DECISION_PENDING', '先に人生の選択をしてください')
+  if (p.actionsThisTurn.includes(actionId)) return fail('ALREADY_DONE', 'この行動は1ターンに1回までです')
+  const cash = (cost: number) =>
+    cost > p.cash ? fail('INSUFFICIENT_CASH', `現金が足りません（あと${num(cost - Math.max(0, p.cash))}万Cr）`) : null
+  const next = structuredClone(state)
+  const np = next.player
+  const age = state.age
+  switch (actionId) {
+    case 'move': {
+      if (option === undefined || !isRegion(option)) return fail('UNKNOWN_REGION', '引っ越し先の地域を選んでください')
+      if (option === p.region) return fail('SAME_REGION', 'すでにその地域に住んでいます')
+      if (p.home) return fail('HOME_OWNED', '持ち家があると引っ越せません（先に家を売ってください）')
+      const cost = moveCost(state)
+      const short = cash(cost)
+      if (short) return short
+      np.cash -= cost
+      np.network -= Math.floor(p.network * MOVE_NETWORK_LOSS)
+      np.region = option
+      np.regionTurns = 0
+      next.lifeLog.push({ age, text: `${REGIONS[p.region].name}から${REGIONS[option].name}に引っ越した` })
+      break
+    }
+    case 'seek_partner': {
+      if (p.partner || age >= SEEK_PARTNER_MAX_AGE) {
+        return fail('ACTION_UNAVAILABLE', `出会いを探せるのは、パートナーがいない${SEEK_PARTNER_MAX_AGE}歳未満のときです`)
+      }
+      const short = cash(SEEK_PARTNER_COST)
+      if (short) return short
+      np.cash -= SEEK_PARTNER_COST
+      break
+    }
+    case 'propose': {
+      const turns = p.partner ? Math.floor((age - p.partner.since) / YEARS_PER_TURN) : 0
+      if (p.partner?.status !== 'dating' || turns < PROPOSE_MIN_DATING_TURNS) {
+        return fail('ACTION_UNAVAILABLE', '一緒に暮らそうと言えるのは、交際して1ターン以上たってからです')
+      }
+      if (p.proposeWait > 0) return fail('ACTION_UNAVAILABLE', '前に断られてから、まだ時間がたっていません')
+      const short = cash(PROPOSE_COST)
+      if (short) return short
+      np.cash -= PROPOSE_COST
+      break
+    }
+    case 'checkup': {
+      const short = cash(CHECKUP_COST)
+      if (short) return short
+      np.cash -= CHECKUP_COST
+      np.checkupTurnsLeft = CHECKUP_TURNS
+      break
+    }
+    case 'exercise': {
+      if (option !== 'start' && option !== 'stop') return fail('UNKNOWN_OPTION', '運動は start か stop を選んでください')
+      if ((option === 'start') === p.exercising) {
+        return fail('ACTION_UNAVAILABLE', p.exercising ? 'すでに運動を続けています' : '運動はしていません')
+      }
+      np.exercising = option === 'start'
+      if (!np.exercising) np.exerciseTurns = 0
+      next.lifeLog.push({ age, text: np.exercising ? '運動の習慣を始めた' : '運動の習慣をやめた' })
+      break
+    }
+  }
+  np.actionsThisTurn.push(actionId)
+  return { ok: true, state: next }
+}
+
 function requirementMessage(jobId: JobId): string {
   return JOBS[jobId].requirements.map((r) => `${SKILLS[r.skill].name}${r.minLevel}`).join('・')
 }
@@ -934,7 +1064,13 @@ function resolveLifeEvent(state: GameState, decision: PendingDecision, optionId:
   const age = state.age
   const text = LIFE_EVENT_TEXT[eventId]
   next.lifeLog.push({ age, text: `${text.title}：${text.options[optionId]?.label ?? optionId}` })
-  for (const e of effects) applyEventEffect(next, e, x, decision.hiddenRoll ?? 0)
+  const entry = p.lifeEvents.findLast((e) => e.eventId === eventId && e.optionId === null)
+  if (entry) entry.optionId = optionId
+  const costs = decision.costMultiplier ?? 1
+  for (const e of effects) {
+    const scaled = e.kind === 'cash' && e.amount < 0 ? { ...e, amount: floorAmount(e.amount * costs) } : e
+    applyEventEffect(next, scaled, x, decision.hiddenRoll ?? 0)
+  }
   p.decision = null
   return { ok: true, state: next }
 }
@@ -1080,6 +1216,8 @@ function advanceTime(state: GameState): GameState {
   const investment = settleInvestment(next, toAge)
   const livingCost = flows.living * YEARS_PER_TURN
   player.cash -= livingCost
+  const exerciseCost = player.exercising ? EXERCISE_COST_PER_TURN : 0
+  player.cash -= exerciseCost
   const interest = player.cash < 0 ? floorAmount(-player.cash * DEBT_INTEREST_RATE) : 0
   player.cash -= interest
   const eraImpact = eraImpactOf(state, plan, flows)
@@ -1250,7 +1388,24 @@ function advanceTime(state: GameState): GameState {
     player.cash += shopReport.profit
   }
 
-  // 8. Personal events: layoff first, then an offer (rules §10.3), then a life event (rules §15.7).
+  // 8. Personal events: a proposal (rules §15.11), layoff, offer (rules §10.3), then a life event (rules §15.7).
+  let propose: { success: boolean } | null = null
+  if (player.actionsThisTurn.includes('propose') && player.partner?.status === 'dating') {
+    const chance = proposeChance(player.skills)
+    const success = rolls.propose < chance
+    propose = { success }
+    if (success) {
+      // The partner's income comes from the same roll, uniform within the success range.
+      const u = rolls.propose / chance
+      const income =
+        Math.floor((PARTNER_INCOME_MIN + u * (PARTNER_INCOME_MAX - PARTNER_INCOME_MIN)) / 10) * 10
+      player.partner = { status: 'living', since: toAge, income }
+      next.lifeLog.push({ age: toAge, text: '一緒に暮らそうと言い、二人で暮らし始めた' })
+    } else {
+      player.proposeWait = PROPOSE_RETRY_TURNS + 1
+      next.lifeLog.push({ age: toAge, text: '一緒に暮らそうと言ったが、まだ早いと言われた' })
+    }
+  }
   const { layoff: layoffRoll, offer: offerRoll } = rolls
   if (!isRetired(toAge) && toAge < END_AGE && isCompanyJob(player.jobId) && !player.retraining) {
     // Eras and recession overlap by taking the max (rules §10.3).
@@ -1293,6 +1448,7 @@ function advanceTime(state: GameState): GameState {
     if (drawn) {
       lifeEvent = drawn.eventId
       player.decision = drawn
+      player.lifeEvents.push({ eventId: drawn.eventId, age: toAge, optionId: null })
       const x = drawn.amount ?? 0
       news.push({ kind: 'personal', text: LIFE_EVENT_TEXT[drawn.eventId].body(x) })
     }
@@ -1308,6 +1464,11 @@ function advanceTime(state: GameState): GameState {
   player.pendingTraining = null
   player.changedJobThisTurn = false
   player.lotteryStake = 0
+  player.actionsThisTurn = []
+  player.proposeWait = Math.max(0, player.proposeWait - 1)
+  player.checkupTurnsLeft = Math.max(0, player.checkupTurnsLeft - 1)
+  if (player.exercising) player.exerciseTurns += 1
+  player.regionTurns += 1
   player.modifiers = player.modifiers
     .map((m) => ({ ...m, turnsLeft: m.turnsLeft - 1 }))
     .filter((m) => m.turnsLeft > 0)
@@ -1356,6 +1517,8 @@ function advanceTime(state: GameState): GameState {
     lottery,
     investment,
     lifeEvent,
+    propose,
+    exerciseCost,
     eraImpact,
     economyBefore,
     economyAfter: world.economy,
@@ -1443,9 +1606,22 @@ export function bigEventChance(turnsSinceBigEvent: number): number {
   return Math.min(BIG_EVENT_MAX, BIG_EVENT_BASE + BIG_EVENT_PER_TURN * turnsSinceBigEvent)
 }
 
-/** Weight of a life event among its candidates (base 1; regions, flags and habits multiply it, rules §15.11–12). */
-function lifeEventWeight(_state: GameState, _eventId: LifeEventId): number {
-  return 1
+/** Weight of a life event among its candidates: base 1 × region × checkup × exercise (rules §15.11). */
+export function lifeEventWeight(state: GameState, eventId: LifeEventId): number {
+  const p = state.player
+  let w = REGIONS[p.region].eventWeight[eventId] ?? 1
+  if (eventId === 'illness' && p.checkupTurnsLeft > 0) w *= CHECKUP_ILLNESS_WEIGHT
+  if ((eventId === 'illness' || eventId === 'accident') && p.exercising) w *= EXERCISE_WEIGHT
+  return w
+}
+
+/** False once an event happened twice, or within the cooldown after it happened (rules §15.7.1, R-3). */
+function canRecur(state: GameState, eventId: LifeEventId): boolean {
+  const past = state.player.lifeEvents.filter((e) => e.eventId === eventId)
+  return (
+    past.length < LIFE_EVENT_MAX_PER_LIFE &&
+    past.every((e) => state.age - e.age > LIFE_EVENT_COOLDOWN_TURNS * YEARS_PER_TURN)
+  )
 }
 
 /** Picks an index by weight with a given roll in [0, 1). */
@@ -1470,8 +1646,13 @@ function drawLifeEvent(state: GameState, rolls: PersonalRolls): (PendingDecision
   const sizes: LifeEventSize[] =
     r < big * MEGA_EVENT_SHARE ? ['mega', 'big'] : r < big ? ['big'] : r < big + (1 - big) * SMALL_EVENT_CHANCE ? ['small'] : []
   const ctx = eventContext(state)
+  const eligible = (id: LifeEventId) => LIFE_EVENTS[id].condition(ctx) && canRecur(state, id)
+  // Seeking a partner: unless something big happens, the small event is a meeting (rules §15.11).
+  if (state.player.actionsThisTurn.includes('seek_partner') && !sizes.includes('big') && eligible('meet')) {
+    return lifeEventDecision(state, 'meet', rolls.eventAmount, rolls.hidden)
+  }
   for (const size of sizes) {
-    const candidates = LIFE_EVENT_IDS.filter((id) => LIFE_EVENTS[id].size === size && LIFE_EVENTS[id].condition(ctx))
+    const candidates = LIFE_EVENT_IDS.filter((id) => LIFE_EVENTS[id].size === size && eligible(id))
     const weights = candidates.map((id) => lifeEventWeight(state, id))
     if (candidates.length === 0 || weights.every((w) => w <= 0)) continue
     return lifeEventDecision(state, candidates[pickWeighted(weights, rolls.eventPick)], rolls.eventAmount, rolls.hidden)
@@ -1498,6 +1679,7 @@ export function lifeEventDecision(
     amount: def.amount ? def.amount(ctx, amountRoll) : 0,
     hiddenRoll,
     options: def.options.map((o) => ({ id: o.id, available: o.requires ? o.requires(ctx) : true })),
+    ...(eventId === 'illness' && state.player.checkupTurnsLeft > 0 ? { costMultiplier: CHECKUP_ILLNESS_COST } : {}),
   }
 }
 

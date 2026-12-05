@@ -1,4 +1,5 @@
 // Life event mechanics (possessions spec §7.5). Wording lives in lifeEventText.ts.
+import { PARTNER_INCOME_MAX, PARTNER_INCOME_MIN } from './possessions.ts'
 import type { LifeEventId, LifeEventSize, ModifierTarget, Partner, Plan, ShopId, Skills } from '../engine/types.ts'
 
 /** Plain facts about the player the engine passes to conditions and amounts. */
@@ -211,7 +212,7 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     size: 'big',
     tone: 'good',
     condition: (c) => c.partner?.status === 'dating' && c.partnerTurns >= 1,
-    amount: range(150, 400),
+    amount: range(PARTNER_INCOME_MIN, PARTNER_INCOME_MAX),
     options: [
       { id: 'live', effects: [{ kind: 'partner', status: 'living' }] },
       { id: 'stay', effects: [] },

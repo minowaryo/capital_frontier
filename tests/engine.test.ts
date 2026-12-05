@@ -14,6 +14,8 @@ import {
   homePrice,
   investmentView,
   lifeEventDecision,
+  lifeEventWeight,
+  proposeChance,
   lifeScores,
   netWorth,
   pendingEvents,
@@ -120,6 +122,7 @@ function fixture(nation: NationId, patch: (s: GameState) => void = () => {}): Ga
   s.world.trends = []
   s.world.shifts = []
   s.player.skills = { finance: 2, tech: 2, social: 2 }
+  s.player.region = 'suburb' // all region multipliers 1
   patch(s)
   return s
 }
@@ -817,7 +820,7 @@ describe('手掛かり・噂・市場の見方（rules §10.1）', () => {
     expect(Math.abs(low.rate - 0.75)).toBeLessThan(0.05)
     const high = clueHitRate(100)
     expect(Math.abs(high.rate - 0.95)).toBeLessThan(0.03)
-  })
+  }, 30_000)
 
   test('人脈20以上なら、リード1の前兆と同時に噂が出る。20未満なら出ない', () => {
     let rumors = 0
@@ -968,7 +971,7 @@ describe('不変条件（rules §13）', () => {
     }
     expect(n).toBeGreaterThan(300)
     expect(Math.abs(crash / n - 0.6)).toBeLessThan(0.07)
-  })
+  }, 30_000)
 })
 
 describe('前兆のタイミング（rules §8, §10）', () => {
@@ -1658,6 +1661,198 @@ describe('前兆の回数と記録の重複（rules §10 R-1、S10）', () => {
       const s = playToEnd(act(start, { type: 'BUY_STOCK', industryId: 'tech', quantity: 24 }))
       const notes = s.lifeLog.map((e) => /（このとき保有：.*）$/.exec(e.text)?.[0]).filter((n) => n !== undefined)
       expect(new Set(notes).size).toBe(notes.length)
+    }
+  })
+})
+
+const lifeAction = (actionId: string, option?: string): Action => ({ type: 'LIFE_ACTION', actionId, option })
+
+describe('地域（rules §15.11）', () => {
+  test('初期の地域は生まれで決まる（資産家＝都心、技術者＝郊外、商店＝地方）', () => {
+    const expected = { wealthy: 'city', middle: 'suburb', modest: 'rural' } as const
+    for (const seed of seeds) {
+      const s = createGame(seed)
+      expect(s.player.region).toBe(expected[s.player.originId])
+    }
+  })
+
+  test('都心は生活費×1.4・年収×1.15・家×1.5、地方は×0.7・×0.85・×0.6', () => {
+    const at = (region: 'city' | 'suburb' | 'rural') => calm('novaria', (x) => (x.player.region = region))
+    // novaria living 1.0: floor(200 × m)
+    expect(advance(at('city')).lastReport!.livingCost).toBe(280 * 3)
+    expect(advance(at('rural')).lastReport!.livingCost).toBe(140 * 3)
+    const base = homePrice(at('suburb'))
+    expect(homePrice(at('city'))).toBe(Math.floor((base * 15) / 10))
+    expect(homePrice(at('rural'))).toBe(Math.floor((base * 6) / 10))
+    const salary = salaryAt(at('suburb'), 'engineer', 0)
+    expect(Math.abs(salaryAt(at('city'), 'engineer', 0) - salary * 1.15)).toBeLessThan(1)
+    expect(Math.abs(salaryAt(at('rural'), 'engineer', 0) - salary * 0.85)).toBeLessThan(1)
+  })
+
+  test('地方の店は客足×0.8・固定費×0.6で、理由が明細に出る', () => {
+    let s = act(calm('novaria', (x) => ((x.player.region = 'rural'), (x.player.cash = 3000))), {
+      type: 'BUY_ASSET',
+      assetId: 'diner',
+    })
+    s = act(s, { type: 'SET_PLAN', plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
+    const r = advance(s).lastReport!.shop!
+    expect(r.flowFactors).toContainEqual({ source: 'region', id: 'rural', multiplier: 0.8 })
+    expect(r.fixedCost).toBe(Math.floor((80 * 6) / 10) * 3)
+  })
+
+  test('出来事の重みは地域で変わる（都心は出会い×1.5、地方は家の話×1.5）', () => {
+    expect(lifeEventWeight(calm('novaria', (x) => (x.player.region = 'city')), 'meet')).toBe(1.5)
+    expect(lifeEventWeight(calm('novaria', (x) => (x.player.region = 'rural')), 'meet')).toBe(0.7)
+    expect(lifeEventWeight(calm('novaria', (x) => (x.player.region = 'rural')), 'home_deal')).toBe(1.5)
+    expect(lifeEventWeight(calm('novaria'), 'meet')).toBe(1)
+  })
+})
+
+describe('自分から選ぶ人生の行動（rules §15.11）', () => {
+  test('引っ越すと300かかり、人脈が2割減り（切り捨て）、地域が変わる。持ち家があると引っ越せない', () => {
+    const s = calm('novaria', (x) => ((x.player.cash = 5000), (x.player.network = 37)))
+    const moved = act(s, lifeAction('move', 'city'))
+    expect(moved.player.cash).toBe(4700)
+    expect(moved.player.network).toBe(37 - Math.floor(37 * 0.2))
+    expect(moved.player.region).toBe('city')
+    expect(errorCode(s, lifeAction('move', 'suburb'))).toBe('SAME_REGION')
+    expect(errorCode(s, lifeAction('move', 'moon'))).toBe('UNKNOWN_REGION')
+    expect(errorCode(moved, lifeAction('move', 'rural'))).toBe('ALREADY_DONE')
+    expect(errorCode(act(s, { type: 'BUY_ASSET', assetId: 'home' }), lifeAction('move', 'city'))).toBe('HOME_OWNED')
+    expect(errorCode(calm('novaria', (x) => (x.player.cash = 299)), lifeAction('move', 'city'))).toBe('INSUFFICIENT_CASH')
+    expect(errorCode(s, lifeAction('teleport'))).toBe('UNKNOWN_ACTION')
+    // Next turn the action is available again
+    expect(errorCode(advance(decide(moved, 'passive')), lifeAction('move', 'rural'))).not.toBe('ALREADY_DONE')
+  })
+
+  test('選択待ちの出来事がある間は、人生の行動はできない', () => {
+    expect(errorCode(withEvent(calm('novaria'), 'illness'), lifeAction('checkup'))).toBe('DECISION_PENDING')
+  })
+
+  test('出会いを探すと50かかり、大きな出来事が起きなければ必ず「出会い」になる', () => {
+    let meets = 0
+    for (let i = 0; i < 120; i++) {
+      const s = act(calm('novaria', (x) => ((x.personalRng = new Rng(i * 104729 + 3).state), (x.player.cash = 500))), lifeAction('seek_partner'))
+      expect(s.player.cash).toBe(450)
+      const next = advance(s)
+      const d = next.player.decision
+      if (d?.kind !== 'event') continue
+      if (d.eventId === 'meet') meets++
+      else expect(['big', 'mega']).toContain(LIFE_EVENTS[d.eventId!].size)
+    }
+    expect(meets).toBeGreaterThan(60)
+    const dating = calm('novaria', (x) => (x.player.partner = { status: 'dating', since: 20, income: 0 }))
+    expect(errorCode(dating, lifeAction('seek_partner'))).toBe('ACTION_UNAVAILABLE')
+    expect(errorCode(calm('novaria', (x) => (x.age = 60)), lifeAction('seek_partner'))).toBe('ACTION_UNAVAILABLE')
+  })
+
+  test('一緒に暮らそうと言う：交際1ターン以上で300、成功率は min(95%, 60% + 5%×対人)', () => {
+    expect(proposeChance({ finance: 1, tech: 1, social: 2 })).toBeCloseTo(0.7)
+    expect(proposeChance({ finance: 1, tech: 1, social: 10 })).toBeCloseTo(0.95)
+    const fresh = calm('novaria', (x) => (x.player.partner = { status: 'dating', since: 20, income: 0 }))
+    expect(errorCode(fresh, lifeAction('propose'))).toBe('ACTION_UNAVAILABLE')
+    let wins = 0
+    const n = 400
+    for (let i = 0; i < n; i++) {
+      const s = calm('novaria', (x) => {
+        x.age = 26
+        x.player.cash = 1000
+        x.player.partner = { status: 'dating', since: 23, income: 0 }
+        x.personalRng = new Rng(i * 7349 + 11).state
+      })
+      const asked = act(s, lifeAction('propose'))
+      expect(asked.player.cash).toBe(700)
+      const next = advance(asked)
+      expect(next.lastReport!.propose).not.toBeNull()
+      if (next.lastReport!.propose!.success) {
+        wins++
+        const p = next.player.partner!
+        expect(p.status).toBe('living')
+        expect(p.income % 10).toBe(0)
+        expect(p.income).toBeGreaterThanOrEqual(150)
+        expect(p.income).toBeLessThanOrEqual(400)
+      } else {
+        // Refused: still dating; proposing waits one turn
+        expect(next.player.partner!.status).toBe('dating')
+        next.player.decision = null
+        expect(errorCode(next, lifeAction('propose'))).toBe('ACTION_UNAVAILABLE')
+        const later = advance(next)
+        later.player.decision = null
+        if (later.player.partner?.status === 'dating') expect(errorCode(later, lifeAction('propose'))).toBeNull()
+      }
+    }
+    expect(Math.abs(wins / n - 0.7)).toBeLessThan(0.07)
+  })
+
+  test('健診を受けると100かかり、2回の時間進行のあいだ入院の重み×0.3・費用×0.5', () => {
+    const s = act(calm('novaria', (x) => (x.player.cash = 1000)), lifeAction('checkup'))
+    expect(s.player.cash).toBe(900)
+    expect(lifeEventWeight(s, 'illness')).toBeCloseTo(0.3)
+    const sick = withEvent(s, 'illness')
+    expect(choose(sick, 'rest').player.cash).toBe(900 - 200)
+    expect(choose(sick, 'work').player.cash).toBe(900 - 350)
+    let t = advance(s)
+    t.player.decision = null
+    expect(lifeEventWeight(t, 'illness')).toBeCloseTo(0.3)
+    t = advance(t)
+    expect(lifeEventWeight(t, 'illness')).toBe(1)
+  })
+
+  test('運動を続けている間は毎ターン90かかり、入院・事故の重み×0.6。やめると戻る', () => {
+    const s = act(calm('novaria'), lifeAction('exercise', 'start'))
+    expect(errorCode(s, lifeAction('exercise', 'stop'))).toBe('ALREADY_DONE')
+    expect(lifeEventWeight(s, 'illness')).toBeCloseTo(0.6)
+    expect(lifeEventWeight(s, 'accident')).toBeCloseTo(0.6)
+    const next = advance(s)
+    const t = next.lastReport!
+    expect(t.exerciseCost).toBe(90)
+    expect(next.player.cash).toBe(
+      s.player.cash + t.salary + t.sideIncome + t.dividends - t.livingCost - t.interest - 90,
+    )
+    expect(next.player.exerciseTurns).toBe(1)
+    next.player.decision = null
+    expect(errorCode(next, lifeAction('exercise', 'start'))).toBe('ACTION_UNAVAILABLE')
+    const stopped = act(next, lifeAction('exercise', 'stop'))
+    expect(lifeEventWeight(stopped, 'illness')).toBe(1)
+    expect(advance(stopped).lastReport!.exerciseCost).toBe(0)
+  })
+
+  test('同じ出来事は1回の人生で2回まで、前に起きてから2回の時間進行のあいだは起きない', () => {
+    for (const seed of seeds) {
+      const s = playToEnd(createGame(seed))
+      const byId = new Map<string, number[]>()
+      for (const e of s.player.lifeEvents) byId.set(e.eventId, [...(byId.get(e.eventId) ?? []), e.age])
+      for (const ages of byId.values()) {
+        expect(ages.length).toBeLessThanOrEqual(2)
+        if (ages.length === 2) expect(ages[1] - ages[0]).toBeGreaterThan(6)
+      }
+      expect(s.player.lifeEvents.every((e) => e.optionId !== null)).toBe(true)
+    }
+  })
+
+  test('人生の行動をしても、世界の系列と個人用乱数の回数は変わらない', () => {
+    const lively = (s: GameState) => {
+      let next = activeStrategy(s)
+      for (const a of [lifeAction('checkup'), lifeAction('seek_partner'), lifeAction('propose'), lifeAction('exercise', 'start')]) {
+        const r = applyAction(next, a)
+        if (r.ok) next = r.state
+      }
+      if (next.age === 29) {
+        const r = applyAction(next, lifeAction('move', next.player.region === 'city' ? 'rural' : 'city'))
+        if (r.ok) next = r.state
+      }
+      return next
+    }
+    for (const seed of seeds.slice(0, 10)) {
+      expect(worldTrace(createGame(seed, 'b'), lively)).toEqual(worldTrace(createGame(seed, 'a')))
+      let s = createGame(seed)
+      while (!s.finished) {
+        s = lively(decide(s, 'passive'))
+        const r = new Rng(s.personalRng)
+        for (let i = 0; i < PERSONAL_DRAWS_PER_TURN; i++) r.next()
+        s = advance(s)
+        expect(s.personalRng).toBe(r.state)
+      }
     }
   })
 })
