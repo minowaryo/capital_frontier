@@ -1,0 +1,249 @@
+import { describe, expect, test } from 'vitest'
+import { INDUSTRY_IDS, JOBS, TRAINING_COST } from '../src/data/rules.ts'
+import { annualLivingCost, annualSalary, applyAction, createGame, netWorth } from '../src/engine/game.ts'
+import type { Action, GameState } from '../src/engine/types.ts'
+
+function act(state: GameState, action: Action): GameState {
+  const result = applyAction(state, action)
+  if (!result.ok) throw new Error(`${action.type} rejected: ${result.error.code}`)
+  return result.state
+}
+
+function errorCode(state: GameState, action: Action): string | null {
+  const result = applyAction(state, action)
+  return result.ok ? null : result.error.code
+}
+
+function playToEnd(state: GameState, perTurn: (s: GameState) => GameState = (s) => s): GameState {
+  let s = state
+  while (!s.finished) s = act(perTurn(s), { type: 'ADVANCE_TIME' })
+  return s
+}
+
+/** A simple active strategy: train, change jobs when possible, buy affordable stock. */
+function activeStrategy(s: GameState): GameState {
+  let next = s
+  for (const skillId of ['tech', 'finance', 'social']) {
+    const r = applyAction(next, { type: 'TRAIN_SKILL', skillId })
+    if (r.ok) {
+      next = r.state
+      break
+    }
+  }
+  for (const jobId of ['engineer', 'analyst', 'sales']) {
+    const r = applyAction(next, { type: 'CHANGE_JOB', jobId })
+    if (r.ok) {
+      next = r.state
+      break
+    }
+  }
+  const qty = Math.floor(next.player.cash / 2 / next.world.prices.tech)
+  if (qty > 0) next = act(next, { type: 'BUY_STOCK', industryId: 'tech', quantity: qty })
+  return next
+}
+
+const seeds = Array.from({ length: 40 }, (_, i) => `seed-${i}`)
+
+describe('ゲーム開始', () => {
+  test('20歳・事務職・初期能力は合計7で各1以上、出生ボーナスが入る', () => {
+    for (const seed of seeds) {
+      const s = createGame(seed)
+      expect(s.age).toBe(20)
+      expect(s.player.jobId).toBe('clerk')
+      const { finance, tech, social } = s.player.skills
+      expect(finance + tech + social).toBe(7)
+      expect(Math.min(finance, tech, social)).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  test('開始時に必ず前兆ニュースが1件ある', () => {
+    for (const seed of seeds) {
+      const s = createGame(seed)
+      expect(s.news.filter((n) => n.kind === 'omen')).toHaveLength(1)
+      expect(s.world.activeEvents).toHaveLength(1)
+    }
+  })
+
+  test('シードによって国家と出生が変わる', () => {
+    const combos = new Set(seeds.map((seed) => {
+      const s = createGame(seed)
+      return `${s.world.nationId}/${s.player.originId}`
+    }))
+    expect(combos.size).toBeGreaterThanOrEqual(6)
+  })
+})
+
+describe('時間進行', () => {
+  test('20回の時間進行で80歳になり終了する', () => {
+    let s = createGame('x')
+    for (let i = 0; i < 20; i++) {
+      expect(s.finished).toBe(false)
+      s = act(s, { type: 'ADVANCE_TIME' })
+    }
+    expect(s.age).toBe(80)
+    expect(s.finished).toBe(true)
+    expect(s.history).toHaveLength(21)
+  })
+
+  test('終了後の行動はすべて拒否される', () => {
+    const s = playToEnd(createGame('x'))
+    expect(errorCode(s, { type: 'ADVANCE_TIME' })).toBe('GAME_FINISHED')
+    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1 })).toBe('GAME_FINISHED')
+  })
+
+  test('給与・生活費が仕様どおり3年分計上される', () => {
+    const s = createGame('salary')
+    const next = act(s, { type: 'ADVANCE_TIME' })
+    const r = next.lastReport!
+    expect(r.salary).toBe(annualSalary(s, 'clerk') * 3)
+    expect(r.livingCost).toBe(annualLivingCost(s) * 3)
+    expect(r.pension).toBe(0)
+    expect(next.player.cash).toBe(s.player.cash + r.salary + r.dividends - r.livingCost - r.interest)
+  })
+
+  test('配当は価格更新前の株価 × 保有数 × 配当利回りを切り捨てで受け取る', () => {
+    // Arrange: hold 7 energy (6%) and 3 tech (1%) shares at price 100
+    const s = structuredClone(createGame('dividend'))
+    s.player.holdings.energy = 7
+    s.player.holdings.tech = 3
+    // Act
+    const next = act(s, { type: 'ADVANCE_TIME' })
+    // Assert: floor(7*100*0.06)=42, floor(3*100*0.01)=3
+    expect(next.lastReport!.dividends).toBe(45)
+  })
+
+  test('65歳以上は給与の代わりに年金を受け取り、転職できない', () => {
+    let s = createGame('retire')
+    while (s.age < 65) s = act(s, { type: 'ADVANCE_TIME' })
+    expect(errorCode(s, { type: 'CHANGE_JOB', jobId: 'engineer' })).toBe('RETIRED')
+    const next = act(s, { type: 'ADVANCE_TIME' })
+    expect(next.lastReport!.salary).toBe(0)
+    expect(next.lastReport!.pension).toBe(360)
+  })
+
+  test('マイナス残高には10%の利息がつく', () => {
+    const s = structuredClone(createGame('debt'))
+    s.player.cash = -10000
+    const next = act(s, { type: 'ADVANCE_TIME' })
+    const r = next.lastReport!
+    const afterCosts = -10000 + r.salary + r.dividends - r.livingCost
+    expect(r.interest).toBe(Math.floor(-afterCosts * 0.1))
+  })
+})
+
+describe('不変条件（rules §13）', () => {
+  test('株価は常に1以上の整数、現金・保有数は整数', () => {
+    for (const seed of seeds) {
+      let s = createGame(seed)
+      while (!s.finished) {
+        s = act(activeStrategy(s), { type: 'ADVANCE_TIME' })
+        for (const id of INDUSTRY_IDS) {
+          expect(Number.isInteger(s.world.prices[id])).toBe(true)
+          expect(s.world.prices[id]).toBeGreaterThanOrEqual(1)
+          expect(Number.isInteger(s.player.holdings[id])).toBe(true)
+          expect(s.player.holdings[id]).toBeGreaterThanOrEqual(0)
+        }
+        expect(Number.isInteger(s.player.cash)).toBe(true)
+        expect(Number.isFinite(netWorth(s))).toBe(true)
+      }
+    }
+  })
+
+  test('同一シード・同一行動列なら同一の最終状態', () => {
+    const a = playToEnd(createGame('same'), activeStrategy)
+    const b = playToEnd(createGame('same'), activeStrategy)
+    expect(a).toEqual(b)
+  })
+
+  test('個人の行動の有無で世界（イベント・株価・景気）の系列が変わらない', () => {
+    for (const seed of seeds.slice(0, 10)) {
+      const passive = playToEnd(createGame(seed))
+      const active = playToEnd(createGame(seed), activeStrategy)
+      expect(active.world.prices).toEqual(passive.world.prices)
+      expect(active.world.omenHistory).toEqual(passive.world.omenHistory)
+      expect(active.history.map((h) => h.economy)).toEqual(passive.history.map((h) => h.economy))
+    }
+  })
+
+  test('進行中のイベントは最大2件', () => {
+    for (const seed of seeds) {
+      let s = createGame(seed)
+      while (!s.finished) {
+        s = act(s, { type: 'ADVANCE_TIME' })
+        expect(s.world.activeEvents.length).toBeLessThanOrEqual(2)
+      }
+    }
+  })
+
+  test('前兆はリード後に結果として「◯年前の前兆」と紐付けて報じられる', () => {
+    const s = createGame('lead')
+    const omen = s.world.activeEvents[0]
+    let next = s
+    for (let i = 0; i < omen.leadRemaining; i++) next = act(next, { type: 'ADVANCE_TIME' })
+    const result = next.news.find((n) => n.kind === 'result' && n.eventId === omen.eventId)
+    expect(result).toBeDefined()
+    expect(result!.yearsAgo).toBe(omen.leadRemaining * 3)
+  })
+})
+
+describe('行動の拒否（rules §11）', () => {
+  const s = createGame('reject')
+
+  test('株の売買', () => {
+    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'gold', quantity: 1 })).toBe('UNKNOWN_INDUSTRY')
+    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 0 })).toBe('INVALID_QUANTITY')
+    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1.5 })).toBe('INVALID_QUANTITY')
+    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1_000_000 })).toBe('INSUFFICIENT_CASH')
+    expect(errorCode(s, { type: 'SELL_STOCK', industryId: 'tech', quantity: 1 })).toBe('INSUFFICIENT_HOLDINGS')
+  })
+
+  test('売買は即時約定し、往復しても現金は変わらない', () => {
+    const bought = act(s, { type: 'BUY_STOCK', industryId: 'consumer', quantity: 1 })
+    expect(bought.player.cash).toBe(s.player.cash - s.world.prices.consumer)
+    const sold = act(bought, { type: 'SELL_STOCK', industryId: 'consumer', quantity: 1 })
+    expect(sold.player.cash).toBe(s.player.cash)
+    expect(sold.player.holdings.consumer).toBe(0)
+  })
+
+  test('学習は1ターン1回・費用は即時・効果は時間進行時', () => {
+    const rich = structuredClone(s)
+    rich.player.cash = 1000
+    const trained = act(rich, { type: 'TRAIN_SKILL', skillId: 'tech' })
+    expect(trained.player.cash).toBe(1000 - TRAINING_COST)
+    expect(trained.player.skills.tech).toBe(rich.player.skills.tech)
+    expect(errorCode(trained, { type: 'TRAIN_SKILL', skillId: 'social' })).toBe('ALREADY_TRAINED')
+    const next = act(trained, { type: 'ADVANCE_TIME' })
+    expect(next.player.skills.tech).toBe(rich.player.skills.tech + 1)
+    expect(applyAction(next, { type: 'TRAIN_SKILL', skillId: 'social' }).ok).toBe(true)
+  })
+
+  test('学習は現金不足・上限・存在しない能力で拒否', () => {
+    const poor = structuredClone(s)
+    poor.player.cash = 99
+    expect(errorCode(poor, { type: 'TRAIN_SKILL', skillId: 'tech' })).toBe('INSUFFICIENT_CASH')
+    const maxed = structuredClone(s)
+    maxed.player.cash = 1000
+    maxed.player.skills.tech = 10
+    expect(errorCode(maxed, { type: 'TRAIN_SKILL', skillId: 'tech' })).toBe('SKILL_MAXED')
+    expect(errorCode(s, { type: 'TRAIN_SKILL', skillId: 'luck' })).toBe('UNKNOWN_SKILL')
+  })
+
+  test('転職は条件未達・1ターン2回目で拒否', () => {
+    const weak = structuredClone(s)
+    weak.player.skills = { finance: 1, tech: 3, social: 3 }
+    expect(errorCode(weak, { type: 'CHANGE_JOB', jobId: 'engineer' })).toBe('JOB_REQUIREMENT_NOT_MET')
+    const strong = structuredClone(s)
+    strong.player.skills = { finance: 4, tech: 4, social: 1 }
+    const changed = act(strong, { type: 'CHANGE_JOB', jobId: 'engineer' })
+    expect(changed.player.jobId).toBe('engineer')
+    expect(errorCode(changed, { type: 'CHANGE_JOB', jobId: 'analyst' })).toBe('ALREADY_CHANGED_JOB')
+    expect(errorCode(s, { type: 'CHANGE_JOB', jobId: 'pilot' })).toBe('UNKNOWN_JOB')
+    expect(Object.keys(JOBS)).toContain('engineer')
+  })
+
+  test('拒否された行動は状態を変えない', () => {
+    const before = structuredClone(s)
+    applyAction(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1_000_000 })
+    expect(s).toEqual(before)
+  })
+})
