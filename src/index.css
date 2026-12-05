@@ -1,0 +1,38 @@
+/* Minimal base styles. Prototype 0.01 is text + numbers + buttons only (handoff memo §13). */
+:root {
+  /* Font stack covers macOS (system / Hiragino) and Windows (Segoe UI / Yu Gothic / Meiryo) */
+  font-family:
+    system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN',
+    'Yu Gothic UI', 'Yu Gothic', Meiryo, sans-serif;
+  line-height: 1.6;
+  color-scheme: light dark;
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+#root {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+button {
+  font: inherit;
+  padding: 0.4rem 0.9rem;
+  cursor: pointer;
+}
+
+/* Numbers line up in tables on both platforms */
+.num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

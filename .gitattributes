@@ -1,0 +1,19 @@
+# Cross-platform line endings (Windows now, macOS later — see docs/adr/ADR-0001-tech-stack.md).
+# Normalize every text file to LF in the repository AND in the working tree, regardless of
+# each machine's core.autocrlf setting, so diffs never flip between CRLF and LF.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF (none yet; listed so they work if added later)
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
