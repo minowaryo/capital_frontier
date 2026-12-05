@@ -2,7 +2,7 @@
 
 経済・人生ローグライト（Economic Life Roguelite）。架空の経済社会に生まれ、20歳から80歳までの人生で資本を配分し、何度も別の人生を探索するブラウザゲーム。
 
-現在は **Prototype 0.01**（1人用・テキストとボタンだけで最後まで遊べる最小版）を開発中。
+現在は **Prototype 0.02**（持ち時間の配分・役職・時代の流れなどで、人生の選択に幅を持たせる版）を開発中。0.01（テキストとボタンだけで最後まで遊べる最小版）は完了。
 
 ## ドキュメント
 
@@ -12,7 +12,7 @@
 | [BACKGROUND.md](BACKGROUND.md) | 企画背景・方針・位置づけ |
 | [docs/original-docs/handoff-memo.md](docs/original-docs/handoff-memo.md) | 企画・ブレストの引き継ぎメモ（原典・マスターメモ） |
 | [docs/original-docs/idea-bank.md](docs/original-docs/idea-bank.md) | 補足アイデアバンク（マスターメモの別冊。素材集で、仕様ではない） |
-| [docs/rules.md](docs/rules.md) | Prototype 0.01 のゲームルール仮仕様 |
+| [docs/rules.md](docs/rules.md) | ゲームルール仮仕様（現在は 0.02） |
 | [docs/backlog.md](docs/backlog.md) | 開発バックログ |
 | [docs/playtest-log.md](docs/playtest-log.md) | プレイテスト記録 |
 
