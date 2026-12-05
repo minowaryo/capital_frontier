@@ -10,10 +10,15 @@ npm test             # テスト 1 回実行（Vitest）
 npm run test:watch   # テストを監視モードで
 npm run typecheck    # 型チェック（tsc -b）
 npm run lint         # Lint（oxlint）
-npm run check        # 型チェック + Lint + テスト（コミット前にこれ）
+npm run check        # 型チェック + Lint + テスト + UI チェック（コミット前にこれ）
+npm run check:ui     # UI ルールの静的チェック（docs/design/ui-guidelines.md）
 npm run build        # 本番ビルド（dist/）
 npm run preview      # ビルド結果をローカルで確認
+npm run shots        # 画面のスクリーンショット（先に npm run dev。Chrome/Edge を使う。保存先 logs/ui-shots/）
+npm run images       # 画像生成の試し運転（API は呼ばない。--run で実際に生成＝課金。ADR-0003）
 ```
+
+`npm run images -- --run` は OpenAI の課金が発生する。上限は 1 回 4 枚・合計 8 枚。キーは `.env` の `OPENAI_API_KEY`（コミットしない）。
 
 特定のテストだけ：`npm test -- tests/engine.test.ts`、名前で絞る：`npm test -- -t "80歳"`。`npx vitest` は直接打たない（Windows でドライブ文字が小文字だと落ちる。`known-pitfalls.md`）。
 

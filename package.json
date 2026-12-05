@@ -14,7 +14,10 @@
     "test:watch": "node scripts/vitest.mjs",
     "typecheck": "tsc -b",
     "lint": "oxlint",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test && npm run check:ui",
+    "check:ui": "node scripts/check-ui.mjs",
+    "images": "node scripts/gen-images.mjs",
+    "shots": "node scripts/ui-shots.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

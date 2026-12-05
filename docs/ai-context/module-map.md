@@ -26,6 +26,10 @@
 | `tsconfig*.json` | TS 設定（`app` = src と tests、`node` = vite.config） |
 | `.oxlintrc.json` | Lint 設定 |
 | `scripts/vitest.mjs` | `npm test` の起動ラッパー。Windows のドライブ文字の大小を正規化する（known-pitfalls） |
+| `scripts/check-ui.mjs` | UI ルールの静的チェック（`npm run check:ui`、bd） |
+| `scripts/gen-images.mjs` / `scripts/images.json` | 画像生成（`npm run images`、既定は試し運転。ADR-0003、bd） |
+| `scripts/ui-shots.mjs` | 画面のスクリーンショット（`npm run shots`、bd） |
+| `public/images/` | 生成済みの画像（WebP、400 KB 以下、`alt` 必須） |
 | `.gitattributes` / `.editorconfig` / `.nvmrc` | Windows / Mac 両対応（改行 LF、Node 22） |
 
 ## ドキュメント
