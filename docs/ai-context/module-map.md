@@ -25,6 +25,7 @@
 | `vite.config.ts` | Vite と Vitest の設定 |
 | `tsconfig*.json` | TS 設定（`app` = src と tests、`node` = vite.config） |
 | `.oxlintrc.json` | Lint 設定 |
+| `scripts/vitest.mjs` | `npm test` の起動ラッパー。Windows のドライブ文字の大小を正規化する（known-pitfalls） |
 | `.gitattributes` / `.editorconfig` / `.nvmrc` | Windows / Mac 両対応（改行 LF、Node 22） |
 
 ## ドキュメント

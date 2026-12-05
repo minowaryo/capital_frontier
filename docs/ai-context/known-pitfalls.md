@@ -46,6 +46,6 @@
 
 ### Vitest 5.1.2 — `TypeError: Cannot read properties of undefined (reading 'config')` で全テストが落ちる
 
-- 現象: `vitest run` が `describe` の時点で上記エラーになり「no tests」で終わる。2026-12-05 21:15 頃に 8 回連続で発生。その後は既定のプールでも `--pool=forks` でも 10 回連続で成功した。
-- 原因: 未確定。発生したのは、複数の Claude Code セッションが同じフォルダで同時にテストを実行していた時間帯だけ。キャッシュ（`node_modules/.vite/vitest`）の競合が疑わしい。
-- 対処: `npm test` に `--pool=forks` を付けた（他セッションで安定したという報告あり。効果は未検証）。出たら少し待って再実行する。続く場合は `node_modules/.vite` を消して再実行する。
+- 現象: `vitest run` が `describe` の時点で上記エラーになり、「no tests」で終わる。起きたり起きなかったりするように見える。
+- 原因（2026-12-05 特定）: Windows で、作業フォルダのドライブ文字が**小文字**（`c:\workspace\...`）のまま起動すると起きる。Vitest 本体が `file:///C:/...` と `file:///c:/...` の 2 つのパスから二重に読み込まれ、`describe` から見える runner が未初期化になる。Claude Code の起動フォルダや VS Code のターミナルは `c:\` になることがある。`cmd /c "cd /d c:\... && npx vitest run"` で毎回再現し、`C:\` なら毎回通る。最初に疑ったプール（`--pool=forks`）や同時実行は無関係だった。
+- 対処: `npm test` / `npm run test:watch` は `scripts/vitest.mjs` を経由させた。このスクリプトがドライブ文字を大文字に直し、Vitest も直したパスから起動する。**`npx vitest` を直接打たず、`npm test -- <引数>` を使う**（例: `npm test -- tests/engine.test.ts`、`npm test -- -t "80歳"`）。macOS / Linux では起きない（スクリプトは素通し）。

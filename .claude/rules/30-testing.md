@@ -40,7 +40,9 @@
 
 ```sh
 npm test                         # 全テスト
-npx vitest run tests/engine.test.ts
-npx vitest run -t "80歳"         # 名前で絞る
+npm test -- tests/engine.test.ts # ファイルを指定
+npm test -- -t "80歳"            # 名前で絞る
 npm run check                    # 型 + Lint + テスト
 ```
+
+`npx vitest` は直接使わない。Windows で作業フォルダのドライブ文字が小文字（`c:\`）だと全テストが落ちるため、`npm test` は `scripts/vitest.mjs` 経由でドライブ文字を正規化している（`docs/ai-context/known-pitfalls.md`）。

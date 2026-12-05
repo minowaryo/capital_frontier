@@ -15,7 +15,7 @@ npm run build        # 本番ビルド（dist/）
 npm run preview      # ビルド結果をローカルで確認
 ```
 
-特定のテストだけ：`npx vitest run tests/engine.test.ts`、名前で絞る：`npx vitest run -t "80歳"`。
+特定のテストだけ：`npm test -- tests/engine.test.ts`、名前で絞る：`npm test -- -t "80歳"`。`npx vitest` は直接打たない（Windows でドライブ文字が小文字だと落ちる。`known-pitfalls.md`）。
 
 ## 初回セットアップ
 
