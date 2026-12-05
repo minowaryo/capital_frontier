@@ -1140,3 +1140,55 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Result: 「人生の線」 (rules §15.12). Dots joined by arrows; wraps on narrow screens. */
+.lineList {
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--c-accent);
+  background: var(--c-surface-2);
+  border-radius: var(--radius-sm);
+}
+
+.lineStep {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.lineArrow {
+  color: var(--c-accent);
+  font-weight: var(--fw-bold);
+}
+
+.lineDot {
+  display: inline-flex;
+  flex-direction: column;
+  font-size: var(--fs-sm);
+}
+
+.lineDot .logAge {
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+.markChip {
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-accent-soft);
+  font-size: var(--fs-xs);
+}

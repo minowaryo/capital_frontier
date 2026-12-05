@@ -3,6 +3,7 @@ import { lifeScores, netWorth } from '../engine/game.ts'
 import type { ShiftId, TrendId } from '../engine/types.ts'
 import type { GameState } from '../engine/types.ts'
 import { cr, cssVar, num, signedCr } from './format.ts'
+import { LifeLinesCard } from './LifeLinesCard.tsx'
 import { Badge, Card, SceneImage, type BadgeTone } from './parts.tsx'
 import styles from './ui.module.css'
 
@@ -36,6 +37,8 @@ export function ResultScreen({ game, onRestart }: Props) {
         </section>
 
         <LifeScores game={game} />
+
+        <LifeLinesCard game={game} />
 
         <div className={styles.grid2}>
           <Card title="純資産の推移" aside="万Cr">
