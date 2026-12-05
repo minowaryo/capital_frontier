@@ -57,7 +57,6 @@ Vite + React + TypeScript、Vitest、状態は useReducer、保存は LocalStora
 | f1 | package.json・ビルド/TS設定・index.html、CLAUDE.md、.claude/**、.gitattributes、.editorconfig、.nvmrc、docs/ai-context/**、docs/adr/**、docs/research/** |
 | 74 | src/**（engine, data, ui, storage, App.tsx）、tests/** |
 | bd | 世界観の整理（叩き台は docs/superpowers/specs/ に置き、採用分は 77 が rules.md に反映） |
-| f7 | 一次資料の整理（ユーザー指示で docs/original-docs/ に配置。2026-12-05） |
 | 共有 | docs/superpowers/**（brainstorming の設計メモ・計画。誰でも追加可。採用内容は docs/rules.md か ADR に反映して初めて正） |
 
 `git push` はユーザーの明示指示があるまで行わない。
