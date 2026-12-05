@@ -8,15 +8,19 @@
     "note": "USD per 1M tokens for gpt-image-2, from third-party summaries of OpenAI pricing checked 2026-12-05. Confirm on OpenAI's pricing page; the official usage is on the OpenAI dashboard.",
     "textInputPerM": 5,
     "imageOutputPerM": 30,
-    "usdJpy": 150
+    "usdJpy": 150,
+    "budgetJpy": 3000,
+    "warnRatio": 0.8,
+    "fallbackUsdPerImage": 0.06,
+    "budgetNote": "User decision 2026-12-05 (PLAN.md 008bb4b): spend up to 3,000 yen in total for now; the user may raise it later (about 10,000 yen is acceptable). Warn at 80%."
   },
-  "base": "Painterly gouache illustration with faint visible brush strokes, for a calm economic life-simulation game set on an alternative Earth in a present-day era. Quiet observer's viewpoint: show the atmosphere of places, buildings, light and weather rather than dramatic moments or facial expressions. Muted, low-saturation palette: ochre, sepia and red earth for warm tones; slate blue-grey and misty white for cool tones; dusty olive greens; one accent of warm amber window light. No pure primary or neon colours. Full-bleed: the illustration fills the whole canvas edge to edge, with no borders, frames or white margins. Keep the important subject inside the central horizontal band; the top and bottom may be cropped in the game. Never include: text, letters, numbers, logos, signage text, flags or emblems; real-world landmarks, companies or brands; flying cars, UFO-like aircraft, robots or holograms; gore, injuries, disasters shown directly. Not photorealistic, not a 3D render, not anime or manga style.",
+  "base": "Approachable painterly digital illustration of the kind widely enjoyed in casual browser games around the world: soft visible brushwork, simplified but well-observed shapes, gentle readable lighting, a moderate amount of detail. It sits between a picture-book or editorial illustration and a lightly detailed painting. Not photorealistic and not a 3D render; not anime or manga (no cel shading, no outlines, no big-eyed characters). Friendly, calm and believable. For a calm economic life-simulation game set on an alternative Earth in a present-day era. Quiet observer's viewpoint: show the atmosphere of places, buildings, light and weather rather than dramatic moments or facial expressions. Muted, low-saturation palette: ochre, sepia and red earth for warm tones; slate blue-grey and misty white for cool tones; dusty olive greens; one accent of warm amber window light. No pure primary or neon colours. Full-bleed: the illustration fills the whole canvas edge to edge, with no borders, frames or white margins. Keep the important subject inside the central horizontal band; the top and bottom may be cropped in the game. Never include: text, letters, numbers, logos, signage text, flags or emblems; real-world landmarks, companies or brands; flying cars, UFO-like aircraft, drones, airships or any flying objects other than ordinary birds; robots or holograms; gore, injuries, disasters shown directly.",
   "kinds": {
     "nation": "Distant panoramic landscape of a whole region; horizon around the upper third. People only as tiny distant crowds. No main character.",
     "title": "Distant panoramic view from a hilltop over a varied land of cities, farms and a frontier coast. People only as tiny distant crowds. No main character.",
-    "event": "Mid-distance view of one street, facility or district where a piece of economic news is unfolding. It is an omen whose outcome is still unknown: use late afternoon or overcast, hazy light, and do not suggest success or disaster. People only as small distant figures. No main character.",
     "life": "Close view of an interior or a desk: everyday objects and light tell the story of a life moment. No faces.",
-    "protagonist": "The protagonist appears only from behind, as a distant silhouette, or as hands; never the face. Do not reveal gender, ethnicity or body type; hair hidden or not visible. Neutral plain navy or charcoal clothing, and always one small mustard-ochre cloth accessory (scarf, stole or a cord on the wrist) as the recurring marker. Show age through the setting, not the body."
+    "protagonist": "The protagonist appears only from behind, as a distant silhouette, or as hands; never the face. Do not reveal gender, ethnicity or body type; hair hidden or not visible. Neutral plain navy or charcoal clothing, and always one small mustard-ochre cloth accessory (scarf, stole or a cord on the wrist) as the recurring marker. Show age through the setting, not the body.",
+    "omen": "Mid-distance view of a district that stands for a whole field of the economy (several different news stories in this field will reuse this picture). It is an omen whose outcome is still unknown: late afternoon or overcast, hazy light; do not suggest success or disaster, boom or decline. People only as small distant figures. No main character."
   },
   "images": [
     {
@@ -48,88 +52,46 @@
       "prompt": "An alternative Earth at dawn seen from a hilltop: a coastline with a port city, farmland and a distant industrial area, a railway heading toward an undeveloped frontier coast on the horizon, a feeling of possibility and many different lives, soft sunrise light."
     },
     {
-      "id": "event-ai_boom",
-      "kind": "event",
-      "file": "event-ai_boom.webp",
-      "alt": "汎用AIの研究所に投資が集まる",
-      "prompt": "A research lab district at night with rows of server racks glowing behind glass, construction cranes building a new data center, investors' cars arriving; anticipation, uncertain future."
+      "id": "omen-finance",
+      "kind": "omen",
+      "file": "omen-finance.webp",
+      "alt": "金融の街（中央銀行と金融街）",
+      "prompt": "The finance field: a financial district square with a stately columned central-bank-like building, modern office towers behind it, a tram line and small distant figures crossing the square; the quiet mood of waiting for a decision."
     },
     {
-      "id": "event-resource_crunch",
-      "kind": "event",
-      "file": "event-resource_crunch.webp",
-      "alt": "海外の鉱山で採掘が止まる",
-      "prompt": "A distant foreign open-pit mine with idle trucks and stopped conveyor belts under a hazy sky, a lone cargo ship waiting offshore; tension about supply."
+      "id": "omen-tech",
+      "kind": "omen",
+      "file": "omen-tech.webp",
+      "alt": "技術の街（研究所と工場）",
+      "prompt": "The technology field: a research and industry campus by a river with low laboratory buildings, a data center with rows of cooling units on its roof, a long clean-room factory with lit windows, and a loading dock with stacked battery modules; small distant workers."
     },
     {
-      "id": "event-housing_heat",
-      "kind": "event",
-      "file": "event-housing_heat.webp",
-      "alt": "新築マンションに行列ができる",
-      "prompt": "Rows of new residential towers under construction in a suburb, long queues at a model-room pavilion with balloons, cranes everywhere; overheated housing market."
+      "id": "omen-energy",
+      "kind": "omen",
+      "file": "omen-energy.webp",
+      "alt": "資源とエネルギー（港と鉱山と発電）",
+      "prompt": "The resources and energy field: an industrial harbour with an ore carrier and round fuel tanks, conveyor lines running to distant hills with a terraced mine, power lines crossing the plain and a few wind turbines on the horizon."
     },
     {
-      "id": "event-rate_hike",
-      "kind": "event",
-      "file": "event-rate_hike.webp",
-      "alt": "中央銀行の建物に記者が集まる",
-      "prompt": "A stately central bank building in the morning, a crowd of tiny distant reporters with cameras gathered at the steps, grey sky; a decision is coming."
+      "id": "omen-housing",
+      "kind": "omen",
+      "file": "omen-housing.webp",
+      "alt": "住宅と建設（郊外の開発地）",
+      "prompt": "The housing and construction field: the edge of a city where new apartment blocks stand half-built among tower cranes, rows of finished houses, and a new road and bridge being laid across open land."
     },
     {
-      "id": "event-consumer_boom",
-      "kind": "event",
-      "file": "event-consumer_boom.webp",
-      "alt": "人で賑わう新しい商店街",
-      "prompt": "A lively new shopping street at dusk with young crowds as small distant silhouettes, new storefronts opening, warm lights, banners without text; rising spending power."
+      "id": "omen-consumer",
+      "kind": "omen",
+      "file": "omen-consumer.webp",
+      "alt": "消費と観光（商店街と港町）",
+      "prompt": "The consumer and tourism field: a shopping street of small shops and cafes leading down to a harbour promenade with a ferry at the pier and hotels on the hillside; small distant crowds of shoppers and travellers."
     },
     {
-      "id": "event-new_energy",
-      "kind": "event",
-      "file": "event-new_energy.webp",
-      "alt": "次世代電池の試験工場",
-      "prompt": "A sleek battery pilot plant beside a wind farm, stacks of battery modules visible through open bay doors, engineers as tiny figures; early, unproven technology."
-    },
-    {
-      "id": "event-financial_crisis",
-      "kind": "event",
-      "file": "event-financial_crisis.webp",
-      "alt": "不安げに並ぶ銀行の窓口",
-      "prompt": "A large bank branch hall seen from the entrance, a long line of small distant figures, closed teller windows, gloomy light from tall windows; fear in the financial system."
-    },
-    {
-      "id": "event-infra_plan",
-      "kind": "event",
-      "file": "event-infra_plan.webp",
-      "alt": "計画中の巨大インフラ",
-      "prompt": "A wide valley with survey stakes and a half-sketched bridge and highway route, planners' tents and a scale model on a table in the foreground (no text); big plans not yet approved."
-    },
-    {
-      "id": "event-chip_shortage",
-      "kind": "event",
-      "file": "event-chip_shortage.webp",
-      "alt": "止まった海外の半導体工場",
-      "prompt": "A foreign semiconductor fab complex at night with most windows dark, idle loading docks and stacked empty pallets, a few warning lights; production halted."
-    },
-    {
-      "id": "event-tourism_boom",
-      "kind": "event",
-      "file": "event-tourism_boom.webp",
-      "alt": "観光客であふれる港町",
-      "prompt": "A scenic harbour town with crowded promenades of tiny distant tourists, ferries arriving, new hotels under construction on the hillside, bright summer light."
-    },
-    {
-      "id": "event-carbon_tax",
-      "kind": "event",
-      "file": "event-carbon_tax.webp",
-      "alt": "煙突の並ぶ工業地帯",
-      "prompt": "An industrial zone with tall smokestacks and power plants beside a city, a light haze, wind turbines on the far horizon; a policy debate about emissions."
-    },
-    {
-      "id": "event-trade_dispute",
-      "kind": "event",
-      "file": "event-trade_dispute.webp",
-      "alt": "積み上がるコンテナ港",
-      "prompt": "A large container port with stacks of containers piling up and idle cranes, cargo ships anchored waiting outside the harbour, overcast sky; trade stalled."
+      "id": "omen-policy",
+      "kind": "omen",
+      "file": "omen-policy.webp",
+      "alt": "政策と貿易（官庁街と港）",
+      "prompt": "The policy and trade field: a government quarter with a domed assembly hall (not any real building) facing a wide square, and beyond it a container port with stacked containers, gantry cranes and factory chimneys on the horizon."
     }
   ]
 }
