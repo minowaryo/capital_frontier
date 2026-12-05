@@ -27,6 +27,7 @@ import {
   SKILLS,
   START_AGE,
   TRAINING_COST,
+  WAVE_THRESHOLD,
   YEARS_PER_TURN,
 } from '../data/rules.ts'
 import { hashSeed, Rng } from './rng.ts'
@@ -38,6 +39,7 @@ import type {
   ErrorCode,
   EventId,
   GameState,
+  Holdings,
   IndustryId,
   JobId,
   NewsItem,
@@ -46,6 +48,7 @@ import type {
   SkillId,
   Skills,
   TurnRecord,
+  Wave,
   WorldState,
 } from './types.ts'
 
@@ -103,13 +106,16 @@ export function industryParams(nationId: GameState['world']['nationId'], id: Ind
 // Game creation
 // ---------------------------------------------------------------------------
 
-export function createGame(seed: string): GameState {
+/**
+ * Creates a new life. The world stream (nation, economy, events, prices) comes from `seed`;
+ * the personal stream (birth, abilities) from `personalSeed`, which defaults to `seed` (rules §10).
+ */
+export function createGame(seed: string, personalSeed: string = seed): GameState {
   const worldRng = new Rng(hashSeed(`${seed}:world`))
-  const personalRng = new Rng(hashSeed(`${seed}:personal`))
+  const personalRng = new Rng(hashSeed(`${personalSeed}:personal`))
 
-  // World stream: nation and origin (rules §10). Personal stream: ability allocation.
   const nationId = NATION_IDS[worldRng.int(NATION_IDS.length)]
-  const originId = ORIGIN_IDS[worldRng.int(ORIGIN_IDS.length)]
+  const originId = ORIGIN_IDS[personalRng.int(ORIGIN_IDS.length)]
   const origin = ORIGINS[originId]
 
   const skills = allocateSkills(personalRng)
@@ -131,6 +137,7 @@ export function createGame(seed: string): GameState {
     schemaVersion: 1,
     rulesVersion: '0.01',
     seed,
+    personalSeed,
     worldRng: 0,
     personalRng: 0,
     age: START_AGE,
@@ -149,6 +156,7 @@ export function createGame(seed: string): GameState {
     lastReport: null,
     history: [],
     lifeLog: [],
+    eventRecords: [],
   }
 
   // The first turn always has one omen to read (rules §10).
@@ -321,6 +329,14 @@ function advanceTime(state: GameState): GameState {
     }
     if (outcome.forceRecession) world.economy = 'recession'
     const yearsAgo = fromAge + YEARS_PER_TURN - active.omenAge
+    next.eventRecords.push({
+      eventId: active.eventId,
+      omenText: def.omen,
+      outcomeText: outcome.text,
+      omenAge: active.omenAge,
+      resolvedAge: fromAge + YEARS_PER_TURN,
+      waves: wavesOf(outcome.modifiers, player.holdings),
+    })
     news.push({
       kind: 'result',
       eventId: active.eventId,
@@ -430,6 +446,15 @@ function drawOmen(world: WorldState, rng: Rng, age: number, forced: boolean): Ne
   world.activeEvents.push({ eventId, omenAge: age, leadRemaining: def.lead })
   world.omenHistory.push({ eventId, age })
   return { kind: 'omen', eventId, text: def.omen }
+}
+
+/** Industries whose event modifier reaches the wave threshold, with holdings at resolution (rules §12.2). */
+function wavesOf(mods: Partial<Record<IndustryId, number>>, holdings: Holdings): Wave[] {
+  return INDUSTRY_IDS.filter((id) => Math.abs(mods[id] ?? 0) >= WAVE_THRESHOLD - 1e-9).map((id) => ({
+    industryId: id,
+    modifier: mods[id]!,
+    held: holdings[id],
+  }))
 }
 
 function toneOf(mods: Partial<Record<IndustryId, number>>): 'up' | 'down' | 'mixed' {

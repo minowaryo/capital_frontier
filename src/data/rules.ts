@@ -31,6 +31,9 @@ export const MAX_ACTIVE_EVENTS = 2
 /** An event cannot reappear while active or within this many turns of its last omen. */
 export const OMEN_COOLDOWN_TURNS = 3
 
+/** Event modifiers at or beyond this magnitude count as a "wave" in the prediction review (rules §12.2). */
+export const WAVE_THRESHOLD = 0.15
+
 export const SKILL_IDS: readonly SkillId[] = ['finance', 'tech', 'social']
 export const INDUSTRY_IDS: readonly IndustryId[] = ['tech', 'energy', 'construction', 'consumer']
 export const JOB_IDS: readonly JobId[] = ['clerk', 'engineer', 'analyst', 'sales']

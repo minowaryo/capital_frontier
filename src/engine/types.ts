@@ -70,6 +70,25 @@ export interface TurnReport {
   netWorthAfter: number
 }
 
+/** An industry hit by an event modifier of at least the wave threshold (rules §12.2). */
+export interface Wave {
+  industryId: IndustryId
+  /** Event modifier (not the realised price change). */
+  modifier: number
+  /** Shares held just before the resolving time advance. */
+  held: number
+}
+
+/** A resolved event, kept for the prediction review on the result screen (rules §12.2). */
+export interface EventRecord {
+  eventId: EventId
+  omenText: string
+  outcomeText: string
+  omenAge: number
+  resolvedAge: number
+  waves: Wave[]
+}
+
 export interface TurnRecord {
   age: number
   cash: number
@@ -106,7 +125,10 @@ export interface PlayerState {
 export interface GameState {
   schemaVersion: 1
   rulesVersion: '0.01'
+  /** Game seed; the world stream is derived from it. */
   seed: string
+  /** Seed for the personal stream (birth, abilities). Defaults to `seed`. */
+  personalSeed: string
   /** PRNG state for world-level randomness (economy, events, prices). */
   worldRng: number
   /** PRNG state for personal randomness (birth, abilities). */
@@ -120,6 +142,7 @@ export interface GameState {
   lastReport: TurnReport | null
   history: TurnRecord[]
   lifeLog: LifeLogEntry[]
+  eventRecords: EventRecord[]
 }
 
 export type Action =

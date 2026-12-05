@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { INDUSTRY_IDS, JOBS, TRAINING_COST } from '../src/data/rules.ts'
 import { annualLivingCost, annualSalary, applyAction, createGame, netWorth } from '../src/engine/game.ts'
-import type { Action, GameState } from '../src/engine/types.ts'
+import type { Action, EventRecord, GameState } from '../src/engine/types.ts'
 
 function act(state: GameState, action: Action): GameState {
   const result = applyAction(state, action)
@@ -186,6 +186,55 @@ describe('不変条件（rules §13）', () => {
   })
 })
 
+describe('乱数ストリームの分離（rules §10, §13）', () => {
+  test('世界シードを固定し個人シードだけ変えると、国家・景気・イベント・株価の系列は変わらない', () => {
+    const base = playToEnd(createGame('world-1', 'me-0'))
+    const origins = new Set<string>()
+    for (let i = 1; i <= 12; i++) {
+      const other = playToEnd(createGame('world-1', `me-${i}`))
+      origins.add(other.player.originId)
+      expect(other.world.nationId).toBe(base.world.nationId)
+      expect(other.world.omenHistory).toEqual(base.world.omenHistory)
+      expect(other.history.map((h) => h.economy)).toEqual(base.history.map((h) => h.economy))
+      expect(other.world.prices).toEqual(base.world.prices)
+      expect(other.eventRecords.map((r) => r.outcomeText)).toEqual(base.eventRecords.map((r) => r.outcomeText))
+    }
+    // Birth comes from the personal stream, so it varies across personal seeds
+    expect(origins.size).toBeGreaterThan(1)
+  })
+})
+
+describe('予測の答え合わせ（rules §12.2）', () => {
+  test('波は補正±15%以上の業種で、解決直前の保有数が記録される', () => {
+    for (const seed of seeds) {
+      let s = createGame(seed)
+      // Arrange: hold a distinct number of shares in each industry
+      s = structuredClone(s)
+      s.player.holdings = { tech: 1, energy: 2, construction: 3, consumer: 4 }
+      while (!s.finished) s = act(s, { type: 'ADVANCE_TIME' })
+      for (const r of s.eventRecords) {
+        expect(r.resolvedAge - r.omenAge).toBeGreaterThan(0)
+        for (const w of r.waves) {
+          expect(Math.abs(w.modifier)).toBeGreaterThanOrEqual(0.15)
+          expect(w.held).toBe({ tech: 1, energy: 2, construction: 3, consumer: 4 }[w.industryId])
+        }
+      }
+    }
+  })
+
+  test('「全業種」の補正は各業種に展開され、±15%未満は波にならない', () => {
+    const all: EventRecord[] = []
+    for (const seed of seeds) all.push(...playToEnd(createGame(seed)).eventRecords)
+    const crisis = all.find((r) => r.eventId === 'financial_crisis' && r.outcomeText === '金融危機に発展')
+    expect(crisis?.waves.map((w) => w.industryId).sort()).toEqual(['construction', 'consumer', 'energy', 'tech'])
+    const calm = all.find((r) => r.eventId === 'financial_crisis' && r.outcomeText === '公的支援で沈静化')
+    expect(calm?.waves).toEqual([])
+    // rate_hike: construction -20% is a wave, tech -10% / consumer -5% are not
+    const hike = all.find((r) => r.eventId === 'rate_hike' && r.outcomeText === '利上げを実施')
+    expect(hike?.waves.map((w) => w.industryId)).toEqual(['construction'])
+  })
+})
+
 describe('前兆のタイミング（rules §8, §10）', () => {
   test('結末の「◯年前」は前兆を見た年齢から数え、リード1なら3年・リード2なら6年', () => {
     for (const seed of seeds) {
@@ -253,10 +302,12 @@ describe('行動の拒否（rules §11）', () => {
   })
 
   test('売買は即時約定し、往復しても現金は変わらない', () => {
-    const bought = act(s, { type: 'BUY_STOCK', industryId: 'consumer', quantity: 1 })
-    expect(bought.player.cash).toBe(s.player.cash - s.world.prices.consumer)
-    const sold = act(bought, { type: 'SELL_STOCK', industryId: 'consumer', quantity: 1 })
-    expect(sold.player.cash).toBe(s.player.cash)
+    const start = structuredClone(s)
+    start.player.cash = 1000
+    const bought = act(start, { type: 'BUY_STOCK', industryId: 'consumer', quantity: 3 })
+    expect(bought.player.cash).toBe(1000 - 3 * start.world.prices.consumer)
+    const sold = act(bought, { type: 'SELL_STOCK', industryId: 'consumer', quantity: 3 })
+    expect(sold.player.cash).toBe(1000)
     expect(sold.player.holdings.consumer).toBe(0)
   })
 
