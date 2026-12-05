@@ -106,12 +106,16 @@
 
 .cardHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--sp-3);
+  gap: var(--sp-1) var(--sp-3);
 }
 
+/* The title never breaks; a long aside moves under it on narrow screens (f1: 「持ちも／の」). */
 .cardTitle {
+  flex: none;
+  white-space: nowrap;
   font-size: var(--fs-lg);
   font-weight: var(--fw-bold);
 }
@@ -1278,4 +1282,22 @@
   border: 1px solid var(--c-line);
   border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
+}
+
+/* One column (Fable confirm C-2): the tabs sit below the news and the result, so the bottom bar
+   gets a button that jumps to them. Hidden on two-column screens where the tabs are always in view. */
+.jumpToTabs {
+  display: none;
+}
+
+@media (max-width: 959px) {
+  .jumpToTabs {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+  }
+
+  .actColumn {
+    scroll-margin-top: calc(var(--topbar-h-sp, 120px) + var(--sp-2));
+  }
 }

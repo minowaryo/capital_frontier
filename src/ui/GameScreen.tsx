@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SKILLS, START_AGE, YEARS_PER_TURN } from '../data/rules.ts'
 import { currentEras, isCompanyJob, isRetired, netWorth, pendingEvents, stockValue } from '../engine/game.ts'
 import type { Action, EconomyState, GameState, TurnReport } from '../engine/types.ts'
@@ -30,6 +31,7 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
   const nextAge = game.age + YEARS_PER_TURN
   const report = game.lastReport
   const decision = game.player.decision
+  const actRef = useRef<HTMLDivElement>(null)
 
   return (
     <>
@@ -41,7 +43,7 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
             <NewsCard game={game} />
             {report ? <ReportCard game={game} report={report} /> : <FirstTurnHint />}
           </div>
-          <div className={styles.actColumn}>
+          <div ref={actRef} className={styles.actColumn}>
             <ActTabs game={game} dispatch={dispatch} />
           </div>
         </div>
@@ -61,6 +63,9 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
       <footer className={styles.bottombar} inert={decision !== null}>
         <div className={styles.bottombarInner}>
           <span className={styles.bottomNote}>株・持ちもの・人生の行動・時間の使い方を決めたら</span>
+          <button type="button" className={`${styles.ghost} ${styles.jumpToTabs}`} onClick={() => actRef.current?.scrollIntoView({ block: 'start' })}>
+            やること ↓
+          </button>
           <button
             type="button"
             className={styles.primary}
