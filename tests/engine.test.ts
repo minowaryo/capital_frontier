@@ -101,6 +101,21 @@ describe('時間進行', () => {
     expect(next.player.cash).toBe(s.player.cash + r.salary + r.dividends - r.livingCost - r.interest)
   })
 
+  test('ノヴァリアでは事務職・営業の年収が0.9倍、エンジニアが1.2倍（年収×国家倍率→切り捨て）', () => {
+    // Arrange: find a Novaria game and fix the skills
+    const seed = seeds.find((x) => createGame(x).world.nationId === 'novaria')!
+    const s = structuredClone(createGame(seed))
+    s.player.skills = { finance: 2, tech: 5, social: 3 }
+    // Assert against rules §5 formulas computed independently
+    expect(annualSalary(s, 'clerk')).toBe(Math.floor((250 + 10 * 5) * 0.9))
+    expect(annualSalary(s, 'sales')).toBe(Math.floor((180 + 45 * 3) * 0.9))
+    expect(annualSalary(s, 'engineer')).toBe(Math.floor((200 + 40 * 5) * 1.2))
+    expect(annualSalary(s, 'analyst')).toBe(200 + 40 * 2)
+    // Act: salary for one turn as a clerk
+    const next = act(s, { type: 'ADVANCE_TIME' })
+    expect(next.lastReport!.salary).toBe(Math.floor((250 + 10 * 5) * 0.9) * 3)
+  })
+
   test('配当は価格更新前の株価 × 保有数 × 配当利回りを切り捨てで受け取る', () => {
     // Arrange: hold 7 energy (6%) and 3 tech (1%) shares at price 100
     const s = structuredClone(createGame('dividend'))

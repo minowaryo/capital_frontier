@@ -128,10 +128,10 @@ export const NATIONS: Record<NationId, NationDef> = {
     name: 'ノヴァリア',
     tagline: '技術・研究の国',
     description:
-      '研究機関とスタートアップが集まる技術立国。テクノロジー株が伸びやすく、エンジニアの年収が高い。AIや新エネルギーのニュースが多い。',
+      '研究機関とスタートアップが集まる技術立国。テクノロジー株が伸びやすく、エンジニアの年収が高い。ただし雇用競争が激しく、事務職と営業の年収は低め。AIや新エネルギーのニュースが多い。',
     baseGrowthBonus: { tech: 0.04 },
     volatilityBonus: {},
-    salaryMultiplier: { engineer: 1.2 },
+    salaryMultiplier: { engineer: 1.2, clerk: 0.9, sales: 0.9 },
     livingCostMultiplier: 1,
     eventWeight: { ai_boom: 2, new_energy: 2 },
   },
@@ -221,7 +221,7 @@ export const EVENTS: Record<EventId, EventDef> = {
   },
   resource_crunch: {
     lead: 1,
-    omen: '主要産出国で資源の供給不安',
+    omen: '海外の主要産出国で資源の供給不安',
     followup: '資源価格の先物に注目が集まる',
     outcomes: [
       {
