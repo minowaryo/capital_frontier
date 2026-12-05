@@ -1,10 +1,12 @@
-/* Minimal base styles. Prototype 0.01 is text + numbers + buttons only (handoff memo §13). */
+/* Base styles. Tokens live in ui/tokens.css; rules in docs/design/ui-guidelines.md. */
+@import './ui/tokens.css';
+
 :root {
-  /* Font stack covers macOS (system / Hiragino) and Windows (Segoe UI / Yu Gothic / Meiryo) */
-  font-family:
-    system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN',
-    'Yu Gothic UI', 'Yu Gothic', Meiryo, sans-serif;
-  line-height: 1.6;
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: var(--lh);
+  color: var(--c-ink);
+  background: var(--c-bg);
   color-scheme: light dark;
   -webkit-font-smoothing: antialiased;
 }
@@ -17,18 +19,25 @@
 
 body {
   margin: 0;
+  background: var(--c-bg);
 }
 
-#root {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 1rem;
+h1,
+h2,
+h3,
+p {
+  margin: 0;
 }
 
-button {
+button,
+input {
   font: inherit;
-  padding: 0.4rem 0.9rem;
-  cursor: pointer;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 2px;
 }
 
 /* Numbers line up in tables on both platforms */

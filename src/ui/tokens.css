@@ -1,0 +1,101 @@
+/*
+ * Design tokens: the only place where raw colours and sizes live.
+ * Rules: docs/design/ui-guidelines.md §2. Checked by scripts/check-ui.mjs.
+ */
+:root {
+  /* Colour: light */
+  --c-bg: #f3f1ec;
+  --c-surface: #ffffff;
+  --c-surface-2: #f8f6f2;
+  --c-ink: #1c2229;
+  --c-ink-2: #46505c;
+  --c-ink-3: #5c6672;
+  --c-line: #e3dfd7;
+  --c-line-strong: #868c94;
+  --c-accent: #1e5d58;
+  --c-on-accent: #ffffff;
+  --c-up: #1a7a39;
+  --c-down: #bf3328;
+  --c-omen: #8f5c00;
+  --c-result: #2c5aa8;
+  --c-boom: #1a7a39;
+  --c-recession: #bf3328;
+  --c-danger: #b3261e;
+  --c-toast-bg: #1c2229;
+  --c-toast-ink: #ffffff;
+  --c-hero-a: #20443f;
+  --c-hero-b: #4f7a64;
+  --c-nation-novaria: #2f5d8a;
+  --c-nation-solania: #a0612a;
+  --c-nation-verdia: #3e6b4f;
+
+  /* Typography */
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI',
+    'Yu Gothic', Meiryo, sans-serif;
+  --fs-xs: 12px;
+  --fs-sm: 14px;
+  --fs-md: 16px;
+  --fs-lg: 20px;
+  --fs-xl: 28px;
+  --fs-2xl: 40px;
+  --fw-regular: 400;
+  --fw-bold: 700;
+  --lh: 1.6;
+
+  /* Space, shape, depth */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow-1: 0 1px 2px rgb(20 24 30 / 6%), 0 2px 8px rgb(20 24 30 / 5%);
+  --shadow-2: 0 -2px 12px rgb(20 24 30 / 10%);
+  --page-max: 1120px;
+  --tap: 36px;
+  --motion: 150ms ease-out;
+
+  /* Soft backgrounds derived from the semantic colours */
+  --c-up-soft: color-mix(in srgb, var(--c-up) 12%, transparent);
+  --c-down-soft: color-mix(in srgb, var(--c-down) 12%, transparent);
+  --c-omen-soft: color-mix(in srgb, var(--c-omen) 14%, transparent);
+  --c-result-soft: color-mix(in srgb, var(--c-result) 12%, transparent);
+  --c-accent-soft: color-mix(in srgb, var(--c-accent) 12%, transparent);
+  --c-danger-soft: color-mix(in srgb, var(--c-danger) 12%, transparent);
+  --c-neutral-soft: color-mix(in srgb, var(--c-ink-2) 10%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-bg: #13161a;
+    --c-surface: #1b1f25;
+    --c-surface-2: #22272e;
+    --c-ink: #e9ebee;
+    --c-ink-2: #bcc3cb;
+    --c-ink-3: #9ea7b1;
+    --c-line: #2f353d;
+    --c-line-strong: #737b86;
+    --c-accent: #63b8ad;
+    --c-on-accent: #0b1d1b;
+    --c-up: #63d083;
+    --c-down: #ff8f85;
+    --c-omen: #e6b552;
+    --c-result: #92b3ff;
+    --c-boom: #63d083;
+    --c-recession: #ff8f85;
+    --c-danger: #ff8f85;
+    --c-toast-bg: #e9ebee;
+    --c-toast-ink: #13161a;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
+    --shadow-2: 0 -2px 12px rgb(0 0 0 / 50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0ms linear;
+  }
+}
