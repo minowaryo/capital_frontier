@@ -11,9 +11,9 @@ import {
 } from '../data/lifeActions.ts'
 import { homePrice, moveCost, proposeChance } from '../engine/game.ts'
 import type { Action, GameState, RegionId } from '../engine/types.ts'
-import { cr } from './format.ts'
+import { cr, signedCr } from './format.ts'
 import { ActButton, Badge, Card } from './parts.tsx'
-import { regionImage, regionLine } from './regions.ts'
+import { moveEstimate, regionImage, regionLine } from './regions.ts'
 import styles from './ui.module.css'
 
 interface Props {
@@ -47,6 +47,7 @@ export function LifeActionsPanel({ game, dispatch }: Props) {
               {REGIONS[id].description}
               {regionLine(p.region, id)}。そこで家を買うなら {cr(homePrice(game, id))}
             </span>
+            <MoveEstimate game={game} to={id} />
           </span>
           <span className={styles.salary}>{cr(moveCost(game))}</span>
           <ActButton game={game} action={act('move', id)} dispatch={dispatch} variant="ghost" showReason>
@@ -137,5 +138,16 @@ export function LifeActionsPanel({ game, dispatch }: Props) {
         )}
       </div>
     </Card>
+  )
+}
+
+/** 「今の働き方なら 年収 −120万Cr・生活費 −90万Cr（差し引き 年 −30万Cr）」 (Fable review F-9). */
+function MoveEstimate({ game, to }: { game: GameState; to: RegionId }) {
+  const e = moveEstimate(game, to)
+  if (e.income === 0 && e.living === 0) return null
+  return (
+    <span className={`${styles.jobReq} ${e.net > 0 ? styles.up : e.net < 0 ? styles.down : ''}`}>
+      今の働き方なら 年に 稼ぎ {signedCr(e.income)}・生活費 {signedCr(e.living)}（差し引き {signedCr(e.net)}）
+    </span>
   )
 }
