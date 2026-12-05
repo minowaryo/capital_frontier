@@ -59,3 +59,9 @@
   - 自分でリンクを張ったフォルダを消すときは、**先にリンクだけを外す**。PowerShell なら `(Get-Item <フォルダ>\node_modules -Force).Delete()`、Node なら `fs.unlinkSync(<link>)`。リンクを外す前に `rm -rf` や `git worktree remove` を使わない。
   - 壊れたときの復旧は `npm ci` ではなく **`npm install --no-audit --no-fund`** を使う。使用中で消せないファイルを置いたまま、足りないものだけ入れ直せる。ロックファイルが書き換わったら `git checkout package-lock.json` で戻す。最後に `npm ls --depth=0` で依存がそろったことを確かめる。
   - 別の方法として、`node_modules` をリンクでなくコピー（`cp -r`）すれば、この危険はない（時間とディスクを使う）。
+
+### Windows PowerShell 5.1 + `git commit -F -` — コミットの件名の先頭に BOM が入る
+
+- 現象（2026-12-05、74 が報告）: PowerShell で `$msg | git commit -F -` とすると、件名の先頭に見えない BOM（U+FEFF）が付いた。`git log --oneline` では気づきにくい。
+- 原因: Windows PowerShell 5.1 は、外部コマンドへパイプで渡す文字列に UTF-8 の BOM を付けることがある（`$OutputEncoding` の既定）。
+- 対処: コミットメッセージは、Bash のヒアドキュメントで一時ファイルに書いて `git commit -F <ファイル>` で渡す。短いものは `git commit -m` でもよい。PowerShell から渡すときは、ヒアストリングを `-m` に直接書く（`-m @'...'@`）。パイプで渡さない。
