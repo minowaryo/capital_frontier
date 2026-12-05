@@ -1,7 +1,8 @@
-import { ECONOMY, INDUSTRIES, JOBS, NATIONS, ORIGINS, SKILL_IDS, SKILLS } from '../data/rules.ts'
-import { netWorth } from '../engine/game.ts'
+import { ECONOMY, END_AGE, INDUSTRIES, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SHIFTS, SKILL_IDS, SKILLS, TRENDS } from '../data/rules.ts'
+import { lifeScores, netWorth } from '../engine/game.ts'
+import type { ShiftId, TrendId } from '../engine/types.ts'
 import type { GameState } from '../engine/types.ts'
-import { cr, cssVar, num } from './format.ts'
+import { cr, cssVar, num, signedCr } from './format.ts'
 import { Badge, Card, SceneImage, type BadgeTone } from './parts.tsx'
 import styles from './ui.module.css'
 
@@ -34,6 +35,8 @@ export function ResultScreen({ game, onRestart }: Props) {
           </div>
         </section>
 
+        <LifeScores game={game} />
+
         <div className={styles.grid2}>
           <Card title="純資産の推移" aside="万Cr">
             <div className={styles.chart}>
@@ -49,6 +52,24 @@ export function ResultScreen({ game, onRestart }: Props) {
           </Card>
 
           <PredictionReview game={game} />
+        </div>
+
+        <div className={styles.grid2}>
+          <ErasLived game={game} />
+          <Card title="達成したこと">
+            {game.milestones.length === 0 ? (
+              <p className={styles.muted}>中間目標の達成はなかった。</p>
+            ) : (
+              <ul className={styles.reviewList}>
+                {game.milestones.map((m) => (
+                  <li key={m.id} className={styles.reviewItem}>
+                    <span className={styles.logAge}>{m.age}歳</span>
+                    <span>{MILESTONES[m.id].name}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
         </div>
 
         <Card title="人生の記録">
@@ -72,6 +93,62 @@ export function ResultScreen({ game, onRestart }: Props) {
         </div>
       </footer>
     </>
+  )
+}
+
+/** Four axes of a life (rules §12.4): net worth is not the only measure. */
+function LifeScores({ game }: { game: GameState }) {
+  const s = lifeScores(game)
+  const axes = [
+    { label: '資産', title: s.assets.title, detail: cr(s.assets.value) },
+    { label: 'キャリア', title: s.career.title, detail: `${JOBS[s.career.jobId].name}で${RANKS[s.career.bestRank].name}` },
+    {
+      label: '予測',
+      title: s.prediction.title,
+      detail: s.prediction.ratio === null ? '大きな波は来なかった' : `波 ${s.prediction.caught + s.prediction.dodged}/${s.prediction.caught + s.prediction.missed + s.prediction.dodged + s.prediction.hit} を当てた・かわした`,
+    },
+    { label: '自由', title: s.freedom.title, detail: s.freedom.fireAge === null ? '配当と副業で暮らせる日は来なかった' : `${s.freedom.fireAge}歳で配当と副業が生活費を上回った` },
+  ]
+  return (
+    <Card title="この人生の4つの軸">
+      <div className={styles.axes}>
+        {axes.map((a) => (
+          <div key={a.label} className={styles.axis}>
+            <span className={styles.statLabel}>{a.label}</span>
+            <strong className={styles.axisTitle}>{a.title}</strong>
+            <span className={styles.jobReq}>{a.detail}</span>
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+/** 「あなたが生きた時代」: trends and shifts with their cash effect on this life. */
+function ErasLived({ game }: { game: GameState }) {
+  return (
+    <Card title="あなたが生きた時代">
+      {game.eras.length === 0 ? (
+        <p className={styles.muted}>大きな時代の流れはなかった。</p>
+      ) : (
+        <ul className={styles.reviewList}>
+          {game.eras.map((e, i) => (
+            <li key={i} className={styles.reviewItem}>
+              <span className={styles.logAge}>
+                {e.startAge}〜{e.endAge ?? END_AGE}歳
+              </span>
+              <span>
+                {e.kind === 'trend' ? TRENDS[e.id as TrendId].name : `${SHIFTS[e.id as ShiftId].name}（${SHIFTS[e.id as ShiftId].stages[e.stage - 1].name}まで）`}
+                <span className={styles.newsSub}>
+                  {e.impact !== 0 ? `あなたの暮らしへの影響 ${signedCr(e.impact)}` : 'あなたの暮らしへの直接の影響はなかった'}
+                  {e.impact !== 0 && e.jobIds.length > 0 ? `（${e.jobIds.map((j) => JOBS[j].name).join('・')}のとき）` : ''}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   )
 }
 

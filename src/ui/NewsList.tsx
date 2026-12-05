@@ -8,6 +8,10 @@ const TAG: Partial<Record<NewsItem['kind'], { label: string; tone: BadgeTone }>>
   followup: { label: '続報', tone: 'neutral' },
   result: { label: '結末', tone: 'result' },
   economy: { label: '景気', tone: 'neutral' },
+  trend: { label: '時代', tone: 'accent' },
+  shift: { label: '時代の転換', tone: 'accent' },
+  rumor: { label: '噂', tone: 'neutral' },
+  personal: { label: '人生', tone: 'neutral' },
 }
 
 const FALLBACK = { label: 'ニュース', tone: 'neutral' as BadgeTone }
@@ -34,16 +38,18 @@ export function NewsList({ news, yearsLeft = {} }: { news: NewsItem[]; yearsLeft
                   {item.yearsAgo}年前の前兆「{item.omenText}」の結末
                 </span>
               </>
-            ) : item.kind === 'followup' ? (
+            ) : item.kind === 'followup' || item.kind === 'rumor' ? (
               <>
                 {item.text}
-                <span className={styles.newsSub}>「{item.omenText}」の続報</span>
+                <span className={styles.newsSub}>
+                  「{item.omenText}」の{item.kind === 'rumor' ? '噂（外れることもある）' : '続報'}
+                </span>
               </>
             ) : (
               item.text
             )}
           </span>
-          {(item.kind === 'omen' || item.kind === 'followup') && item.eventId && yearsLeft[item.eventId] !== undefined ? (
+          {(item.kind === 'omen' || item.kind === 'followup' || item.kind === 'rumor') && item.eventId && yearsLeft[item.eventId] !== undefined ? (
             <span className={styles.countdown}>あと{yearsLeft[item.eventId]}年</span>
           ) : (
             <span />

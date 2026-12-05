@@ -1,10 +1,12 @@
-import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, NATIONS, ORIGINS, SKILLS, START_AGE, YEARS_PER_TURN } from '../data/rules.ts'
-import { isRetired, netWorth, pendingEvents, stockValue } from '../engine/game.ts'
+import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SKILLS, START_AGE, YEARS_PER_TURN } from '../data/rules.ts'
+import { currentEras, isCompanyJob, isRetired, netWorth, pendingEvents, stockValue } from '../engine/game.ts'
 import type { Action, EconomyState, GameState, TurnReport } from '../engine/types.ts'
 import { CareerPanel } from './CareerPanel.tsx'
+import { DecisionDialog } from './DecisionDialog.tsx'
 import { cr, num, pctChange, signedCr, tone } from './format.ts'
 import { MarketPanel } from './MarketPanel.tsx'
 import { NewsList } from './NewsList.tsx'
+import { PlanCard } from './PlanCard.tsx'
 import { Badge, Card, Delta, Meter, Stat, type BadgeTone } from './parts.tsx'
 import styles from './ui.module.css'
 
@@ -24,12 +26,13 @@ const ECONOMY_TONE: Record<EconomyState, BadgeTone> = { boom: 'up', normal: 'neu
 export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
   const nextAge = game.age + YEARS_PER_TURN
   const report = game.lastReport
+  const decision = game.player.decision
 
   return (
     <>
-      <StatusBar game={game} />
+      <StatusBar game={game} inert={decision !== null} />
 
-      <main className={styles.page}>
+      <main className={styles.page} inert={decision !== null}>
         <div className={styles.columns}>
           <div className={styles.readColumn}>
             <NewsCard game={game} />
@@ -37,6 +40,7 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
           </div>
           <div className={styles.actColumn}>
             <MarketPanel game={game} dispatch={dispatch} />
+            <PlanCard game={game} dispatch={dispatch} />
             <CareerPanel game={game} dispatch={dispatch} />
           </div>
         </div>
@@ -51,9 +55,11 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
         </div>
       ) : null}
 
-      <footer className={styles.bottombar}>
+      {decision ? <DecisionDialog game={game} decision={decision} dispatch={dispatch} /> : null}
+
+      <footer className={styles.bottombar} inert={decision !== null}>
         <div className={styles.bottombarInner}>
-          <span className={styles.bottomNote}>売買・学習・転職を終えたら</span>
+          <span className={styles.bottomNote}>売買・時間の使い方・転職を決めたら</span>
           <button
             type="button"
             className={styles.primary}
@@ -71,7 +77,7 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
   )
 }
 
-function StatusBar({ game }: { game: GameState }) {
+function StatusBar({ game, inert }: { game: GameState; inert: boolean }) {
   const turn = (game.age - START_AGE) / YEARS_PER_TURN + 1
   const totalTurns = (END_AGE - START_AGE) / YEARS_PER_TURN
   const worth = netWorth(game)
@@ -80,7 +86,7 @@ function StatusBar({ game }: { game: GameState }) {
   const retired = isRetired(game.age)
 
   return (
-    <header className={styles.topbar}>
+    <header className={styles.topbar} inert={inert}>
       <div className={styles.topbarInner}>
         <div className={styles.lifeStat}>
           <Stat label="年齢" main>
@@ -111,7 +117,9 @@ function StatusBar({ game }: { game: GameState }) {
         <div className={styles.whoami}>
           {NATIONS[game.world.nationId].name}・{ORIGINS[game.player.originId].name}
           <br />
-          {retired ? '年金生活' : JOBS[game.player.jobId].name}
+          {retired
+            ? '年金生活'
+            : `${JOBS[game.player.jobId].name}${isCompanyJob(game.player.jobId) ? `・${RANKS[game.player.rank].name}` : ''}`}
         </div>
       </div>
     </header>
@@ -126,6 +134,7 @@ function NewsCard({ game }: { game: GameState }) {
   const pending = all.filter((p) => !inNews.has(p.eventId))
   return (
     <Card title="ニュース" aside={`${game.age}歳の時点`}>
+      <EraList game={game} />
       <NewsList news={game.news} yearsLeft={yearsLeft} />
       {pending.length > 0 ? (
         <>
@@ -136,7 +145,17 @@ function NewsCard({ game }: { game: GameState }) {
                 <Badge tone="omen">前兆</Badge>
                 <span className={styles.newsText}>
                   {p.omen}
-                  {p.clue ? <span className={styles.newsSub}>続報：{p.clue}</span> : null}
+                  <span className={styles.newsSub}>関係する業種：{p.industries.map((id) => INDUSTRIES[id].name).join('・')}</span>
+                  {p.clue ? (
+                    <span className={styles.newsSub}>
+                      {p.clueSource === 'rumor' ? '噂' : '続報'}：{p.clue}
+                    </span>
+                  ) : null}
+                  {p.marketView ? (
+                    <span className={styles.newsSub}>
+                      市場の見方：{p.marketView.outcomeText ? `「${p.marketView.outcomeText}」が優勢` : '割れている'}
+                    </span>
+                  ) : null}
                 </span>
                 <span className={styles.countdown}>あと{p.yearsLeft}年</span>
               </li>
@@ -155,7 +174,7 @@ function FirstTurnHint() {
         ニュースの前兆を読んで、上がりそうな業種の株を買い、下がりそうな業種を避けるのが基本です。6年先に結果が出る前兆には途中で「続報」が入り、結末の手掛かりになります（外れることもあります）。
       </p>
       <p className={styles.note}>
-        学習して能力を4以上にすれば、年収の高い専門職に転職できます。学習費は能力が上がるほど高くなります。
+        毎ターン10時間を、仕事・学習・人脈・副業に配分します。学習で能力を上げると年収の高い職に転職でき、人脈を育てると続報が当たりやすくなります。
       </p>
     </Card>
   )
@@ -171,15 +190,31 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
       <table className={styles.ledger}>
         <tbody>
           {report.pension > 0 ? <Row label="年金（3年分）" value={report.pension} /> : <Row label="給与（3年分）" value={report.salary} />}
+          {report.sideIncome > 0 ? <Row label="副業（3年分）" value={report.sideIncome} /> : null}
           <Row label="配当" value={report.dividends} />
           <Row label="生活費" value={-report.livingCost} />
           {report.interest > 0 ? <Row label="借金の利息" value={-report.interest} /> : null}
         </tbody>
       </table>
-      {report.trainedSkill ? (
+      {report.eraImpact.total !== 0 ? (
         <p className={styles.note}>
-          <Badge tone="accent">成長</Badge> {SKILLS[report.trainedSkill].name}の学習が身につき、
-          {game.player.skills[report.trainedSkill]} になった。
+          <Badge tone="neutral">時代の影響</Badge> 上の収入と生活費のうち、時代の流れによる差{' '}
+          <Delta value={report.eraImpact.total} text={signedCr(report.eraImpact.total)} />
+        </p>
+      ) : null}
+      {report.skillUps.length > 0 ? (
+        <p className={styles.note}>
+          <Badge tone="accent">成長</Badge> {report.skillUps.map((id) => `${SKILLS[id].name}が${game.player.skills[id]}に`).join('、')}上がった。
+        </p>
+      ) : null}
+      {report.promotedTo !== null ? (
+        <p className={styles.note}>
+          <Badge tone="accent">昇進</Badge> {RANKS[report.promotedTo].name}になった。
+        </p>
+      ) : null}
+      {report.networkAfter !== report.networkBefore ? (
+        <p className={styles.note}>
+          <Badge tone="neutral">人脈</Badge> {report.networkBefore} → {report.networkAfter}
         </p>
       ) : null}
       {resolved.map((r) => (
@@ -206,6 +241,13 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
           })}
         </div>
       </div>
+      {game.milestones
+        .filter((m) => m.age === report.toAge)
+        .map((m) => (
+          <p key={m.id} className={styles.note}>
+            <Badge tone="up">達成</Badge> {MILESTONES[m.id].name}
+          </p>
+        ))}
       <table className={styles.ledger}>
         <tbody>
           <Row label="うち保有株の値動き" value={report.holdingsPnl} />
@@ -228,4 +270,44 @@ function Row({ label, value }: { label: string; value: number }) {
       <td className={`num ${styles[tone(value)]}`}>{signedCr(value)}</td>
     </tr>
   )
+}
+
+type Era = ReturnType<typeof currentEras>[number]
+
+/** 「今の時代」 with what each era means for the player, direction only (ui-guidelines §5, rules §9.1). */
+function EraList({ game }: { game: GameState }) {
+  const eras = currentEras(game)
+  if (eras.length === 0) return null
+  return (
+    <ul className={styles.newsList}>
+      {eras.map((e) => (
+        <li key={`${e.kind}-${e.id}`} className={`${styles.newsItem} ${styles.newsEra}`}>
+          <Badge tone="accent">{e.kind === 'trend' ? '時代' : '時代の転換'}</Badge>
+          <span className={styles.newsText}>
+            <strong>{e.name}</strong>
+            {e.stage ? `（${e.stage.name}）` : ''}
+            <span className={styles.newsSub}>あなたへの影響：{eraForPlayer(game, e)}</span>
+          </span>
+          <span className={styles.countdown}>{e.yearsLeft !== null ? `あと${e.yearsLeft}年` : '続く'}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function eraForPlayer(game: GameState, era: Era): string {
+  const f = era.forPlayer
+  const job = JOBS[game.player.jobId].name
+  const working = !isRetired(game.age) && isCompanyJob(game.player.jobId)
+  const parts: string[] = []
+  if (working && f.salaryMultiplier !== 1) parts.push(`${job}の年収に${f.salaryMultiplier > 1 ? '追い風' : '逆風'}`)
+  if (working && f.layoffRisk > 0) parts.push(`${job}は失業の心配あり`)
+  if (f.livingCostMultiplier !== 1) parts.push(`生活費が${f.livingCostMultiplier > 1 ? '上がる' : '下がる'}`)
+  if (f.sideMultiplier !== 1) parts.push(`副業に${f.sideMultiplier > 1 ? '追い風' : '逆風'}`)
+  if (f.pensionMultiplier !== 1) parts.push(`年金が${f.pensionMultiplier > 1 ? '増える' : '減る'}`)
+  for (const id of INDUSTRY_IDS) {
+    const g = f.industryGrowth[id] ?? 0
+    if (g !== 0) parts.push(`${INDUSTRIES[id].name}株に${g > 0 ? '追い風' : '逆風'}`)
+  }
+  return parts.length > 0 ? parts.join('、') : '今のあなたには直接の影響は小さい'
 }

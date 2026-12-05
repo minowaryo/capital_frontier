@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { INDUSTRIES, INDUSTRY_IDS } from '../data/rules.ts'
-import { industryParams, maxAffordable } from '../engine/game.ts'
+import { industryParams, maxAffordable, pendingEvents, tradeFeeRate } from '../engine/game.ts'
 import type { Action, GameState, IndustryId } from '../engine/types.ts'
 import { cr, num, pct, pctChange } from './format.ts'
 import { ActButton, Badge, Card, Delta } from './parts.tsx'
@@ -12,8 +12,16 @@ interface Props {
 }
 
 export function MarketPanel({ game, dispatch }: Props) {
+  const pending = pendingEvents(game)
   return (
     <Card title="株式市場" aside="今の株価ですぐ売買。価格は「3年進める」で動く">
+      {/* Phones only: the news card is far above, so say how many omens are waiting (f1 review). */}
+      {pending.length > 0 ? (
+        <p className={styles.omenSummary}>
+          結果待ちの前兆 {pending.length}件・最短あと{Math.min(...pending.map((p) => p.yearsLeft))}年
+        </p>
+      ) : null}
+      <p className={styles.muted}>売買の手数料 {(tradeFeeRate(game) * 100).toFixed(1)}%（金融の能力が高いほど安い）</p>
       <div>
         {INDUSTRY_IDS.map((id) => (
           // The key includes the age so the quantity resets every turn (intentional).

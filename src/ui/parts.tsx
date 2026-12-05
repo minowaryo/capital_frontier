@@ -91,6 +91,9 @@ const SHORT_REASON: Partial<Record<ErrorCode, string>> = {
   RETIRED: '定年後',
   DECISION_PENDING: '選択待ち',
   DEPRECATED: '受付終了',
+  OPTION_UNAVAILABLE: '条件未達',
+  RETRAINING: '学び直し中',
+  SIDE_LOCKED: '技術3から',
 }
 
 /**
