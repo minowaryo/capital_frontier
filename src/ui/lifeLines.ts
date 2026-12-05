@@ -1,8 +1,8 @@
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import { FLAG_TEXT } from '../data/linkText.ts'
-import type { Flag, FlagId, GameState, LifeEventEntry } from '../engine/types.ts'
+import type { FlagId, GameState, LifeActionId, LifeEventEntry, LinkOrigin } from '../engine/types.ts'
 
-/** One dot on a life line: an event (with the choice made) or a mark left by an action or a state. */
+/** One dot on a life line: an event (with the choice made), an action, or a mark left by a state. */
 export interface LineDot {
   key: string
   age: number
@@ -11,19 +11,39 @@ export interface LineDot {
   choice: string | null
 }
 
+/** How an action reads as a dot on a line (rules §15.11 names, in the past tense). */
+const ACTION_DOT: Record<LifeActionId, string> = {
+  move: '引っ越した',
+  seek_partner: '出会いを探した',
+  propose: '一緒に暮らそうと言った',
+  checkup: '健診を受けた',
+  exercise: '運動を始めた',
+}
+
+/** An event or an action that a mark made more likely, with where each mark came from. */
+interface LineEnd {
+  dot: LineDot
+  links: FlagId[]
+  origins: Partial<Record<FlagId, LinkOrigin>>
+}
+
 /**
- * Lines for the result screen (rules §15.12 「点と点が線になる」). Each later event that a mark made
- * more likely is traced back to where the mark came from, and further back when that event itself was
- * called by an earlier mark. Lines contained in a longer line are dropped.
+ * Lines for the result screen (rules §15.12 「点と点が線になる」). Each event or action that a mark
+ * made more likely is traced back to where the mark came from (fixed when it happened: `origins`),
+ * and further back when that event itself was called by an earlier mark. Lines contained in a longer
+ * line are dropped.
  */
 export function lifeLines(game: GameState): LineDot[][] {
-  const { lifeEvents, flags } = game.player
+  const { lifeEvents, actionLinks } = game.player
+  const ends: LineEnd[] = [
+    ...lifeEvents.filter((e) => e.optionId !== null).map((e) => ({ dot: eventDot(e), links: e.links, origins: e.origins })),
+    ...actionLinks.map((a) => ({ dot: actionDot(a.actionId, a.age), links: a.links, origins: a.origins })),
+  ]
   const lines: LineDot[][] = []
-  for (const entry of lifeEvents) {
-    if (entry.optionId === null) continue
-    for (const flagId of entry.links) {
-      const back = traceFlag(flagId, flags, lifeEvents, new Set())
-      if (back) lines.push([...back, eventDot(entry)])
+  for (const end of ends) {
+    for (const flagId of end.links) {
+      const back = traceOrigin(game, flagId, end.origins[flagId], new Set())
+      if (back) lines.push([...back, end.dot])
     }
   }
   return dropContained(lines).sort((a, b) => a[0].age - b[0].age)
@@ -34,27 +54,34 @@ export function marks(game: GameState): { id: FlagId; age: number; name: string 
   return game.player.flags.map((f) => ({ id: f.id, age: f.age, name: FLAG_TEXT[f.id].name }))
 }
 
-function traceFlag(flagId: FlagId, flags: Flag[], events: LifeEventEntry[], seen: Set<string>): LineDot[] | null {
-  const flag = flags.find((f) => f.id === flagId)
-  if (!flag) return null
-  const origin = flag.eventId === null ? undefined : events.find((e) => e.eventId === flag.eventId && e.age === flag.age)
-  if (!origin) return [{ key: `flag-${flag.id}`, age: flag.age, title: FLAG_TEXT[flag.id].name, choice: null }]
-  const key = entryKey(origin)
-  if (seen.has(key)) return [eventDot(origin)]
+function traceOrigin(game: GameState, flagId: FlagId, given: LinkOrigin | undefined, seen: Set<string>): LineDot[] | null {
+  // Older saves and states without a recorded origin fall back to the flag's first raise.
+  const flag = game.player.flags.find((f) => f.id === flagId)
+  const origin: LinkOrigin | null = given ?? (flag ? { age: flag.age, eventId: flag.eventId, actionId: flag.actionId ?? null } : null)
+  if (!origin) return null
+  if (origin.actionId) return [actionDot(origin.actionId, origin.age)]
+  const event = origin.eventId === null ? undefined : game.player.lifeEvents.find((e) => e.eventId === origin.eventId && e.age === origin.age)
+  if (!event) return [{ key: `flag-${flagId}-${origin.age}`, age: origin.age, title: FLAG_TEXT[flagId].name, choice: null }]
+  const key = entryKey(event)
+  if (seen.has(key)) return [eventDot(event)]
   seen.add(key)
   // The origin event may itself have been called by an earlier mark: take the longest way back.
   let longest: LineDot[] = []
-  for (const earlier of origin.links) {
-    const back = traceFlag(earlier, flags, events, seen)
+  for (const earlier of event.links) {
+    const back = traceOrigin(game, earlier, event.origins[earlier], seen)
     if (back && back.length > longest.length) longest = back
   }
-  return [...longest, eventDot(origin)]
+  return [...longest, eventDot(event)]
 }
 
 function eventDot(entry: LifeEventEntry): LineDot {
   const text = LIFE_EVENT_TEXT[entry.eventId]
   const choice = entry.optionId === null ? null : (text.options[entry.optionId]?.label ?? null)
   return { key: entryKey(entry), age: entry.age, title: text.title, choice }
+}
+
+function actionDot(actionId: LifeActionId, age: number): LineDot {
+  return { key: `action-${actionId}-${age}`, age, title: ACTION_DOT[actionId], choice: null }
 }
 
 const entryKey = (e: LifeEventEntry) => `${e.eventId}-${e.age}`

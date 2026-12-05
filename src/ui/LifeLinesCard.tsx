@@ -1,3 +1,4 @@
+import { YEARS_PER_TURN } from '../data/rules.ts'
 import type { GameState } from '../engine/types.ts'
 import { cr } from './format.ts'
 import { lifeLines, marks } from './lifeLines.ts'
@@ -69,6 +70,19 @@ export function LifeLinesCard({ game }: { game: GameState }) {
           ) : null}
         </>
       ) : null}
+
+      <h3 className={styles.subTitle}>健康の記録</h3>
+      <p className={styles.note}>{healthText(game)}</p>
     </Card>
   )
+}
+
+/** 「運動を18年続け、健診を4回受けた。病気で入院したのは1回、けがは0回。」 (Fable review F-6). */
+function healthText(game: GameState): string {
+  const h = game.player.health
+  const habits = [
+    h.exerciseTurns > 0 ? `運動を${h.exerciseTurns * YEARS_PER_TURN}年続け` : '運動の習慣はなく',
+    h.checkups > 0 ? `健診を${h.checkups}回受けた` : '健診は受けなかった',
+  ].join('、')
+  return `${habits}。病気で入院したのは${h.illnesses}回、けがは${h.accidents}回。`
 }
