@@ -11,7 +11,7 @@ export const FLAG_TEXT: Record<FlagId, { name: string }> = {
   local_roots: { name: '地方に根を下ろした' },
   city_network: { name: '都心で人とつながった' },
   angel: { name: '出資が大きく実った' },
-  partnered: { name: '大切な人と暮らしている' },
+  partnered: { name: '大切な人と暮らし始めた' },
   fit: { name: '運動を続けた' },
 }
 
