@@ -49,3 +49,13 @@
 - 現象: `vitest run` が `describe` の時点で上記エラーになり、「no tests」で終わる。起きたり起きなかったりするように見える。
 - 原因（2026-12-05 特定）: Windows で、作業フォルダのドライブ文字が**小文字**（`c:\workspace\...`）のまま起動すると起きる。Vitest 本体が `file:///C:/...` と `file:///c:/...` の 2 つのパスから二重に読み込まれ、`describe` から見える runner が未初期化になる。Claude Code の起動フォルダや VS Code のターミナルは `c:\` になることがある。`cmd /c "cd /d c:\... && npx vitest run"` で毎回再現し、`C:\` なら毎回通る。最初に疑ったプール（`--pool=forks`）や同時実行は無関係だった。
 - 対処: `npm test` / `npm run test:watch` は `scripts/vitest.mjs` を経由させた。このスクリプトがドライブ文字を大文字に直し、Vitest も直したパスから起動する。**`npx vitest` を直接打たず、`npm test -- <引数>` を使う**（例: `npm test -- tests/engine.test.ts`、`npm test -- -t "80歳"`）。macOS / Linux では起きない（スクリプトは素通し）。
+
+### Windows + git worktree + node_modules のリンク — worktree を消すと本体の node_modules が消える
+
+- 現象（2026-12-05、f1）: 最新コミットだけを検査するために一時 worktree を作り、本体の `node_modules` へのジャンクション（`mklink /J`、`New-Item -ItemType Junction`、`fs.symlinkSync(..., 'junction')`）を張った。片付けで `git worktree remove --force` を実行したら、**リンク先の本体の `node_modules` の中身まで消えた**。続けて `npm ci` を試したが、ほかのセッションの `vite preview` がネイティブバイナリ（`@rolldown/binding-win32-x64-msvc`）をつかんでいて EPERM で止まり、その時点で中身をほとんど消していた。全セッションの `npm test`・dev サーバーが止まった。
+- 原因: Windows の Git は、ジャンクションをリンクとして扱わず、普通のフォルダとして中身ごと消す。`rm -rf` や `fs.rmSync(..., { recursive: true })` でも同じ危険がある。`npm ci` は最初に `node_modules` を丸ごと消すので、使用中のファイルがあると途中で止まり、半端に消えた状態が残る。
+- 対処:
+  - 最新コミットの検査は **`npm run check:head`**（`scripts/check-head.mjs`）を使う。このスクリプトは、片付けの前にリンクだけを `fs.unlinkSync` で外し、外れたことを確かめてから一時フォルダを消す。外せなければ消さずに止まる。
+  - 自分でリンクを張ったフォルダを消すときは、**先にリンクだけを外す**。PowerShell なら `(Get-Item <フォルダ>\node_modules -Force).Delete()`、Node なら `fs.unlinkSync(<link>)`。リンクを外す前に `rm -rf` や `git worktree remove` を使わない。
+  - 壊れたときの復旧は `npm ci` ではなく **`npm install --no-audit --no-fund`** を使う。使用中で消せないファイルを置いたまま、足りないものだけ入れ直せる。ロックファイルが書き換わったら `git checkout package-lock.json` で戻す。最後に `npm ls --depth=0` で依存がそろったことを確かめる。
+  - 別の方法として、`node_modules` をリンクでなくコピー（`cp -r`）すれば、この危険はない（時間とディスクを使う）。

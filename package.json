@@ -16,6 +16,7 @@
     "lint": "oxlint",
     "check": "npm run typecheck && npm run lint && npm run test && npm run check:ui",
     "check:ui": "node scripts/check-ui.mjs",
+    "check:head": "node scripts/check-head.mjs",
     "images": "node scripts/gen-images.mjs",
     "images:sheet": "node scripts/contact-sheet.mjs",
     "shots": "node scripts/ui-shots.mjs"

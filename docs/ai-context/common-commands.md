@@ -12,6 +12,7 @@ npm run typecheck    # 型チェック（tsc -b）
 npm run lint         # Lint（oxlint）
 npm run check        # 型チェック + Lint + テスト + UI チェック（コミット前にこれ）
 npm run check:ui     # UI ルールの静的チェック（docs/design/ui-guidelines.md）
+npm run check:head   # 最新コミットだけを検査（ほかのセッションの作業中の変更を除く。一時 worktree を使う。known-pitfalls 参照）
 npm run build        # 本番ビルド（dist/）
 npm run preview      # ビルド結果をローカルで確認
 npm run shots        # 画面のスクリーンショット（先に npm run dev。Chrome/Edge を使う。保存先 logs/ui-shots/）
