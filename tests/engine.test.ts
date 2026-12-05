@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { INDUSTRY_IDS, JOBS, TRAINING_COST } from '../src/data/rules.ts'
+import { INDUSTRY_IDS, JOBS, ORIGINS } from '../src/data/rules.ts'
 import { annualLivingCost, annualSalary, applyAction, createGame, netWorth } from '../src/engine/game.ts'
 import type { Action, EventRecord, GameState } from '../src/engine/types.ts'
 
@@ -45,14 +45,24 @@ function activeStrategy(s: GameState): GameState {
 const seeds = Array.from({ length: 40 }, (_, i) => `seed-${i}`)
 
 describe('ゲーム開始', () => {
-  test('20歳・事務職・初期能力は合計7で各1以上、出生ボーナスが入る', () => {
+  test('20歳・事務職で、初期能力は6pt＋出生ボーナス、初期現金は出生どおり', () => {
+    // rules §3.2: wealthy 2,500 / finance +1, middle 300 / tech +2, modest 50 / social +2
+    const expected = {
+      wealthy: { cash: 2500, skill: 'finance', bonus: 1 },
+      middle: { cash: 300, skill: 'tech', bonus: 2 },
+      modest: { cash: 50, skill: 'social', bonus: 2 },
+    } as const
     for (const seed of seeds) {
       const s = createGame(seed)
+      const e = expected[s.player.originId]
       expect(s.age).toBe(20)
       expect(s.player.jobId).toBe('clerk')
+      expect(s.player.cash).toBe(e.cash)
       const { finance, tech, social } = s.player.skills
-      expect(finance + tech + social).toBe(7)
+      expect(finance + tech + social).toBe(6 + e.bonus)
       expect(Math.min(finance, tech, social)).toBeGreaterThanOrEqual(1)
+      expect(s.player.skills[e.skill]).toBeGreaterThanOrEqual(1 + e.bonus)
+      expect(ORIGINS[s.player.originId].initialCash).toBe(e.cash)
     }
   })
 
@@ -133,7 +143,7 @@ describe('時間進行', () => {
     expect(errorCode(s, { type: 'CHANGE_JOB', jobId: 'engineer' })).toBe('RETIRED')
     const next = act(s, { type: 'ADVANCE_TIME' })
     expect(next.lastReport!.salary).toBe(0)
-    expect(next.lastReport!.pension).toBe(360)
+    expect(next.lastReport!.pension).toBe(90 * 3)
   })
 
   test('マイナス残高には10%の利息がつく', () => {
@@ -326,11 +336,20 @@ describe('行動の拒否（rules §11）', () => {
     expect(sold.player.holdings.consumer).toBe(0)
   })
 
+  test('学習費は今の能力 × 100 で、上がるほど高くなる', () => {
+    const rich = structuredClone(s)
+    rich.player.cash = 10000
+    rich.player.skills = { finance: 1, tech: 3, social: 7 }
+    expect(act(rich, { type: 'TRAIN_SKILL', skillId: 'finance' }).player.cash).toBe(10000 - 100)
+    expect(act(rich, { type: 'TRAIN_SKILL', skillId: 'tech' }).player.cash).toBe(10000 - 300)
+    expect(act(rich, { type: 'TRAIN_SKILL', skillId: 'social' }).player.cash).toBe(10000 - 700)
+  })
+
   test('学習は1ターン1回・費用は即時・効果は時間進行時', () => {
     const rich = structuredClone(s)
     rich.player.cash = 1000
     const trained = act(rich, { type: 'TRAIN_SKILL', skillId: 'tech' })
-    expect(trained.player.cash).toBe(1000 - TRAINING_COST)
+    expect(trained.player.cash).toBe(1000 - 100 * rich.player.skills.tech)
     expect(trained.player.skills.tech).toBe(rich.player.skills.tech)
     expect(errorCode(trained, { type: 'TRAIN_SKILL', skillId: 'social' })).toBe('ALREADY_TRAINED')
     const next = act(trained, { type: 'ADVANCE_TIME' })
@@ -340,7 +359,8 @@ describe('行動の拒否（rules §11）', () => {
 
   test('学習は現金不足・上限・存在しない能力で拒否', () => {
     const poor = structuredClone(s)
-    poor.player.cash = 99
+    poor.player.skills.tech = 3
+    poor.player.cash = 299
     expect(errorCode(poor, { type: 'TRAIN_SKILL', skillId: 'tech' })).toBe('INSUFFICIENT_CASH')
     const maxed = structuredClone(s)
     maxed.player.cash = 1000

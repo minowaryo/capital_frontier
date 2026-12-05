@@ -15,12 +15,13 @@ export const END_AGE = 80
 export const YEARS_PER_TURN = 3
 export const RETIREMENT_AGE = 65
 
-export const TRAINING_COST = 100
+/** Training cost = this × current level of the skill (rules §4). */
+export const TRAINING_COST_PER_LEVEL = 100
 export const SKILL_MAX = 10
 export const INITIAL_SKILL_POINTS = 6
 
-export const LIVING_COST_PER_YEAR = 150
-export const PENSION_PER_YEAR = 120
+export const LIVING_COST_PER_YEAR = 200
+export const PENSION_PER_YEAR = 90
 export const DEBT_INTEREST_RATE = 0.1
 
 export const PRICE_CHANGE_MIN = -0.6
@@ -91,7 +92,7 @@ export interface IndustryDef {
 }
 
 export const INDUSTRIES: Record<IndustryId, IndustryDef> = {
-  tech: { name: 'テクノロジー', initialPrice: 100, baseGrowth: 0.08, volatility: 0.25, dividendYield: 0.01 },
+  tech: { name: 'テクノロジー', initialPrice: 100, baseGrowth: 0.08, volatility: 0.18, dividendYield: 0.01 },
   energy: { name: 'エネルギー', initialPrice: 100, baseGrowth: 0.04, volatility: 0.15, dividendYield: 0.06 },
   construction: { name: '建設・不動産', initialPrice: 100, baseGrowth: 0.05, volatility: 0.18, dividendYield: 0.04 },
   consumer: { name: '生活消費', initialPrice: 100, baseGrowth: 0.04, volatility: 0.08, dividendYield: 0.05 },
@@ -164,26 +165,30 @@ export interface OriginDef {
   description: string
   initialCash: number
   skillBonus: SkillId
+  skillBonusAmount: number
 }
 
 export const ORIGINS: Record<OriginId, OriginDef> = {
   wealthy: {
     name: '資産家の家庭',
     description: 'まとまった元手を持って社会に出る。家業の影響で金融に明るい。',
-    initialCash: 1000,
+    initialCash: 2500,
     skillBonus: 'finance',
+    skillBonusAmount: 1,
   },
   middle: {
     name: '技術者の家庭',
     description: '親は技術者。手元資金はそこそこで、技術に親しんで育った。',
     initialCash: 300,
     skillBonus: 'tech',
+    skillBonusAmount: 2,
   },
   modest: {
     name: '商店を営む家庭',
     description: '手元資金はほとんどない。店先で育ち、人と話すのが得意。',
     initialCash: 50,
     skillBonus: 'social',
+    skillBonusAmount: 2,
   },
 }
 

@@ -1,5 +1,5 @@
-import { JOB_IDS, JOBS, SKILL_IDS, SKILL_MAX, SKILLS, TRAINING_COST } from '../data/rules.ts'
-import { annualSalary, isRetired, meetsJobRequirement } from '../engine/game.ts'
+import { JOB_IDS, JOBS, SKILL_IDS, SKILL_MAX, SKILLS } from '../data/rules.ts'
+import { annualSalary, isRetired, meetsJobRequirement, trainingCost } from '../engine/game.ts'
 import type { Action, GameState } from '../engine/types.ts'
 import { cr } from './format.ts'
 import styles from './ui.module.css'
@@ -16,7 +16,7 @@ export function CareerPanel({ game, dispatch }: Props) {
   return (
     <div className={styles.panel}>
       <h2>能力と仕事</h2>
-      <h3>能力（学習：{cr(TRAINING_COST)}、1ターン1回、3年後に +1）</h3>
+      <h3>能力（学習は1ターン1回、3年後に +1。費用は今の能力 × 100）</h3>
       <table className={styles.table}>
         <tbody>
           {SKILL_IDS.map((id) => {
@@ -34,7 +34,7 @@ export function CareerPanel({ game, dispatch }: Props) {
                     disabled={player.pendingTraining !== null || player.skills[id] >= SKILL_MAX}
                     onClick={() => dispatch({ type: 'TRAIN_SKILL', skillId: id })}
                   >
-                    {pending ? '学習中' : '学ぶ'}
+                    {pending ? '学習中' : `学ぶ（${cr(trainingCost(player.skills, id))}）`}
                   </button>
                 </td>
               </tr>

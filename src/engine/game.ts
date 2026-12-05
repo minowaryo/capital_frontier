@@ -26,7 +26,7 @@ import {
   SKILL_MAX,
   SKILLS,
   START_AGE,
-  TRAINING_COST,
+  TRAINING_COST_PER_LEVEL,
   WAVE_THRESHOLD,
   YEARS_PER_TURN,
 } from '../data/rules.ts'
@@ -86,6 +86,11 @@ export function annualLivingCost(state: GameState): number {
   return Math.floor(LIVING_COST_PER_YEAR * NATIONS[state.world.nationId].livingCostMultiplier)
 }
 
+/** Cost of the next training of a skill: grows with the current level (rules §4). */
+export function trainingCost(skills: Skills, skillId: SkillId): number {
+  return TRAINING_COST_PER_LEVEL * Math.max(1, skills[skillId])
+}
+
 export function maxAffordable(state: GameState, industryId: IndustryId): number {
   if (state.player.cash <= 0) return 0
   return Math.floor(state.player.cash / state.world.prices[industryId])
@@ -119,7 +124,7 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
   const origin = ORIGINS[originId]
 
   const skills = allocateSkills(personalRng)
-  skills[origin.skillBonus] = Math.min(SKILL_MAX, skills[origin.skillBonus] + 1)
+  skills[origin.skillBonus] = Math.min(SKILL_MAX, skills[origin.skillBonus] + origin.skillBonusAmount)
 
   const prices = Object.fromEntries(
     INDUSTRY_IDS.map((id) => [id, INDUSTRIES[id].initialPrice]),
@@ -240,11 +245,12 @@ function trainSkill(state: GameState, skillId: string): ActionResult {
   if (!isSkill(skillId)) return fail('UNKNOWN_SKILL', '存在しない能力です')
   if (state.player.pendingTraining !== null) return fail('ALREADY_TRAINED', '学習は1ターンに1回までです')
   if (state.player.skills[skillId] >= SKILL_MAX) return fail('SKILL_MAXED', 'この能力はすでに上限です')
-  if (state.player.cash < TRAINING_COST) {
-    return fail('INSUFFICIENT_CASH', `学習には ${TRAINING_COST} 必要です`)
+  const cost = trainingCost(state.player.skills, skillId)
+  if (state.player.cash < cost) {
+    return fail('INSUFFICIENT_CASH', `${SKILLS[skillId].name}の学習には ${cost} 必要です`)
   }
   const next = structuredClone(state)
-  next.player.cash -= TRAINING_COST
+  next.player.cash -= cost
   next.player.pendingTraining = skillId
   return { ok: true, state: next }
 }
