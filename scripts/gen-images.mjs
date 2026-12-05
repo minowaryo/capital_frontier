@@ -3,12 +3,12 @@
 // Usage:
 //   node scripts/gen-images.mjs                 dry run: shows what would be generated, calls nothing
 //   node scripts/gen-images.mjs --run           generate missing images (billed)
-//   node scripts/gen-images.mjs --run --only nation-novaria   one image
+//   node scripts/gen-images.mjs --run --only nation-novaria   one image (or a comma-separated list, max 4)
 //   node scripts/gen-images.mjs --run --force --only title    regenerate an existing image
 //
 // Guards (ADR-0003, docs/design/ui-guidelines.md §6):
 //   - dry run by default; --run is required to call the API
-//   - at most 4 images per run and 8 generated images in total (counted from logs/image-gen.jsonl)
+//   - at most 4 images per run and 40 generated images in total (user decision 2026-12-05, PLAN.md) (counted from logs/image-gen.jsonl)
 //   - existing files are skipped unless --force
 //   - the key is read from .env (OPENAI_API_KEY) and never printed or logged; prompts are not logged
 // No dependencies: uses Node's built-in fetch.
@@ -16,7 +16,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from 'node:path'
 
 const MAX_PER_RUN = 4
-const MAX_TOTAL = 8
+const MAX_TOTAL = 40
 const OUT_DIR = join('public', 'images')
 const LOG = join('logs', 'image-gen.jsonl')
 const MAX_BYTES = 400 * 1024
@@ -25,7 +25,8 @@ const args = process.argv.slice(2)
 const run = args.includes('--run')
 const force = args.includes('--force')
 const onlyIndex = args.indexOf('--only')
-const only = onlyIndex >= 0 ? args[onlyIndex + 1] : null
+// --only accepts one id or a comma-separated list (e.g. --only event-ai_boom,event-rate_hike)
+const only = onlyIndex >= 0 ? (args[onlyIndex + 1] ?? '').split(',').filter(Boolean) : null
 
 const manifest = JSON.parse(readFileSync(join('scripts', 'images.json'), 'utf8'))
 
@@ -87,8 +88,8 @@ async function generate(key, item) {
 }
 
 async function main() {
-  const targets = manifest.images.filter((i) => (only ? i.id === only : true))
-  if (targets.length === 0) throw new Error(`no image with id ${only}`)
+  const targets = manifest.images.filter((i) => (only ? only.includes(i.id) : true))
+  if (targets.length === 0 || (only && targets.length !== only.length)) throw new Error(`unknown image id in --only ${only}`)
   const todo = targets.filter((i) => force || !existsSync(join(OUT_DIR, i.file)))
   const skipped = targets.filter((i) => !todo.includes(i))
   const done = generatedSoFar()

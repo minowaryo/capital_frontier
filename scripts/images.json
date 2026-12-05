@@ -29,6 +29,78 @@
       "file": "title.webp",
       "alt": "もう一つの地球の夜明けの街並み",
       "prompt": "An alternative Earth at dawn seen from a hilltop: a coastline with a port city, farmland and a distant industrial area, a railway heading toward an undeveloped frontier coast on the horizon, a feeling of possibility and many different lives, soft sunrise light."
+    },
+    {
+      "id": "event-ai_boom",
+      "file": "event-ai_boom.webp",
+      "alt": "汎用AIの研究所に投資が集まる",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. A research lab district at night with rows of server racks glowing behind glass, construction cranes building a new data center, investors' cars arriving; anticipation, uncertain future."
+    },
+    {
+      "id": "event-resource_crunch",
+      "file": "event-resource_crunch.webp",
+      "alt": "海外の鉱山で採掘が止まる",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. A distant foreign open-pit mine with idle trucks and stopped conveyor belts under a hazy sky, a lone cargo ship waiting offshore; tension about supply."
+    },
+    {
+      "id": "event-housing_heat",
+      "file": "event-housing_heat.webp",
+      "alt": "新築マンションに行列ができる",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. Rows of new residential towers under construction in a suburb, long queues at a model-room pavilion with balloons, cranes everywhere; overheated housing market."
+    },
+    {
+      "id": "event-rate_hike",
+      "file": "event-rate_hike.webp",
+      "alt": "中央銀行の建物に記者が集まる",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. A stately central bank building in the morning, a crowd of tiny distant reporters with cameras gathered at the steps, grey sky; a decision is coming."
+    },
+    {
+      "id": "event-consumer_boom",
+      "file": "event-consumer_boom.webp",
+      "alt": "人で賑わう新しい商店街",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. A lively new shopping street at dusk with young crowds as small distant silhouettes, new storefronts opening, warm lights, banners without text; rising spending power."
+    },
+    {
+      "id": "event-new_energy",
+      "file": "event-new_energy.webp",
+      "alt": "次世代電池の試験工場",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. A sleek battery pilot plant beside a wind farm, stacks of battery modules visible through open bay doors, engineers as tiny figures; early, unproven technology."
+    },
+    {
+      "id": "event-financial_crisis",
+      "file": "event-financial_crisis.webp",
+      "alt": "不安げに並ぶ銀行の窓口",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. A large bank branch hall seen from the entrance, a long line of small distant figures, closed teller windows, gloomy light from tall windows; fear in the financial system."
+    },
+    {
+      "id": "event-infra_plan",
+      "file": "event-infra_plan.webp",
+      "alt": "計画中の巨大インフラ",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. A wide valley with survey stakes and a half-sketched bridge and highway route, planners' tents and a scale model on a table in the foreground (no text); big plans not yet approved."
+    },
+    {
+      "id": "event-chip_shortage",
+      "file": "event-chip_shortage.webp",
+      "alt": "止まった海外の半導体工場",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. A foreign semiconductor fab complex at night with most windows dark, idle loading docks and stacked empty pallets, a few warning lights; production halted."
+    },
+    {
+      "id": "event-tourism_boom",
+      "file": "event-tourism_boom.webp",
+      "alt": "観光客であふれる港町",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. A scenic harbour town with crowded promenades of tiny distant tourists, ferries arriving, new hotels under construction on the hillside, bright summer light."
+    },
+    {
+      "id": "event-carbon_tax",
+      "file": "event-carbon_tax.webp",
+      "alt": "煙突の並ぶ工業地帯",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. An industrial zone with tall smokestacks and power plants beside a city, a light haze, wind turbines on the far horizon; a policy debate about emissions."
+    },
+    {
+      "id": "event-trade_dispute",
+      "file": "event-trade_dispute.webp",
+      "alt": "積み上がるコンテナ港",
+      "prompt": "News illustration of an omen whose outcome is still unknown; do not show success or disaster. A large container port with stacks of containers piling up and idle cranes, cargo ships anchored waiting outside the harbour, overcast sky; trade stalled."
     }
   ]
 }
