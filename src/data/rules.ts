@@ -659,7 +659,7 @@ export const EVENTS: Record<EventId, EventDef> = {
   },
   consumer_boom: {
     lead: 2,
-    omen: '若年人口の増加と賃金上昇',
+    omen: '賃金上昇と消費意欲の高まり',
     outcomes: [
       {
         text: '消費が拡大',
