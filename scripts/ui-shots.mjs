@@ -189,6 +189,9 @@ async function run(cdp, vp) {
 
   await click(cdp, '人生を始める')
   await wait(500)
+  // Life actions (rules §15.11): look for a partner and take a checkup, so their lines show up.
+  await click(cdp, '探す')
+  await click(cdp, '受ける')
   // Buy something so holdings and valuations show up.
   await click(cdp, '最大')
   await click(cdp, '買う')
@@ -202,6 +205,7 @@ async function run(cdp, vp) {
   for (let i = 0; i < 9; i++) {
     await advance(cdp, vp)
     if (!shopOpen) shopOpen = await openShop(cdp)
+    await click(cdp, '言う')
   }
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '3-play-late')

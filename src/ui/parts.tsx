@@ -100,6 +100,11 @@ const SHORT_REASON: Partial<Record<ErrorCode, string>> = {
   SIDE_LOCKED: '技術3から',
   SHOP_LOCKED: '店がない',
   NOT_SELLABLE: '売れない',
+  ALREADY_BOUGHT: '今ターンは済み',
+  ALREADY_DONE: '今ターンは済み',
+  ACTION_UNAVAILABLE: '今はできない',
+  HOME_OWNED: '持ち家あり',
+  SAME_REGION: '今の地域',
 }
 
 /**
