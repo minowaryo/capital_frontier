@@ -37,3 +37,9 @@
 - 現象: `npx vite &` と `Stop-Process` / `kill-port` を組み合わせたコマンドが権限分類器に拒否された。
 - 原因: プロセスの強制終了を含むコマンドは安全側で止められる。
 - 対処: dev サーバーは Bash ツールの `run_in_background` で起動し、確認後はタスク停止（TaskStop）で止める。
+
+### Vitest 5.1.2 — `TypeError: Cannot read properties of undefined (reading 'config')` で全テストが落ちる
+
+- 現象: `vitest run` が `describe` の時点で上記エラーになり「no tests」で終わる。2026-12-05 21:15 頃に 8 回連続で発生。その後は既定のプールでも `--pool=forks` でも 10 回連続で成功した。
+- 原因: 未確定。発生したのは、複数の Claude Code セッションが同じフォルダで同時にテストを実行していた時間帯だけ。キャッシュ（`node_modules/.vite/vitest`）の競合が疑わしい。
+- 対処: `npm test` に `--pool=forks` を付けた（他セッションで安定したという報告あり。効果は未検証）。出たら少し待って再実行する。続く場合は `node_modules/.vite` を消して再実行する。
