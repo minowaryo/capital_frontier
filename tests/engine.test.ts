@@ -1,16 +1,29 @@
 import { describe, expect, test } from 'vitest'
+import { LIFE_EVENT_IDS, LIFE_EVENTS } from '../src/data/lifeEvents.ts'
+import { LIFE_EVENT_TEXT } from '../src/data/lifeEventText.ts'
+import { LOTTERY_EXPECTED_RETURN, LOTTERY_PRIZES } from '../src/data/possessions.ts'
 import { EVENTS, INDUSTRY_IDS, JOBS, ORIGINS, RANKS } from '../src/data/rules.ts'
 import {
   annualSalary,
   applyAction,
+  averageCost,
+  bigEventChance,
   createGame,
   currentEras,
   eraEffects,
+  homePrice,
+  investmentView,
+  lifeEventDecision,
   lifeScores,
   netWorth,
   pendingEvents,
+  PERSONAL_DRAWS_PER_TURN,
+  salaryAt,
+  stockValue,
+  unrealizedPnl,
 } from '../src/engine/game.ts'
-import type { Action, EventRecord, GameState, NationId } from '../src/engine/types.ts'
+import { Rng } from '../src/engine/rng.ts'
+import type { Action, EventRecord, GameState, LifeEventId, NationId } from '../src/engine/types.ts'
 
 function act(state: GameState, action: Action): GameState {
   const result = applyAction(state, action)
@@ -29,6 +42,15 @@ const advance = (s: GameState) => act(s, { type: 'ADVANCE_TIME' })
 function decide(s: GameState, style: 'passive' | 'active'): GameState {
   const d = s.player.decision
   if (!d) return s
+  if (d.kind === 'event') {
+    // Life events list the bold choice first and the cautious one last (lifeEvents.ts).
+    const options = d.options.filter((o) => o.available)
+    for (const o of style === 'active' ? options : [...options].reverse()) {
+      const r = applyAction(s, { type: 'RESOLVE_DECISION', optionId: o.id })
+      if (r.ok) return r.state
+    }
+    throw new Error(`no option could be chosen for ${d.eventId}`)
+  }
   if (d.kind === 'offer') {
     return style === 'active'
       ? act(s, { type: 'RESOLVE_DECISION', optionId: 'accept', jobId: d.options[0].jobId })
@@ -72,7 +94,7 @@ function activeStrategy(s: GameState): GameState {
   const side = next.player.skills.tech >= 3 ? 2 : 0
   next = act(next, {
     type: 'SET_PLAN',
-    plan: { work: 5 - side + 2, study: 2, network: 1, side, studyFocus: next.age < 40 ? 'tech' : 'social' },
+    plan: { work: 5 - side + 2, study: 2, network: 1, side, shop: 0, studyFocus: next.age < 40 ? 'tech' : 'social' },
   })
   for (const jobId of ['rnd', 'planning', 'engineer', 'analyst', 'sales']) {
     const r = applyAction(next, { type: 'CHANGE_JOB', jobId })
@@ -173,7 +195,7 @@ describe('時間進行と収支（rules §5, §6, §8）', () => {
     expect(errorCode(s, { type: 'ADVANCE_TIME' })).toBe('GAME_FINISHED')
     expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1 })).toBe('GAME_FINISHED')
     expect(
-      errorCode(s, { type: 'SET_PLAN', plan: { work: 10, study: 0, network: 0, side: 0, studyFocus: 'tech' } }),
+      errorCode(s, { type: 'SET_PLAN', plan: { work: 10, study: 0, network: 0, side: 0, shop: 0, studyFocus: 'tech' } }),
     ).toBe('GAME_FINISHED')
   })
 
@@ -198,10 +220,10 @@ describe('時間進行と収支（rules §5, §6, §8）', () => {
     expect(annualSalary(s, 'engineer')).toBe(Math.floor(((200 + 40 * 5) * 12) / 10))
     expect(annualSalary(s, 'analyst')).toBe(200 + 40 * 2)
     // Work 10 hours as a clerk: floor(300 × 0.9 × 10 / 8) = 337
-    const busy = act(s, { type: 'SET_PLAN', plan: { work: 10, study: 0, network: 0, side: 0, studyFocus: 'tech' } })
+    const busy = act(s, { type: 'SET_PLAN', plan: { work: 10, study: 0, network: 0, side: 0, shop: 0, studyFocus: 'tech' } })
     expect(advance(busy).lastReport!.salary).toBe(Math.floor((300 * 9 * 10) / (10 * 8)) * 3)
     // Work 0 hours: no salary
-    const idle = act(s, { type: 'SET_PLAN', plan: { work: 0, study: 10, network: 0, side: 0, studyFocus: 'tech' } })
+    const idle = act(s, { type: 'SET_PLAN', plan: { work: 0, study: 10, network: 0, side: 0, shop: 0, studyFocus: 'tech' } })
     expect(advance(idle).lastReport!.salary).toBe(0)
   })
 
@@ -253,7 +275,7 @@ describe('持ち時間の配分（rules §4.0, §11）', () => {
   const s = fixture('solania')
   const plan = (p: Partial<{ work: number; study: number; network: number; side: number; studyFocus: string }>) => ({
     type: 'SET_PLAN' as const,
-    plan: { work: 8, study: 2, network: 0, side: 0, studyFocus: 'tech', ...p },
+    plan: { work: 8, study: 2, network: 0, side: 0, shop: 0, studyFocus: 'tech', ...p },
   })
 
   test('合計が10でない・負・小数・存在しない能力は拒否され、状態は変わらない', () => {
@@ -277,7 +299,7 @@ describe('持ち時間の配分（rules §4.0, §11）', () => {
   test('配分は次のターン以降も引き継がれる', () => {
     let x = act(s, plan({ work: 4, study: 3, network: 3 }))
     x = advance(advance(x))
-    expect(x.player.plan).toEqual({ work: 4, study: 3, network: 3, side: 0, studyFocus: 'tech' })
+    expect(x.player.plan).toEqual({ work: 4, study: 3, network: 3, side: 0, shop: 0, studyFocus: 'tech' })
   })
 
   test('TRAIN_SKILL は廃止され DEPRECATED を返す', () => {
@@ -289,7 +311,7 @@ describe('学習・人脈・副業（rules §4.2, §4.3, §5.3）', () => {
   test('学習時間が経験値になり、今の値に達すると+1して余りを持ち越す（複数段もある）', () => {
     const s = fixture('solania', (x) => {
       x.player.skills.tech = 2
-      x.player.plan = { work: 0, study: 10, network: 0, side: 0, studyFocus: 'tech' }
+      x.player.plan = { work: 0, study: 10, network: 0, side: 0, shop: 0, studyFocus: 'tech' }
     })
     // 2→3 needs 2, 3→4 needs 3, 4→5 needs 4 (total 9), 5→6 needs 5: 1 left over
     const next = advance(s)
@@ -302,7 +324,7 @@ describe('学習・人脈・副業（rules §4.2, §4.3, §5.3）', () => {
     const s = fixture('solania', (x) => {
       x.player.skills.social = 9
       x.player.studyXp.social = 17
-      x.player.plan = { work: 0, study: 10, network: 0, side: 0, studyFocus: 'social' }
+      x.player.plan = { work: 0, study: 10, network: 0, side: 0, shop: 0, studyFocus: 'social' }
     })
     const next = advance(s)
     expect(next.player.skills.social).toBe(10)
@@ -313,24 +335,24 @@ describe('学習・人脈・副業（rules §4.2, §4.3, §5.3）', () => {
     const s = fixture('solania', (x) => {
       x.player.network = 55
       x.player.skills.social = 3
-      x.player.plan = { work: 7, study: 0, network: 3, side: 0, studyFocus: 'social' }
+      x.player.plan = { work: 7, study: 0, network: 3, side: 0, shop: 0, studyFocus: 'social' }
     })
     // floor(49.5)=49 + floor(3×6.5)=19 → 68
     expect(advance(s).player.network).toBe(68)
     const full = structuredClone(s)
     full.player.network = 100
     full.player.skills.social = 10
-    full.player.plan = { work: 0, study: 0, network: 10, side: 0, studyFocus: 'social' }
+    full.player.plan = { work: 0, study: 0, network: 10, side: 0, shop: 0, studyFocus: 'social' }
     expect(advance(full).player.network).toBe(100)
     const idle = structuredClone(s)
-    idle.player.plan = { work: 10, study: 0, network: 0, side: 0, studyFocus: 'social' }
+    idle.player.plan = { work: 10, study: 0, network: 0, side: 0, shop: 0, studyFocus: 'social' }
     expect(advance(idle).player.network).toBe(Math.floor((55 * 9) / 10))
   })
 
   test('副業の年収 = floor(副業時間×(10+6×技術))、3年分が入る', () => {
     const s = fixture('solania', (x) => {
       x.player.skills.tech = 4
-      x.player.plan = { work: 6, study: 0, network: 0, side: 4, studyFocus: 'tech' }
+      x.player.plan = { work: 6, study: 0, network: 0, side: 4, shop: 0, studyFocus: 'tech' }
     })
     expect(advance(s).lastReport!.sideIncome).toBe(Math.floor(4 * (10 + 6 * 4)) * 3)
   })
@@ -339,17 +361,17 @@ describe('学習・人脈・副業（rules §4.2, §4.3, §5.3）', () => {
     const s = fixture('solania', (x) => {
       x.player.skills.tech = 5
       x.player.jobId = 'independent'
-      x.player.plan = { work: 8, study: 0, network: 0, side: 2, studyFocus: 'tech' }
+      x.player.plan = { work: 8, study: 0, network: 0, side: 2, shop: 0, studyFocus: 'tech' }
     })
     const r = advance(s).lastReport!
     expect(r.salary).toBe(0)
     expect(r.sideIncome).toBe(Math.floor((10 * (10 + 6 * 5) * 15) / 10) * 3)
     const old = structuredClone(s)
     old.age = 65
-    old.player.plan = { work: 0, study: 0, network: 0, side: 10, studyFocus: 'tech' }
+    old.player.plan = { work: 0, study: 0, network: 0, side: 10, shop: 0, studyFocus: 'tech' }
     expect(advance(old).lastReport!.sideIncome).toBe(10 * (10 + 6 * 5) * 3)
     const oldWork = structuredClone(old)
-    oldWork.player.plan = { work: 10, study: 0, network: 0, side: 0, studyFocus: 'tech' }
+    oldWork.player.plan = { work: 10, study: 0, network: 0, side: 0, shop: 0, studyFocus: 'tech' }
     expect(advance(oldWork).lastReport!.sideIncome).toBe(0)
   })
 })
@@ -494,7 +516,7 @@ describe('転職（rules §11）', () => {
     const before = structuredClone(s)
     applyAction(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1_000_000 })
     applyAction(s, { type: 'CHANGE_JOB', jobId: 'rnd' })
-    applyAction(s, { type: 'SET_PLAN', plan: { work: 1, study: 1, network: 1, side: 1, studyFocus: 'tech' } })
+    applyAction(s, { type: 'SET_PLAN', plan: { work: 1, study: 1, network: 1, side: 1, shop: 0, studyFocus: 'tech' } })
     expect(s).toEqual(before)
   })
 })
@@ -521,7 +543,7 @@ describe('時代の流れ（rules §9.1）', () => {
     const s = fixture('solania', (x) => {
       x.player.skills = { finance: 1, tech: 3, social: 4 }
       x.player.jobId = 'sales'
-      x.player.plan = { work: 8, study: 0, network: 0, side: 2, studyFocus: 'tech' }
+      x.player.plan = { work: 8, study: 0, network: 0, side: 2, shop: 0, studyFocus: 'tech' }
       x.world.trends = [{ trendId: 'pandemic_wave', turnsLeft: 2, startAge: 20 }]
     })
     const r = advance(s).lastReport!
@@ -661,7 +683,7 @@ describe('個人イベント（rules §10.3）', () => {
     const s = act(laidOff(), { type: 'RESOLVE_DECISION', optionId: 'retrain' })
     expect(errorCode(s, { type: 'CHANGE_JOB', jobId: 'clerk' })).toBe('RETRAINING')
     const planned = structuredClone(
-      act(s, { type: 'SET_PLAN', plan: { work: 8, study: 2, network: 0, side: 0, studyFocus: 'finance' } }),
+      act(s, { type: 'SET_PLAN', plan: { work: 8, study: 2, network: 0, side: 0, shop: 0, studyFocus: 'finance' } }),
     )
     planned.player.skills.finance = 5
     planned.player.studyXp.finance = 0
@@ -673,7 +695,8 @@ describe('個人イベント（rules §10.3）', () => {
     // Retraining ends with the time advance: clerk, entry rank, no pending event during retraining
     expect([next.player.jobId, next.player.rank, next.player.careerPoints]).toEqual(['clerk', 0, 0])
     expect(next.player.retraining).toBe(false)
-    expect(next.player.decision).toBeNull()
+    // Life events (rules §15.7) may still happen; layoffs and offers may not.
+    expect(['layoff', 'offer']).not.toContain(next.player.decision?.kind)
   })
 
   test('独立は技術5以上でだけ選べる', () => {
@@ -699,7 +722,7 @@ describe('個人イベント（rules §10.3）', () => {
       s.player.network = 100
       s.player.rank = 1
       s.player.careerPoints = 30
-      s.player.plan = { work: 0, study: 0, network: 10, side: 0, studyFocus: 'social' }
+      s.player.plan = { work: 0, study: 0, network: 10, side: 0, shop: 0, studyFocus: 'social' }
       const next = advance(s)
       if (next.player.decision?.kind === 'offer') offered = next
     }
@@ -730,7 +753,7 @@ describe('個人イベント（rules §10.3）', () => {
         s.player.network = network
         // Keep the network where it is: network hours offset the 10% decay only at 100 with social 10
         s.player.skills.social = 10
-        s.player.plan = { work: 10 - (network ? 10 : 0), study: 0, network: network ? 10 : 0, side: 0, studyFocus: 'tech' }
+        s.player.plan = { work: 10 - (network ? 10 : 0), study: 0, network: network ? 10 : 0, side: 0, shop: 0, studyFocus: 'tech' }
         if (advance(s).player.decision?.kind === 'offer') offers++
       }
       return offers / n
@@ -739,13 +762,13 @@ describe('個人イベント（rules §10.3）', () => {
     expect(Math.abs(rate(100) - 0.25)).toBeLessThan(0.05)
   })
 
-  test('65歳以上では個人イベントは起きない', () => {
+  test('65歳以上では失業・引き抜きは起きない', () => {
     for (let i = 0; i < 60; i++) {
       const s = structuredClone(createGame(`old-${i}`))
       s.age = 62
       s.world.shifts = [{ shiftId: 'ai_spread', stage: 3, turnsToNext: null, startAge: 20 }]
       s.player.network = 100
-      expect(advance(s).player.decision).toBeNull()
+      expect(['layoff', 'offer']).not.toContain(advance(s).player.decision?.kind)
     }
   })
 })
@@ -776,7 +799,7 @@ describe('手掛かり・噂・市場の見方（rules §10.1）', () => {
         s = structuredClone(decide(s, 'passive'))
         s.player.network = network
         s.player.skills.social = 10
-        s.player.plan = { work: 10 - (network ? 10 : 0), study: 0, network: network ? 10 : 0, side: 0, studyFocus: 'social' }
+        s.player.plan = { work: 10 - (network ? 10 : 0), study: 0, network: network ? 10 : 0, side: 0, shop: 0, studyFocus: 'social' }
         s = advance(s)
         for (const c of s.player.clues) {
           const a = s.world.activeEvents.find((x) => x.eventId === c.eventId && x.omenAge === c.omenAge)!
@@ -805,7 +828,7 @@ describe('手掛かり・噂・市場の見方（rules §10.1）', () => {
           s = structuredClone(decide(s, 'passive'))
           s.player.network = network
           s.player.skills.social = 10
-          s.player.plan = { work: network ? 0 : 10, study: 0, network: network ? 10 : 0, side: 0, studyFocus: 'social' }
+          s.player.plan = { work: network ? 0 : 10, study: 0, network: network ? 10 : 0, side: 0, shop: 0, studyFocus: 'social' }
           s = advance(s)
           const lead1 = s.news.filter((n) => n.kind === 'omen' && EVENTS[n.eventId!].lead === 1)
           const rumor = s.news.filter((n) => n.kind === 'rumor')
@@ -1061,7 +1084,7 @@ describe('丸めと記録の再発防止（Fable 0.02 レビュー）', () => {
       x.player.jobId = 'engineer'
       x.player.rank = 1
       x.player.careerPoints = 24
-      x.player.plan = { work: 10, study: 0, network: 0, side: 0, studyFocus: 'tech' }
+      x.player.plan = { work: 10, study: 0, network: 0, side: 0, shop: 0, studyFocus: 'tech' }
     })
     expect(advance(s).lastReport!.salary).toBe(((440 * 12 * 115 * 10) / (10 * 100 * 8)) * 3)
     // Resource shock: living 200 × 1.15 = 230 exactly
@@ -1158,10 +1181,428 @@ describe('0.02 バランス調整で足したルール（rules §10.3, §12.3）
     const old = fixture('solania', (x) => {
       x.age = 65
       x.player.skills.tech = 5
-      x.player.plan = { work: 0, study: 0, network: 0, side: 10, studyFocus: 'tech' }
+      x.player.plan = { work: 0, study: 0, network: 0, side: 10, shop: 0, studyFocus: 'tech' }
     })
     const next = advance(old)
     expect(next.lastReport!.sideIncome).toBeGreaterThan(next.lastReport!.livingCost)
     expect(next.milestones.map((m) => m.id)).not.toContain('fire')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// rules §15: possessions, shops, lottery, life events
+// ---------------------------------------------------------------------------
+
+/** Fixture with no pending omens either, so no event result moves prices or shop flow this turn. */
+function calm(nation: NationId, patch: (s: GameState) => void = () => {}): GameState {
+  return fixture(nation, (s) => {
+    s.world.activeEvents = []
+    patch(s)
+  })
+}
+
+/** Puts a life event in front of the player, as the engine would build it. */
+function withEvent(s: GameState, eventId: LifeEventId, amountRoll = 0.5, hiddenRoll = 0.5): GameState {
+  const x = structuredClone(s)
+  x.player.decision = lifeEventDecision(x, eventId, amountRoll, hiddenRoll)
+  return x
+}
+
+const choose = (s: GameState, optionId: string) => act(s, { type: 'RESOLVE_DECISION', optionId })
+
+describe('持ち時間の店の区分（rules §15.1）', () => {
+  test('店を持っていないと店の時間は使えず、省略すると0になる', () => {
+    const s = calm('novaria')
+    const plan = { work: 6, study: 2, network: 0, side: 0, studyFocus: 'tech' }
+    expect(errorCode(s, { type: 'SET_PLAN', plan: { ...plan, shop: 2 } })).toBe('SHOP_LOCKED')
+    expect(act(s, { type: 'SET_PLAN', plan: { ...plan, work: 8 } }).player.plan.shop).toBe(0)
+    const owner = act(calm('novaria', (x) => (x.player.cash = 5000)), { type: 'BUY_ASSET', assetId: 'diner' })
+    expect(act(owner, { type: 'SET_PLAN', plan: { ...plan, shop: 2 } }).player.plan.shop).toBe(2)
+    expect(errorCode(owner, { type: 'SET_PLAN', plan: { ...plan, shop: 3 } })).toBe('INVALID_PLAN')
+  })
+})
+
+describe('持ちもの（rules §15.2）', () => {
+  test('持ち家の値段は floor(1500 × 建設・不動産の株価 / 100 × 国家の生活費倍率)', () => {
+    for (const [nation, multiplierTenths] of [['novaria', 10], ['verdia', 12]] as const) {
+      const s = calm(nation, (x) => (x.world.prices.construction = 137))
+      // Integer arithmetic: 1500 × 137 × (m/10) / 100
+      expect(homePrice(s)).toBe(Math.floor((1500 * 137 * multiplierTenths) / 1000))
+    }
+  })
+
+  test('家を買うと現金が値段だけ減り、純資産は変わらず、生活費が0.75倍になる。2軒目は買えない', () => {
+    const s = calm('verdia', (x) => (x.player.cash = 5000))
+    const price = homePrice(s)
+    const owned = act(s, { type: 'BUY_ASSET', assetId: 'home' })
+    expect(owned.player.cash).toBe(5000 - price)
+    expect(netWorth(owned)).toBe(netWorth(s))
+    expect(errorCode(owned, { type: 'BUY_ASSET', assetId: 'home' })).toBe('ASSET_LIMIT')
+    // verdia living 1.2: floor(200 × 1.2 × 0.75) = 180 a year
+    expect(advance(owned).lastReport!.livingCost).toBe(180 * 3)
+  })
+
+  test('家を売ると評価額の95%（切り捨て）が入る。持っていなければ売れない', () => {
+    const s = calm('novaria', (x) => (x.player.cash = 5000))
+    expect(errorCode(s, { type: 'SELL_ASSET', assetId: 'home' })).toBe('NOT_OWNED')
+    const owned = act(s, { type: 'BUY_ASSET', assetId: 'home' })
+    owned.world.prices.construction = 211
+    const value = Math.floor((1500 * 211) / 100)
+    const sold = act(owned, { type: 'SELL_ASSET', assetId: 'home' })
+    expect(sold.player.cash).toBe(owned.player.cash + Math.floor((value * 95) / 100))
+    expect(sold.player.home).toBeNull()
+  })
+
+  test('現金が足りない・存在しない持ちものは拒否され、状態は変わらない', () => {
+    const s = calm('novaria', (x) => (x.player.cash = 100))
+    expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'home' })).toBe('INSUFFICIENT_CASH')
+    expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'pc' })).toBe('INSUFFICIENT_CASH')
+    expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'yacht' })).toBe('UNKNOWN_ASSET')
+    expect(errorCode(s, { type: 'SELL_ASSET', assetId: 'yacht' })).toBe('UNKNOWN_ASSET')
+    expect(s.player.cash).toBe(100)
+  })
+
+  test('仕事用PCは150で、3回の時間進行のあいだ副業×1.3・経験値+1。使える間は買えず、売れない', () => {
+    const base = calm('novaria', (x) => {
+      x.player.cash = 1000
+      x.player.skills.tech = 5
+      x.player.plan = { work: 6, study: 2, network: 0, side: 2, shop: 0, studyFocus: 'finance' }
+      x.player.skills.finance = 9 // 9→10 needs 9 XP: no level-up in these turns
+    })
+    let s = act(base, { type: 'BUY_ASSET', assetId: 'pc' })
+    expect(s.player.cash).toBe(1000 - 150)
+    expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'pc' })).toBe('ASSET_LIMIT')
+    expect(errorCode(s, { type: 'SELL_ASSET', assetId: 'pc' })).toBe('NOT_SELLABLE')
+    // Side: 2 h × (10 + 6 × 5) = 80 a year; with the PC floor(80 × 1.3) = 104
+    for (let turn = 1; turn <= 3; turn++) {
+      s = decide(s, 'passive')
+      s.player.studyXp.finance = 0
+      const xpBefore = 0
+      s = advance(s)
+      expect(s.lastReport!.sideIncome).toBe(104 * 3)
+      expect(s.player.studyXp.finance - xpBefore).toBe(2 + 1)
+    }
+    expect(s.player.pcTurnsLeft).toBe(0)
+    s = advance(decide(s, 'passive'))
+    expect(s.lastReport!.sideIncome).toBe(80 * 3)
+    expect(errorCode(decide(s, 'passive'), { type: 'BUY_ASSET', assetId: 'pc' })).not.toBe('ASSET_LIMIT')
+  })
+
+  test('選択待ちの出来事がある間は、持ちものの売買はできない', () => {
+    const s = withEvent(calm('novaria', (x) => (x.player.cash = 5000)), 'illness')
+    expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'home' })).toBe('DECISION_PENDING')
+    expect(errorCode(s, { type: 'SELL_ASSET', assetId: 'home' })).toBe('DECISION_PENDING')
+    expect(errorCode(s, { type: 'ADVANCE_TIME' })).toBe('DECISION_PENDING')
+    expect(errorCode(s, { type: 'CHANGE_JOB', jobId: 'sales' })).toBe('DECISION_PENDING')
+  })
+})
+
+describe('お店（rules §15.3）', () => {
+  test('開店費1,000で食堂を開き、2軒目は開けない', () => {
+    const s = act(calm('novaria', (x) => (x.player.cash = 3000)), { type: 'BUY_ASSET', assetId: 'diner' })
+    expect(s.player.cash).toBe(2000)
+    expect(s.player.shop).toMatchObject({ shopId: 'diner', reputation: 1 })
+    expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'diner' })).toBe('ASSET_LIMIT')
+  })
+
+  test('店の利益 = floor(時間 × (25 + 5 × 対人) × 評判 × 客足) − 80 を3年分。評判は時間3以上で+0.1', () => {
+    let s = act(calm('novaria', (x) => (x.player.cash = 3000)), { type: 'BUY_ASSET', assetId: 'diner' })
+    s = act(s, { type: 'SET_PLAN', plan: { work: 3, study: 2, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
+    const next = advance(s)
+    const r = next.lastReport!.shop!
+    expect(r.reputationBefore).toBe(1)
+    expect(r.reputationAfter).toBe(1.1)
+    // social 2 → 35 per hour; no era, no event; recession × 0.85 only if this turn ended in recession
+    const flowTenths = next.world.economy === 'recession' ? 85 : 100
+    const yearSales = Math.floor((5 * 35 * 11 * flowTenths) / 1000)
+    expect(r.sales).toBe(yearSales * 3)
+    expect(r.fixedCost).toBe(80 * 3)
+    expect(r.profit).toBe((yearSales - 80) * 3)
+    // Cash = before + salary + side + dividends − living − interest + shop profit
+    const t = next.lastReport!
+    expect(next.player.cash).toBe(
+      s.player.cash + t.salary + t.sideIncome + t.dividends + t.pension + t.partnerIncome - t.livingCost - t.interest + r.profit,
+    )
+  })
+
+  test('店の時間0でも固定費はかかり、評判は1以下で−0.1、範囲は0.5〜2.0', () => {
+    let s = act(calm('novaria', (x) => (x.player.cash = 3000)), { type: 'BUY_ASSET', assetId: 'diner' })
+    s.player.shop!.reputation = 0.5
+    const idle = advance(s)
+    expect(idle.lastReport!.shop!.profit).toBe(-80 * 3)
+    expect(idle.player.shop!.reputation).toBe(0.5)
+    s.player.shop!.reputation = 2
+    s = act(s, { type: 'SET_PLAN', plan: { work: 0, study: 0, network: 0, side: 0, shop: 10, studyFocus: 'tech' } })
+    expect(advance(s).player.shop!.reputation).toBe(2)
+    s = act(s, { type: 'SET_PLAN', plan: { work: 8, study: 0, network: 0, side: 0, shop: 2, studyFocus: 'tech' } })
+    expect(advance(s).player.shop!.reputation).toBe(2) // 2 hours: neither grows nor shrinks
+  })
+
+  test('感染症の流行では食堂の客足が半分になり、理由が明細に出る', () => {
+    let s = act(calm('novaria', (x) => (x.player.cash = 3000)), { type: 'BUY_ASSET', assetId: 'diner' })
+    s = act(s, { type: 'SET_PLAN', plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
+    s.world.trends = [{ trendId: 'pandemic_wave', turnsLeft: 3, startAge: 20 }]
+    const r = advance(s).lastReport!.shop!
+    expect(r.flowFactors).toContainEqual({ source: 'trend', id: 'pandemic_wave', multiplier: 0.5 })
+  })
+
+  test('店を閉めると開店費の30%が戻り、店の時間は仕事に移る', () => {
+    let s = act(calm('novaria', (x) => (x.player.cash = 3000)), { type: 'BUY_ASSET', assetId: 'diner' })
+    s = act(s, { type: 'SET_PLAN', plan: { work: 4, study: 2, network: 0, side: 0, shop: 4, studyFocus: 'tech' } })
+    const closed = act(s, { type: 'SELL_ASSET', assetId: 'diner' })
+    expect(closed.player.cash).toBe(s.player.cash + 300)
+    expect(closed.player.shop).toBeNull()
+    expect(closed.player.plan).toMatchObject({ work: 8, shop: 0 })
+  })
+
+  test('純資産 = 現金 + 株 + 持ち家の評価額 + 店の残り価値（rules §15.5）', () => {
+    let s = calm('novaria', (x) => (x.player.cash = 6000))
+    s = act(s, { type: 'BUY_ASSET', assetId: 'home' })
+    s = act(s, { type: 'BUY_ASSET', assetId: 'diner' })
+    s = act(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 3 })
+    expect(netWorth(s)).toBe(s.player.cash + stockValue(s) + homePrice(s) + 300)
+  })
+})
+
+describe('株の取得額（rules §15.4）', () => {
+  test('買うと代金を足し、売ると平均法で減らし、全部売ると0', () => {
+    let s = calm('novaria', (x) => (x.player.cash = 10000))
+    s = act(s, { type: 'BUY_STOCK', industryId: 'energy', quantity: 10 })
+    const p1 = s.world.prices.energy
+    s.world.prices.energy = 137
+    s = act(s, { type: 'BUY_STOCK', industryId: 'energy', quantity: 5 })
+    const basis = 10 * p1 + 5 * 137
+    expect(s.player.costBasis.energy).toBe(basis)
+    expect(averageCost(s, 'energy')).toBe(basis / 15)
+    expect(unrealizedPnl(s, 'energy')).toBe(15 * 137 - basis)
+    s = act(s, { type: 'SELL_STOCK', industryId: 'energy', quantity: 4 })
+    expect(s.player.costBasis.energy).toBe(basis - Math.floor((basis * 4) / 15))
+    s = act(s, { type: 'SELL_STOCK', industryId: 'energy', quantity: 11 })
+    expect(s.player.costBasis.energy).toBe(0)
+    expect(averageCost(s, 'energy')).toBeNull()
+  })
+
+  test('配当は業種ごとに累計される', () => {
+    const s = calm('novaria', (x) => (x.player.holdings.consumer = 100))
+    const next = advance(s)
+    expect(next.player.dividendsReceived.consumer).toBe(next.lastReport!.dividends)
+  })
+})
+
+describe('宝くじ（rules §15.6）', () => {
+  test('掛け金は10・30・100、1ターン1回、現金から即時に引く', () => {
+    const s = calm('novaria', (x) => (x.player.cash = 500))
+    expect(errorCode(s, { type: 'BUY_LOTTERY', stake: 20 })).toBe('INVALID_STAKE')
+    const bought = act(s, { type: 'BUY_LOTTERY', stake: 30 })
+    expect(bought.player.cash).toBe(470)
+    expect(errorCode(bought, { type: 'BUY_LOTTERY', stake: 10 })).toBe('ALREADY_BOUGHT')
+    expect(errorCode(calm('novaria', (x) => (x.player.cash = 50)), { type: 'BUY_LOTTERY', stake: 100 })).toBe(
+      'INSUFFICIENT_CASH',
+    )
+    // The next turn can buy again
+    expect(errorCode(advance(decide(bought, 'passive')), { type: 'BUY_LOTTERY', stake: 10 })).not.toBe('ALREADY_BOUGHT')
+  })
+
+  test('期待値は掛け金の45%で、払い戻しは等級の倍率どおり（当たりは約12%）', () => {
+    const ev = LOTTERY_PRIZES.reduce((sum, p) => sum + p.probability * p.multiplier, 0)
+    expect(Math.abs(ev - 0.45)).toBeLessThan(1e-9)
+    expect(LOTTERY_EXPECTED_RETURN).toBe(0.45)
+    let wins = 0
+    const n = 1500
+    for (let i = 0; i < n; i++) {
+      const s = act(calm('novaria', (x) => (x.personalSeed = `lot-${i}`)), { type: 'BUY_LOTTERY', stake: 100 })
+      s.personalRng = new Rng(i * 7919 + 1).state
+      const next = advance(s)
+      const r = next.lastReport!.lottery!
+      expect([0, 50, 500, 5000, 100000]).toContain(r.payout)
+      if (r.payout > 0) wins++
+      expect(next.player.luck.lotteryWon).toBe(r.payout)
+      expect(next.player.luck.lotteryStaked).toBe(100)
+    }
+    expect(Math.abs(wins / n - 0.1222)).toBeLessThan(0.03)
+  })
+})
+
+describe('人生の出来事（rules §15.7）', () => {
+  test('大の確率は 5% + 3% × 前の大からの回数、上限30%', () => {
+    expect(bigEventChance(0)).toBeCloseTo(0.05)
+    expect(bigEventChance(4)).toBeCloseTo(0.17)
+    expect(bigEventChance(9)).toBeCloseTo(0.3)
+    expect(bigEventChance(20)).toBeCloseTo(0.3)
+  })
+
+  test('個人用乱数は毎ターン必ず8回だけ引く（行動・持ちもの・出来事に関係なく）', () => {
+    expect(PERSONAL_DRAWS_PER_TURN).toBe(8)
+    for (const seed of seeds.slice(0, 10)) {
+      let s = createGame(seed)
+      while (!s.finished) {
+        s = activeStrategy(s)
+        if (s.player.cash > 200) s = act(s, { type: 'BUY_LOTTERY', stake: 10 })
+        const before = new Rng(s.personalRng)
+        for (let i = 0; i < 8; i++) before.next()
+        s = advance(s)
+        expect(s.personalRng).toBe(before.state)
+      }
+    }
+  })
+
+  test('持ちもの・宝くじ・出来事の選択で、世界の系列は変わらない', () => {
+    const possessions = (s: GameState) => {
+      let next = activeStrategy(s)
+      for (const assetId of ['home', 'diner', 'pc']) {
+        const r = applyAction(next, { type: 'BUY_ASSET', assetId })
+        if (r.ok) next = r.state
+      }
+      const r = applyAction(next, { type: 'BUY_LOTTERY', stake: 10 })
+      return r.ok ? r.state : next
+    }
+    for (const seed of seeds.slice(0, 10)) {
+      const passive = worldTrace(createGame(seed, 'a'))
+      const active = worldTrace(createGame(seed, 'b'), possessions)
+      expect(active).toEqual(passive)
+    }
+  })
+
+  test('出来事は80歳到達の時間進行では起きず、起きたら選べる選択肢が必ず1つ以上ある', () => {
+    const seen = new Set<LifeEventId>()
+    for (const seed of seeds) {
+      let s = createGame(seed)
+      while (!s.finished) {
+        s = advance(decide(s, 'active'))
+        const d = s.player.decision
+        if (d?.kind === 'event') {
+          seen.add(d.eventId!)
+          expect(d.options.some((o) => o.available)).toBe(true)
+          expect(s.lastReport!.lifeEvent).toBe(d.eventId)
+        }
+      }
+      expect(s.player.decision).toBeNull()
+      expect(s.lastReport!.lifeEvent).toBeNull()
+    }
+    // Small and big events both show up in ordinary play
+    expect([...seen].some((id) => LIFE_EVENTS[id].size === 'small')).toBe(true)
+    expect([...seen].some((id) => LIFE_EVENTS[id].size === 'big')).toBe(true)
+  })
+
+  test('どの出来事のどの選択肢にも文面がある', () => {
+    for (const id of LIFE_EVENT_IDS) {
+      const text = LIFE_EVENT_TEXT[id]
+      expect(text.title.length).toBeGreaterThan(0)
+      for (const o of LIFE_EVENTS[id].options) expect(text.options[o.id]).toBeDefined()
+      expect(LIFE_EVENTS[id].options.some((o) => !o.requires)).toBe(true)
+    }
+  })
+
+  test('遺産：受け取ると+X、一部を家族に渡すと+X/2と人脈+10', () => {
+    const s = withEvent(calm('novaria', (x) => (x.age = 50)), 'inherit', 0.5)
+    const x = s.player.decision!.amount!
+    expect(x).toBe(Math.floor((800 + 0.5 * 700) / 10) * 10)
+    expect(choose(s, 'take').player.cash).toBe(s.player.cash + x)
+    const shared = choose(s, 'share')
+    expect(shared.player.cash).toBe(s.player.cash + Math.floor(x / 2))
+    expect(shared.player.network).toBe(s.player.network + 10)
+    expect(shared.player.decision).toBeNull()
+  })
+
+  test('入院で治療に専念すると現金−400、次の1ターンだけ仕事の稼ぎが半分', () => {
+    const base = calm('novaria')
+    const s = choose(withEvent(base, 'illness'), 'rest')
+    expect(s.player.cash).toBe(base.player.cash - 400)
+    const full = salaryAt(base, 'clerk', 0)
+    const first = advance(s)
+    expect(first.lastReport!.salary).toBe(Math.floor(full / 2) * 3)
+    first.player.decision = null
+    // The modifier is gone after one advance (study may have raised the clerk's salary meanwhile)
+    expect(first.player.modifiers).toEqual([])
+    expect(advance(first).lastReport!.salary).toBe(salaryAt(first, 'clerk', 0) * 3)
+  })
+
+  test('事故で早く戻ると、次の2ターンは学習が身につかない', () => {
+    let s = choose(withEvent(calm('novaria', (x) => (x.player.skills.finance = 9)), 'accident'), 'rush')
+    s = act(s, { type: 'SET_PLAN', plan: { work: 6, study: 4, network: 0, side: 0, shop: 0, studyFocus: 'finance' } })
+    for (const expected of [0, 0, 4]) {
+      const before = s.player.studyXp.finance
+      s = advance(s)
+      expect(s.player.studyXp.finance - before).toBe(expected)
+      s.player.decision = null
+    }
+  })
+
+  test('職場の人間関係：対人5未満では「話して収める」を選べず、我慢すると累計−8（0未満にならない）', () => {
+    const s = withEvent(calm('novaria', (x) => (x.player.careerPoints = 5)), 'workplace')
+    expect(errorCode(s, { type: 'RESOLVE_DECISION', optionId: 'talk' })).toBe('OPTION_UNAVAILABLE')
+    expect(choose(s, 'endure').player.careerPoints).toBe(0)
+  })
+
+  test('一緒に暮らすと生活費1.5倍、パートナーの収入が入り、65歳以降は年60', () => {
+    const dating = choose(withEvent(calm('verdia'), 'meet'), 'date')
+    expect(dating.player.partner).toMatchObject({ status: 'dating' })
+    const s = withEvent(dating, 'move_in', 0.4)
+    const x = s.player.decision!.amount!
+    expect(x).toBe(Math.floor((150 + 0.4 * 250) / 10) * 10)
+    const living = choose(s, 'live')
+    const next = advance(living)
+    expect(next.lastReport!.partnerIncome).toBe(x * 3)
+    expect(next.lastReport!.livingCost).toBe(Math.floor(200 * 1.2 * 1.5) * 3)
+    living.age = 65
+    expect(advance(living).lastReport!.partnerIncome).toBe(60 * 3)
+    expect(choose(s, 'part').player.partner).toBeNull()
+  })
+
+  test('起業の出資：払った額は3回目の時間進行で、隠れた乱数どおりに×6・×1.5・0で戻る', () => {
+    for (const [roll, multiplierTenths] of [[0.05, 60], [0.2, 15], [0.9, 0]] as const) {
+      const s = withEvent(calm('novaria', (x) => (x.player.cash = 2000)), 'startup_invite', 0.5, roll)
+      const x = s.player.decision!.amount!
+      expect(x).toBe(1000)
+      let t = choose(s, 'invest')
+      expect(t.player.cash).toBe(1000)
+      expect(JSON.stringify(investmentView(t))).not.toContain(String(roll))
+      for (let i = 0; i < 2; i++) {
+        t = advance(t)
+        expect(t.lastReport!.investment).toBeNull()
+        t.player.decision = null
+      }
+      t = advance(t)
+      expect(t.lastReport!.investment!.payout).toBe((x * multiplierTenths) / 10)
+      expect(t.player.investment).toBeNull()
+      expect(t.player.luck).toMatchObject({ invested: x, investReturned: (x * multiplierTenths) / 10 })
+    }
+  })
+
+  test('人脈50以上で出資すると、×6と×1.5の確率がそれぞれ+3%', () => {
+    const s = withEvent(calm('novaria', (x) => ((x.player.cash = 2000), (x.player.network = 50))), 'startup_invite')
+    expect(choose(s, 'invest').player.investment!.chances).toEqual({ big: 0.13, small: 0.28 })
+  })
+
+  test('家を譲る話：買うと現金−Xで持ち家。Xに足りなければ買えない', () => {
+    const s = withEvent(calm('novaria', (x) => (x.player.cash = 5000)), 'home_deal')
+    const x = s.player.decision!.amount!
+    expect(x).toBe(Math.floor((homePrice(s) * 7) / 10))
+    const bought = choose(s, 'buy')
+    expect(bought.player.cash).toBe(5000 - x)
+    expect(bought.player.home).not.toBeNull()
+    const poor = structuredClone(s)
+    poor.player.cash = x - 1
+    expect(errorCode(poor, { type: 'RESOLVE_DECISION', optionId: 'buy' })).toBe('INSUFFICIENT_CASH')
+  })
+
+  test('店を継ぐと現金−500で評判1.3の食堂を持つ。近くに大きな店ができて閉めると戻りがある', () => {
+    const s = choose(withEvent(calm('novaria', (x) => (x.player.cash = 800)), 'shop_offer'), 'take_over')
+    expect(s.player.cash).toBe(300)
+    expect(s.player.shop).toMatchObject({ shopId: 'diner', reputation: 1.3 })
+    const closed = choose(withEvent(s, 'competitor'), 'close')
+    expect(closed.player.shop).toBeNull()
+    expect(closed.player.cash).toBe(600)
+  })
+
+  test('家・店の評判2.0・一緒に暮らす、で中間目標に届く', () => {
+    let s = calm('novaria', (x) => (x.player.cash = 6000))
+    s = act(s, { type: 'BUY_ASSET', assetId: 'home' })
+    s = act(s, { type: 'BUY_ASSET', assetId: 'diner' })
+    s = act(s, { type: 'SET_PLAN', plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
+    s.player.shop!.reputation = 2
+    s.player.partner = { status: 'living', since: 20, income: 200 }
+    const ids = advance(s).milestones.map((m) => m.id)
+    expect(ids).toEqual(expect.arrayContaining(['home_owner', 'shop_fame', 'partner']))
   })
 })

@@ -49,7 +49,35 @@ export type MilestoneId =
   | 'waves_3'
   | 'dual_expert'
   | 'comeback'
-export type DecisionKind = 'layoff' | 'offer'
+  | 'home_owner'
+  | 'shop_fame'
+  | 'partner'
+export type DecisionKind = 'layoff' | 'offer' | 'event'
+/** Shop kinds (possessions spec §3). Data rows add more. */
+export type ShopId = 'diner'
+export type AssetId = 'home' | 'pc' | ShopId
+export type LifeEventId =
+  | 'bonus'
+  | 'meet'
+  | 'workplace'
+  | 'regulars'
+  | 'competitor'
+  | 'illness'
+  | 'accident'
+  | 'scam'
+  | 'care'
+  | 'inherit'
+  | 'side_hit'
+  | 'mentor'
+  | 'home_deal'
+  | 'shop_offer'
+  | 'move_in'
+  | 'startup_invite'
+  | 'big_inherit'
+  | 'mega_hit'
+export type LifeEventSize = 'small' | 'big' | 'mega'
+/** What a temporary modifier multiplies (possessions spec §7.2). */
+export type ModifierTarget = 'work' | 'study' | 'side'
 
 export type Skills = Record<SkillId, number>
 export type Prices = Record<IndustryId, number>
@@ -61,6 +89,8 @@ export interface Plan {
   study: number
   network: number
   side: number
+  /** Hours running the shop (0 without a shop). */
+  shop: number
   /** Skill that receives the study hours. */
   studyFocus: SkillId
 }
@@ -145,6 +175,13 @@ export interface TurnReport {
   promotedTo: number | null
   networkBefore: number
   networkAfter: number
+  /** Partner's income (or partner pension) for these 3 years. */
+  partnerIncome: number
+  shop: ShopReport | null
+  lottery: { stake: number; payout: number; prize: string | null } | null
+  investment: { amount: number; payout: number; multiplier: number } | null
+  /** Life event drawn at the end of this advance (waiting in `player.decision`), or null. */
+  lifeEvent: LifeEventId | null
   /**
    * Cash effect of active trends and shifts over these 3 years: actual minus the same turn with
    * every era multiplier at 1 (rules §12.1 「時代の影響」). Positive = the era helped.
@@ -203,12 +240,69 @@ export interface DecisionOption {
   jobId?: JobId
 }
 
-/** A life choice that blocks ADVANCE_TIME until resolved (rules §10.2). */
+/** A life choice that blocks ADVANCE_TIME until resolved (rules §10.3). */
 export interface PendingDecision {
   kind: DecisionKind
-  /** For offers: the job offered. For layoffs: the job lost. */
+  /** For offers: the best-paying job offered. For layoffs: the job lost. For events: the current job. */
   jobId: JobId
   options: DecisionOption[]
+  /** For life events: which event, and its amount X (0 when the event has none). */
+  eventId?: LifeEventId
+  amount?: number
+  /** Hidden roll drawn with the event (startup stake result). Never shown; use the query helpers for display. */
+  hiddenRoll?: number
+}
+
+export interface Modifier {
+  target: ModifierTarget
+  multiplier: number
+  /** Time advances left, including the next one. */
+  turnsLeft: number
+}
+
+export interface OwnedHome {
+  boughtAge: number
+  price: number
+}
+
+export interface OwnedShop {
+  shopId: ShopId
+  openedAge: number
+  /** 0.5〜2.0, one decimal. */
+  reputation: number
+}
+
+export interface Partner {
+  status: 'dating' | 'living'
+  /** Age at which the current status started. */
+  since: number
+  /** Partner's annual income while living together (fixed when moving in). */
+  income: number
+}
+
+/** A startup stake waiting for its result (possessions spec §7.4). `roll` is hidden from the UI. */
+export interface Investment {
+  amount: number
+  investedAge: number
+  turnsLeft: number
+  roll: number
+  /** Success chances (×6, ×1.5) fixed at investment time. */
+  chances: { big: number; small: number }
+}
+
+/** Shop statement for one time advance (possessions spec §3). */
+export interface ShopReport {
+  shopId: ShopId
+  hours: number
+  /** 3-year sales after materials, before fixed costs. */
+  sales: number
+  fixedCost: number
+  profit: number
+  reputationBefore: number
+  reputationAfter: number
+  /** Combined customer flow and the factors behind it. */
+  flow: number
+  flowFactors: { source: 'trend' | 'shift' | 'economy' | 'event'; id: string; multiplier: number }[]
 }
 
 /** One era the player lived through, for 「あなたが生きた時代」 (rules §12.5). */
@@ -269,6 +363,23 @@ export interface PlayerState {
   /** @deprecated always null since 0.02 (training is done with study hours). */
   pendingTraining: SkillId | null
   changedJobThisTurn: boolean
+  /** Sum of purchase prices (fees excluded) per industry; average-cost method on sale. */
+  costBasis: Holdings
+  /** Lifetime dividends received per industry (for the stock screen). */
+  dividendsReceived: Holdings
+  home: OwnedHome | null
+  /** Turns of PC use left (0 = none usable). */
+  pcTurnsLeft: number
+  shop: OwnedShop | null
+  partner: Partner | null
+  modifiers: Modifier[]
+  investment: Investment | null
+  /** Lottery stake bought this turn (0 = none). */
+  lotteryStake: number
+  /** Time advances since the last big life event. */
+  turnsSinceBigEvent: number
+  /** Lifetime luck record (possessions spec §6). */
+  luck: { lotteryStaked: number; lotteryWon: number; invested: number; investReturned: number }
 }
 
 export interface GameState {
@@ -299,7 +410,13 @@ export interface GameState {
 export type Action =
   | { type: 'BUY_STOCK'; industryId: string; quantity: number }
   | { type: 'SELL_STOCK'; industryId: string; quantity: number }
-  | { type: 'SET_PLAN'; plan: { work: number; study: number; network: number; side: number; studyFocus: string } }
+  | {
+      type: 'SET_PLAN'
+      plan: { work: number; study: number; network: number; side: number; shop?: number; studyFocus: string }
+    }
+  | { type: 'BUY_ASSET'; assetId: string }
+  | { type: 'SELL_ASSET'; assetId: string }
+  | { type: 'BUY_LOTTERY'; stake: number }
   | { type: 'CHANGE_JOB'; jobId: string }
   /** `jobId` picks the job when accepting an offer with several options. */
   | { type: 'RESOLVE_DECISION'; optionId: string; jobId?: string }
@@ -327,6 +444,13 @@ export type ErrorCode =
   | 'OPTION_UNAVAILABLE'
   | 'DECISION_PENDING'
   | 'DEPRECATED'
+  | 'SHOP_LOCKED'
+  | 'UNKNOWN_ASSET'
+  | 'ASSET_LIMIT'
+  | 'NOT_OWNED'
+  | 'NOT_SELLABLE'
+  | 'ALREADY_BOUGHT'
+  | 'INVALID_STAKE'
 
 export interface ActionError {
   code: ErrorCode

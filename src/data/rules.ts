@@ -29,7 +29,7 @@ export const INITIAL_SKILL_POINTS = 6
 export const TIME_PER_TURN = 10
 /** Work hours that earn exactly the base salary; more is overtime, less is part-time. */
 export const FULL_TIME_HOURS = 8
-export const DEFAULT_PLAN: Plan = { work: 8, study: 2, network: 0, side: 0, studyFocus: 'social' }
+export const DEFAULT_PLAN: Plan = { work: 8, study: 2, network: 0, side: 0, shop: 0, studyFocus: 'social' }
 /** Study XP needed for the next level = this × current level. */
 export const STUDY_XP_PER_LEVEL = 1
 
@@ -531,6 +531,9 @@ export const MILESTONES: Record<MilestoneId, { name: string }> = {
   waves_3: { name: '大きな波を3回当てた' },
   dual_expert: { name: '2つの能力が7以上' },
   comeback: { name: '失業前の年収に戻った' },
+  home_owner: { name: '家を持った' },
+  shop_fame: { name: '店の評判が2.0になった' },
+  partner: { name: '誰かと暮らし始めた' },
 }
 
 /** Titles per result axis (rules §12.4). The first entry whose condition holds is used. */

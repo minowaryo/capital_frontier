@@ -57,6 +57,31 @@ import {
   YEARS_PER_TURN,
   type EraEffect,
 } from '../data/rules.ts'
+import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from '../data/lifeEvents.ts'
+import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
+import {
+  BIG_EVENT_BASE,
+  BIG_EVENT_MAX,
+  BIG_EVENT_PER_TURN,
+  HOME_BASE_PRICE,
+  HOME_LIVING_MULTIPLIER,
+  HOME_SELL_FEE,
+  LOTTERY_PRIZES,
+  LOTTERY_STAKES,
+  MEGA_EVENT_SHARE,
+  PARTNER_LIVING_MULTIPLIER,
+  PARTNER_PENSION_PER_YEAR,
+  PC_PRICE,
+  PC_SIDE_MULTIPLIER,
+  PC_STUDY_XP,
+  PC_TURNS,
+  SHOPS,
+  SMALL_EVENT_CHANCE,
+  STARTUP_NETWORK_BONUS,
+  STARTUP_NETWORK_MIN,
+  STARTUP_OUTCOMES,
+  STARTUP_TURNS,
+} from '../data/possessions.ts'
 import { hashSeed, Rng } from './rng.ts'
 import type {
   Action,
@@ -73,14 +98,20 @@ import type {
   Holdings,
   IndustryId,
   JobId,
+  LifeEventId,
+  LifeEventSize,
   MilestoneId,
+  ModifierTarget,
   NewsItem,
+  OwnedShop,
   PendingDecision,
   Plan,
   PlayerState,
   PriceChange,
   Prices,
   ShiftId,
+  ShopId,
+  ShopReport,
   SkillId,
   Skills,
   TrendId,
@@ -192,8 +223,91 @@ export function stockValue(state: GameState): number {
   return INDUSTRY_IDS.reduce((sum, id) => sum + state.player.holdings[id] * state.world.prices[id], 0)
 }
 
+/** Net worth = cash + stocks + home value + shop's remaining value (rules §15.5). */
 export function netWorth(state: GameState): number {
-  return state.player.cash + stockValue(state)
+  return state.player.cash + stockValue(state) + (homeValue(state) ?? 0) + (shopValue(state) ?? 0)
+}
+
+/** Price of a home now: base × construction price / 100 × nation living-cost multiplier (rules §15.2). */
+export function homePrice(state: GameState): number {
+  return floorAmount(
+    (HOME_BASE_PRICE * state.world.prices.construction * NATIONS[state.world.nationId].livingCostMultiplier) / 100,
+  )
+}
+
+/** Value of the owned home (same formula as the price, at today's prices), or null without a home. */
+export function homeValue(state: GameState): number | null {
+  return state.player.home ? homePrice(state) : null
+}
+
+/** Cash received when selling the home: value minus the selling fee, floored. */
+export function homeSellValue(state: GameState): number | null {
+  const v = homeValue(state)
+  return v === null ? null : floorAmount(v * (1 - HOME_SELL_FEE))
+}
+
+/** Cash returned when closing the shop (opening cost × refund rate), or null without a shop. */
+export function shopValue(state: GameState): number | null {
+  const shop = state.player.shop
+  return shop ? floorAmount(SHOPS[shop.shopId].openingCost * SHOPS[shop.shopId].closeRefundRate) : null
+}
+
+/** Average purchase price per share, or null with no holdings (rules §15.4). */
+export function averageCost(state: GameState, industryId: IndustryId): number | null {
+  const held = state.player.holdings[industryId]
+  return held > 0 ? state.player.costBasis[industryId] / held : null
+}
+
+/** Valuation minus cost basis for an industry (rules §15.4). */
+export function unrealizedPnl(state: GameState, industryId: IndustryId): number {
+  return state.player.holdings[industryId] * state.world.prices[industryId] - state.player.costBasis[industryId]
+}
+
+/** The startup stake as the player may see it: never includes the hidden roll (rules §15.10). */
+export function investmentView(state: GameState): { amount: number; investedAge: number; yearsLeft: number } | null {
+  const inv = state.player.investment
+  return inv ? { amount: inv.amount, investedAge: inv.investedAge, yearsLeft: inv.turnsLeft * YEARS_PER_TURN } : null
+}
+
+/** Product of the active temporary modifiers for a target (rules §15.7.2). */
+export function modifierMultiplier(player: PlayerState, target: ModifierTarget): number {
+  return player.modifiers.filter((m) => m.target === target).reduce((acc, m) => acc * m.multiplier, 1)
+}
+
+/** Customer flow of a shop and its reasons: eras × recession × (1 + link × event modifier) (rules §15.3). */
+function shopFlow(state: GameState, shopId: ShopId, eventMods: Partial<Record<IndustryId, number>>) {
+  const def = SHOPS[shopId]
+  const factors: ShopReport['flowFactors'] = []
+  for (const era of activeEras(state.world)) {
+    const m = def.eraMultiplier[era.id]
+    if (m !== undefined && m !== 1) factors.push({ source: era.kind, id: era.id, multiplier: m })
+  }
+  if (state.world.economy === 'recession' && def.recessionMultiplier !== 1) {
+    factors.push({ source: 'economy', id: 'recession', multiplier: def.recessionMultiplier })
+  }
+  const mod = eventMods[def.industry] ?? 0
+  if (mod !== 0) factors.push({ source: 'event', id: def.industry, multiplier: 1 + def.industryLink * mod })
+  return { flow: factors.reduce((acc, f) => acc * f.multiplier, 1), factors }
+}
+
+/** Annual shop result for given hours, reputation and flow (rules §15.3). Profit may be negative. */
+function shopYear(state: GameState, shop: OwnedShop, hours: number, flow: number) {
+  const def = SHOPS[shop.shopId]
+  const sales = floorAmount(
+    hours * (def.salesPerHour + def.salesPerSkill * state.player.skills[def.skill]) * shop.reputation * flow,
+  )
+  return { sales, fixedCost: def.fixedCostPerYear, profit: sales - def.fixedCostPerYear }
+}
+
+/**
+ * Projected annual shop result for a plan under today's world (no event modifier), for the plan screen.
+ * Null without a shop.
+ */
+export function shopProjection(state: GameState, plan: Plan = state.player.plan) {
+  const shop = state.player.shop
+  if (!shop) return null
+  const { flow, factors } = shopFlow(state, shop.shopId, {})
+  return { ...shopYear(state, shop, plan.shop, flow), flow, flowFactors: factors }
 }
 
 export function isRetired(age: number): boolean {
@@ -247,9 +361,14 @@ export function annualSalary(state: GameState, jobId: JobId, skills: Skills = st
 function yearlyFlows(state: GameState, plan: Plan, fx: EraEffects) {
   const p = state.player
   const retired = isRetired(state.age)
-  const independent = p.jobId === 'independent'
-  const salary = retired ? 0 : floorAmount((rawSalary(state, p.jobId, p.rank, p.skills, fx) * plan.work) / FULL_TIME_HOURS)
-  const sideHours = plan.side + (independent && !retired ? plan.work : 0)
+  const independent = p.jobId === 'independent' && !retired
+  const workMod = modifierMultiplier(p, 'work')
+  const sideMod = modifierMultiplier(p, 'side')
+  const salary = retired
+    ? 0
+    : floorAmount((rawSalary(state, p.jobId, p.rank, p.skills, fx) * plan.work * workMod) / FULL_TIME_HOURS)
+  // Independent work hours count as side hours but follow the work modifier (rules §10.3, §15.7.2).
+  const sideHours = plan.side * sideMod + (independent ? plan.work * workMod : 0)
   const side =
     p.skills.tech < SIDE_MIN_TECH
       ? 0
@@ -257,17 +376,25 @@ function yearlyFlows(state: GameState, plan: Plan, fx: EraEffects) {
           sideHours *
             (SIDE_PER_HOUR_BASE + SIDE_PER_HOUR_PER_TECH * p.skills.tech) *
             fx.sideMultiplier *
-            (independent && !retired ? INDEPENDENT_SIDE_MULTIPLIER : 1),
+            (independent ? INDEPENDENT_SIDE_MULTIPLIER : 1) *
+            (p.pcTurnsLeft > 0 ? PC_SIDE_MULTIPLIER : 1),
         )
   const pension = retired ? floorAmount(PENSION_PER_YEAR * fx.pensionMultiplier) : 0
-  const living = floorAmount(LIVING_COST_PER_YEAR * NATIONS[state.world.nationId].livingCostMultiplier * fx.livingCostMultiplier)
-  return { salary, side, pension, living }
+  const living = floorAmount(
+    LIVING_COST_PER_YEAR *
+      NATIONS[state.world.nationId].livingCostMultiplier *
+      fx.livingCostMultiplier *
+      (p.home ? HOME_LIVING_MULTIPLIER : 1) *
+      (p.partner?.status === 'living' ? PARTNER_LIVING_MULTIPLIER : 1),
+  )
+  const partner = p.partner?.status === 'living' ? (retired ? PARTNER_PENSION_PER_YEAR : p.partner.income) : 0
+  return { salary, side, pension, living, partner }
 }
 
 /** Annual income for a plan: salary or pension, plus side business (independent work counts as side). */
 export function annualIncome(state: GameState, plan: Plan = state.player.plan) {
   const f = yearlyFlows(state, plan, eraEffects(state))
-  return { salary: f.salary, pension: f.pension, side: f.side }
+  return { salary: f.salary, pension: f.pension, side: f.side, partner: f.partner }
 }
 
 /** Annual side-business income for a plan (rules §5.3). */
@@ -467,6 +594,17 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
       peakRankJobId: 'clerk',
       pendingTraining: null,
       changedJobThisTurn: false,
+      costBasis: { tech: 0, energy: 0, construction: 0, consumer: 0 },
+      dividendsReceived: { tech: 0, energy: 0, construction: 0, consumer: 0 },
+      home: null,
+      pcTurnsLeft: 0,
+      shop: null,
+      partner: null,
+      modifiers: [],
+      investment: null,
+      lotteryStake: 0,
+      turnsSinceBigEvent: 0,
+      luck: { lotteryStaked: 0, lotteryWon: 0, invested: 0, investReturned: 0 },
     },
     news: [],
     lastReport: null,
@@ -525,6 +663,12 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       return sellStock(state, action.industryId, action.quantity)
     case 'SET_PLAN':
       return setPlan(state, action.plan)
+    case 'BUY_ASSET':
+      return buyAsset(state, action.assetId)
+    case 'SELL_ASSET':
+      return sellAsset(state, action.assetId)
+    case 'BUY_LOTTERY':
+      return buyLottery(state, action.stake)
     case 'CHANGE_JOB':
       return changeJob(state, action.jobId)
     case 'RESOLVE_DECISION':
@@ -547,6 +691,7 @@ function buyStock(state: GameState, industryId: string, quantity: number): Actio
   const next = structuredClone(state)
   next.player.cash -= cost
   next.player.holdings[industryId] += quantity
+  next.player.costBasis[industryId] += state.world.prices[industryId] * quantity
   return { ok: true, state: next }
 }
 
@@ -557,16 +702,20 @@ function sellStock(state: GameState, industryId: string, quantity: number): Acti
     return fail('INSUFFICIENT_HOLDINGS', `保有は${num(state.player.holdings[industryId])}株です`)
   }
   const next = structuredClone(state)
+  const held = state.player.holdings[industryId]
   next.player.cash += state.world.prices[industryId] * quantity - tradeFee(state, industryId, quantity)
   next.player.holdings[industryId] -= quantity
+  // Average-cost method; selling everything leaves 0 (rules §15.4).
+  next.player.costBasis[industryId] -= Math.floor((state.player.costBasis[industryId] * quantity) / held)
   return { ok: true, state: next }
 }
 
 function setPlan(
   state: GameState,
-  plan: { work: number; study: number; network: number; side: number; studyFocus: string },
+  plan: { work: number; study: number; network: number; side: number; shop?: number; studyFocus: string },
 ): ActionResult {
-  const hours = [plan.work, plan.study, plan.network, plan.side]
+  const shop = plan.shop ?? 0
+  const hours = [plan.work, plan.study, plan.network, plan.side, shop]
   if (!hours.every(isHours)) return fail('INVALID_PLAN', '時間は0以上の整数で配分してください')
   const total = hours.reduce((a, b) => a + b, 0)
   if (total !== TIME_PER_TURN) return fail('INVALID_PLAN', `時間の合計を${TIME_PER_TURN}にしてください（今は${total}）`)
@@ -574,8 +723,92 @@ function setPlan(
   if (plan.side > 0 && state.player.skills.tech < SIDE_MIN_TECH) {
     return fail('SIDE_LOCKED', `副業には技術${SIDE_MIN_TECH}以上が必要です`)
   }
+  if (shop > 0 && !state.player.shop) return fail('SHOP_LOCKED', '店の時間は、店を持っているときだけ使えます')
   const next = structuredClone(state)
-  next.player.plan = { work: plan.work, study: plan.study, network: plan.network, side: plan.side, studyFocus: plan.studyFocus }
+  next.player.plan = {
+    work: plan.work,
+    study: plan.study,
+    network: plan.network,
+    side: plan.side,
+    shop,
+    studyFocus: plan.studyFocus,
+  }
+  return { ok: true, state: next }
+}
+
+const isShop = (id: string): id is ShopId => Object.hasOwn(SHOPS, id)
+
+function buyAsset(state: GameState, assetId: string): ActionResult {
+  if (state.player.decision) return fail('DECISION_PENDING', '先に人生の選択をしてください')
+  const p = state.player
+  let cost: number
+  if (assetId === 'home') {
+    if (p.home) return fail('ASSET_LIMIT', '持ち家はすでにあります')
+    cost = homePrice(state)
+  } else if (assetId === 'pc') {
+    if (p.pcTurnsLeft > 0) return fail('ASSET_LIMIT', '仕事用PCはまだ使えます')
+    cost = PC_PRICE
+  } else if (isShop(assetId)) {
+    if (p.shop) return fail('ASSET_LIMIT', '店は1軒までです')
+    cost = SHOPS[assetId].openingCost
+  } else {
+    return fail('UNKNOWN_ASSET', '存在しない持ちものです')
+  }
+  if (cost > p.cash) return fail('INSUFFICIENT_CASH', `現金が足りません（あと${num(cost - Math.max(0, p.cash))}万Cr）`)
+  const next = structuredClone(state)
+  const np = next.player
+  np.cash -= cost
+  if (assetId === 'home') {
+    np.home = { boughtAge: state.age, price: cost }
+    next.lifeLog.push({ age: state.age, text: `${num(cost)}万Crで家を買った` })
+  } else if (assetId === 'pc') {
+    np.pcTurnsLeft = PC_TURNS
+  } else if (isShop(assetId)) {
+    np.shop = { shopId: assetId, openedAge: state.age, reputation: SHOPS[assetId].reputation.start }
+    next.lifeLog.push({ age: state.age, text: `${SHOPS[assetId].name}を開いた` })
+  }
+  return { ok: true, state: next }
+}
+
+function sellAsset(state: GameState, assetId: string): ActionResult {
+  if (state.player.decision) return fail('DECISION_PENDING', '先に人生の選択をしてください')
+  const p = state.player
+  if (assetId === 'pc') return fail('NOT_SELLABLE', '仕事用PCは売れません')
+  if (assetId !== 'home' && !isShop(assetId)) return fail('UNKNOWN_ASSET', '存在しない持ちものです')
+  if (assetId === 'home' ? !p.home : p.shop?.shopId !== assetId) return fail('NOT_OWNED', '持っていません')
+  const next = structuredClone(state)
+  if (assetId === 'home') {
+    const value = homeSellValue(state)!
+    next.player.cash += value
+    next.player.home = null
+    next.lifeLog.push({ age: state.age, text: `家を${num(value)}万Crで売った` })
+  } else {
+    closeShop(next)
+  }
+  return { ok: true, state: next }
+}
+
+/** Closes the shop: refund, shop hours move to work (rules §15.1, §15.2). Mutates `state`. */
+function closeShop(state: GameState) {
+  const p = state.player
+  if (!p.shop) return
+  const def = SHOPS[p.shop.shopId]
+  p.cash += shopValue(state)!
+  p.plan = { ...p.plan, work: p.plan.work + p.plan.shop, shop: 0 }
+  p.shop = null
+  state.lifeLog.push({ age: state.age, text: `${def.name}を閉めた` })
+}
+
+function buyLottery(state: GameState, stake: number): ActionResult {
+  if (!LOTTERY_STAKES.includes(stake)) {
+    return fail('INVALID_STAKE', `掛け金は${LOTTERY_STAKES.join('・')}万Crから選んでください`)
+  }
+  if (state.player.lotteryStake > 0) return fail('ALREADY_BOUGHT', '宝くじは1ターンに1回までです')
+  if (stake > state.player.cash) return fail('INSUFFICIENT_CASH', '現金が足りません')
+  const next = structuredClone(state)
+  next.player.cash -= stake
+  next.player.lotteryStake = stake
+  next.player.luck.lotteryStaked += stake
   return { ok: true, state: next }
 }
 
@@ -611,6 +844,7 @@ function resolveDecision(state: GameState, optionId: string, jobId: string | und
   const option = jobId === undefined ? (matches.length === 1 ? matches[0] : null) : matches.find((o) => o.jobId === jobId)
   if (!option) return fail('UNKNOWN_OPTION', jobId === undefined ? '移る職を選んでください' : 'その職は選べません')
   if (!option.available) return fail('OPTION_UNAVAILABLE', 'その選択肢は条件を満たしていません')
+  if (decision.kind === 'event') return resolveLifeEvent(state, decision, optionId)
 
   const next = structuredClone(state)
   const p = next.player
@@ -650,6 +884,155 @@ function resolveDecision(state: GameState, optionId: string, jobId: string | und
   return { ok: true, state: next }
 }
 
+/** Plain facts about the player for life event conditions and amounts (rules §15.7). */
+function eventContext(state: GameState): EventContext {
+  const p = state.player
+  return {
+    age: state.age,
+    isCompany: isCompanyJob(p.jobId),
+    plan: p.plan,
+    network: p.network,
+    cash: p.cash,
+    skills: p.skills,
+    hasHome: p.home !== null,
+    hasShop: p.shop !== null,
+    partner: p.partner,
+    partnerTurns: p.partner ? Math.floor((state.age - p.partner.since) / YEARS_PER_TURN) : 0,
+    investing: p.investment !== null,
+    homePrice: homePrice(state),
+    annualSalary: isCompanyJob(p.jobId) && !isRetired(state.age) ? salaryAt(state, p.jobId, p.rank) : 0,
+  }
+}
+
+/** Effects that spend cash by choice; they are refused when the cash is no longer there. */
+function choiceCost(effect: EventEffect, x: number): number {
+  switch (effect.kind) {
+    case 'buyHomeX':
+    case 'invest':
+      return x
+    case 'openShop':
+      return effect.cost
+    default:
+      return 0
+  }
+}
+
+function resolveLifeEvent(state: GameState, decision: PendingDecision, optionId: string): ActionResult {
+  const eventId = decision.eventId!
+  const def = LIFE_EVENTS[eventId]
+  const effects = def.options.find((o) => o.id === optionId)!.effects
+  const x = decision.amount ?? 0
+  const cost = effects.reduce((sum, e) => sum + choiceCost(e, x), 0)
+  if (cost > 0 && cost > state.player.cash) {
+    return fail('INSUFFICIENT_CASH', `現金が足りません（あと${num(cost - Math.max(0, state.player.cash))}万Cr）`)
+  }
+
+  const next = structuredClone(state)
+  const p = next.player
+  const age = state.age
+  const text = LIFE_EVENT_TEXT[eventId]
+  next.lifeLog.push({ age, text: `${text.title}：${text.options[optionId]?.label ?? optionId}` })
+  for (const e of effects) applyEventEffect(next, e, x, decision.hiddenRoll ?? 0)
+  p.decision = null
+  return { ok: true, state: next }
+}
+
+/** Applies one life event effect to `state` (mutates it). `x` is the event's amount X. */
+function applyEventEffect(state: GameState, e: EventEffect, x: number, hiddenRoll: number) {
+  const p = state.player
+  const age = state.age
+  switch (e.kind) {
+    case 'cash':
+      p.cash += e.amount
+      break
+    case 'cashX':
+      p.cash += floorAmount(e.factor * x)
+      break
+    case 'xp':
+      gainStudyXp(state, e.amount)
+      break
+    case 'network':
+      p.network = clamp(p.network + e.amount, 0, NETWORK_MAX)
+      break
+    case 'reputation':
+      if (p.shop) p.shop.reputation = clampReputation(p.shop.shopId, p.shop.reputation + e.amount)
+      break
+    case 'careerPoints':
+      p.careerPoints = Math.max(0, p.careerPoints + e.amount)
+      break
+    case 'modifier':
+      p.modifiers.push({ target: e.target, multiplier: e.multiplier, turnsLeft: e.turns })
+      break
+    case 'skillUp': {
+      const focus = p.plan.studyFocus
+      p.skills[focus] = Math.min(SKILL_MAX, p.skills[focus] + e.amount)
+      if (p.skills[focus] >= SKILL_MAX) p.studyXp[focus] = 0
+      break
+    }
+    case 'partner':
+      if (e.status === 'none') {
+        p.partner = null
+      } else {
+        p.partner = { status: e.status, since: age, income: e.status === 'living' ? x : 0 }
+      }
+      break
+    case 'buyHomeX':
+      p.cash -= x
+      p.home = { boughtAge: age, price: x }
+      break
+    case 'openShop':
+      p.cash -= e.cost
+      p.shop = { shopId: e.shopId, openedAge: age, reputation: e.reputation }
+      break
+    case 'closeShop':
+      closeShop(state)
+      break
+    case 'independent':
+      p.jobId = 'independent'
+      p.rank = 0
+      p.careerPoints = 0
+      p.changedJobThisTurn = true
+      break
+    case 'invest': {
+      const bonus = p.network >= STARTUP_NETWORK_MIN ? STARTUP_NETWORK_BONUS : 0
+      p.cash -= x
+      p.luck.invested += x
+      p.investment = {
+        amount: x,
+        investedAge: age,
+        turnsLeft: STARTUP_TURNS,
+        roll: hiddenRoll,
+        chances: { big: STARTUP_OUTCOMES.big.chance + bonus, small: STARTUP_OUTCOMES.small.chance + bonus },
+      }
+      break
+    }
+    case 'sellSide':
+      p.cash += floorAmount(sideAnnualIncome(state) * e.factor)
+      break
+  }
+}
+
+/** Reputation kept in range and to one decimal (avoids float drift). */
+function clampReputation(shopId: ShopId, value: number): number {
+  const r = SHOPS[shopId].reputation
+  return clamp(Math.round(value * 10) / 10, r.min, r.max)
+}
+
+/** Adds study XP to the study focus and levels it up on the spot (rules §4.2). Returns the levels gained. */
+function gainStudyXp(state: GameState, xp: number): number {
+  const p = state.player
+  const focus = p.plan.studyFocus
+  let ups = 0
+  p.studyXp[focus] += xp
+  while (p.skills[focus] < SKILL_MAX && p.studyXp[focus] >= studyXpNeeded(p.skills[focus])) {
+    p.studyXp[focus] -= studyXpNeeded(p.skills[focus])
+    p.skills[focus] += 1
+    ups += 1
+  }
+  if (p.skills[focus] >= SKILL_MAX) p.studyXp[focus] = 0
+  return ups
+}
+
 // ---------------------------------------------------------------------------
 // Time advancement (rules §8, fixed order)
 // ---------------------------------------------------------------------------
@@ -665,6 +1048,8 @@ function advanceTime(state: GameState): GameState {
   const economyBefore = world.economy
   const networkBefore = player.network
   const news: NewsItem[] = []
+  // The personal stream is drawn a fixed number of times every turn, used or not (rules §15.7.1).
+  const rolls = drawPersonalRolls(personal)
 
   // 1. Confirm the plan for these 3 years.
   const plan = player.plan
@@ -676,11 +1061,16 @@ function advanceTime(state: GameState): GameState {
   const salary = flows.salary * YEARS_PER_TURN
   const pension = flows.pension * YEARS_PER_TURN
   const sideIncome = flows.side * YEARS_PER_TURN
+  const partnerIncome = flows.partner * YEARS_PER_TURN
   let dividends = 0
   for (const id of INDUSTRY_IDS) {
-    dividends += floorAmount(player.holdings[id] * world.prices[id] * INDUSTRIES[id].dividendYield)
+    const d = floorAmount(player.holdings[id] * world.prices[id] * INDUSTRIES[id].dividendYield)
+    player.dividendsReceived[id] += d
+    dividends += d
   }
-  player.cash += salary + pension + sideIncome + dividends
+  player.cash += salary + pension + sideIncome + dividends + partnerIncome
+  const lottery = settleLottery(next, rolls.lottery)
+  const investment = settleInvestment(next, toAge)
   const livingCost = flows.living * YEARS_PER_TURN
   player.cash -= livingCost
   const interest = player.cash < 0 ? floorAmount(-player.cash * DEBT_INTEREST_RATE) : 0
@@ -695,15 +1085,12 @@ function advanceTime(state: GameState): GameState {
   }
 
   // 4. Growth: study, network, career (one rank per turn at most).
-  const skillUps: SkillId[] = []
   const focus = plan.studyFocus
-  player.studyXp[focus] += plan.study * (player.retraining ? 2 : 1)
-  while (player.skills[focus] < SKILL_MAX && player.studyXp[focus] >= studyXpNeeded(player.skills[focus])) {
-    player.studyXp[focus] -= studyXpNeeded(player.skills[focus])
-    player.skills[focus] += 1
-    skillUps.push(focus)
-  }
-  if (player.skills[focus] >= SKILL_MAX) player.studyXp[focus] = 0
+  const studyXp = floorAmount(
+    (plan.study * (player.retraining ? 2 : 1) + (player.pcTurnsLeft > 0 ? PC_STUDY_XP : 0)) *
+      modifierMultiplier(player, 'study'),
+  )
+  const skillUps: SkillId[] = Array.from({ length: gainStudyXp(next, studyXp) }, () => focus)
   if (skillUps.length > 0) {
     next.lifeLog.push({ age: fromAge, text: `${SKILLS[focus].name}を学び、${player.skills[focus]} になった` })
   }
@@ -724,6 +1111,12 @@ function advanceTime(state: GameState): GameState {
       }
       next.lifeLog.push({ age: toAge, text: `${JOBS[player.jobId].name}で${r.name}に昇進した` })
     }
+  }
+  const reputationBefore = player.shop?.reputation ?? 0
+  if (player.shop) {
+    const r = SHOPS[player.shop.shopId].reputation
+    const delta = plan.shop >= r.growHours ? r.step : plan.shop <= r.shrinkHours ? -r.step : 0
+    player.shop.reputation = clampReputation(player.shop.shopId, player.shop.reputation + delta)
   }
 
   // 5. Economy transition; age trends (a trend may start its follow-up); advance shift stages.
@@ -832,9 +1225,27 @@ function advanceTime(state: GameState): GameState {
     })
   }
 
-  // 8. Personal events (personal stream, always two draws): layoff first, then an offer (rules §10.3).
-  const layoffRoll = personal.next()
-  const offerRoll = personal.next()
+  // After 7: shop profit under this turn's world (eras, economy, resolved events) (rules §15.8).
+  let shopReport: ShopReport | null = null
+  if (player.shop) {
+    const { flow, factors } = shopFlow(next, player.shop.shopId, eventMods)
+    const year = shopYear(next, player.shop, plan.shop, flow)
+    shopReport = {
+      shopId: player.shop.shopId,
+      hours: plan.shop,
+      sales: year.sales * YEARS_PER_TURN,
+      fixedCost: year.fixedCost * YEARS_PER_TURN,
+      profit: year.profit * YEARS_PER_TURN,
+      reputationBefore,
+      reputationAfter: player.shop.reputation,
+      flow,
+      flowFactors: factors,
+    }
+    player.cash += shopReport.profit
+  }
+
+  // 8. Personal events: layoff first, then an offer (rules §10.3), then a life event (rules §15.7).
+  const { layoff: layoffRoll, offer: offerRoll } = rolls
   if (!isRetired(toAge) && toAge < END_AGE && isCompanyJob(player.jobId) && !player.retraining) {
     // Eras and recession overlap by taking the max (rules §10.3).
     const risk = Math.max(
@@ -868,6 +1279,20 @@ function advanceTime(state: GameState): GameState {
       news.push({ kind: 'personal', text: '知人の紹介で、引き抜きの誘いが来た' })
     }
   }
+  let lifeEvent: LifeEventId | null = null
+  if (!player.decision && toAge < END_AGE) {
+    next.age = toAge // conditions and amounts read the age the player reaches
+    const drawn = drawLifeEvent(next, rolls)
+    next.age = fromAge
+    if (drawn) {
+      lifeEvent = drawn.eventId
+      player.decision = drawn
+      const x = drawn.amount ?? 0
+      news.push({ kind: 'personal', text: LIFE_EVENT_TEXT[drawn.eventId].body(x) })
+    }
+  }
+  const size = lifeEvent ? LIFE_EVENTS[lifeEvent].size : null
+  player.turnsSinceBigEvent = size === 'big' || size === 'mega' ? 0 : player.turnsSinceBigEvent + 1
 
   // 9. Next omen: only events whose outcome can still come out before 80 (rules §10).
   if (toAge < END_AGE) news.push(...drawOmen(world, player, rng, toAge, false))
@@ -876,6 +1301,12 @@ function advanceTime(state: GameState): GameState {
   next.age = toAge
   player.pendingTraining = null
   player.changedJobThisTurn = false
+  player.lotteryStake = 0
+  player.modifiers = player.modifiers
+    .map((m) => ({ ...m, turnsLeft: m.turnsLeft - 1 }))
+    .filter((m) => m.turnsLeft > 0)
+  player.pcTurnsLeft = Math.max(0, player.pcTurnsLeft - 1)
+  if (player.investment) player.investment.turnsLeft -= 1
   if (player.retraining) {
     player.retraining = false
     player.jobId = 'clerk'
@@ -914,6 +1345,11 @@ function advanceTime(state: GameState): GameState {
     promotedTo,
     networkBefore,
     networkAfter: player.network,
+    partnerIncome,
+    shop: shopReport,
+    lottery,
+    investment,
+    lifeEvent,
     eraImpact,
     economyBefore,
     economyAfter: world.economy,
@@ -923,6 +1359,140 @@ function advanceTime(state: GameState): GameState {
     netWorthAfter: netWorth(next),
   }
   return next
+}
+
+interface PersonalRolls {
+  layoff: number
+  offer: number
+  eventSize: number
+  eventPick: number
+  eventAmount: number
+  hidden: number
+  lottery: number
+  propose: number
+}
+
+/** Personal draws per time advance, always in this order (rules §15.7.1). */
+export const PERSONAL_DRAWS_PER_TURN = 8
+
+function drawPersonalRolls(personal: Rng): PersonalRolls {
+  return {
+    layoff: personal.next(),
+    offer: personal.next(),
+    eventSize: personal.next(),
+    eventPick: personal.next(),
+    eventAmount: personal.next(),
+    hidden: personal.next(),
+    lottery: personal.next(),
+    propose: personal.next(),
+  }
+}
+
+/** Pays out this turn's lottery ticket at step 2 (rules §15.6). Mutates `state`. */
+function settleLottery(state: GameState, roll: number) {
+  const p = state.player
+  const stake = p.lotteryStake
+  if (stake <= 0) return null
+  let edge = 0
+  for (const prize of LOTTERY_PRIZES) {
+    edge += prize.probability
+    if (roll < edge) {
+      const payout = floorAmount(stake * prize.multiplier)
+      p.cash += payout
+      p.luck.lotteryWon += payout
+      if (prize.multiplier >= 5) state.lifeLog.push({ age: state.age, text: `宝くじの${prize.name}が当たった（${num(payout)}万Cr）` })
+      return { stake, payout, prize: prize.name }
+    }
+  }
+  return { stake, payout: 0, prize: null }
+}
+
+/** Resolves a startup stake on its last advance, at step 2 (rules §15.7.4). Mutates `state`. */
+function settleInvestment(state: GameState, age: number) {
+  const p = state.player
+  const inv = p.investment
+  if (!inv || inv.turnsLeft > 1) return null
+  const multiplier =
+    inv.roll < inv.chances.big
+      ? STARTUP_OUTCOMES.big.multiplier
+      : inv.roll < inv.chances.big + inv.chances.small
+        ? STARTUP_OUTCOMES.small.multiplier
+        : 0
+  const payout = floorAmount(inv.amount * multiplier)
+  p.cash += payout
+  p.luck.investReturned += payout
+  p.investment = null
+  state.lifeLog.push({
+    age,
+    text:
+      multiplier === 0
+        ? `${inv.investedAge}歳で出資した会社は、うまくいかなかった`
+        : `${inv.investedAge}歳で出資した会社が${multiplier >= STARTUP_OUTCOMES.big.multiplier ? '大きく育ち' : '育ち'}、${num(payout)}万Crが戻った`,
+  })
+  return { amount: inv.amount, payout, multiplier }
+}
+
+/** Chance of a big life event this turn: base + per turn since the last one, capped (rules §15.7.1). */
+export function bigEventChance(turnsSinceBigEvent: number): number {
+  return Math.min(BIG_EVENT_MAX, BIG_EVENT_BASE + BIG_EVENT_PER_TURN * turnsSinceBigEvent)
+}
+
+/** Weight of a life event among its candidates (base 1; regions, flags and habits multiply it, rules §15.11–12). */
+function lifeEventWeight(_state: GameState, _eventId: LifeEventId): number {
+  return 1
+}
+
+/** Picks an index by weight with a given roll in [0, 1). */
+function pickWeighted(weights: readonly number[], roll: number): number {
+  const total = weights.reduce((a, b) => a + b, 0)
+  let r = roll * total
+  for (let i = 0; i < weights.length; i++) {
+    if (r < weights[i]) return i
+    r -= weights[i]
+  }
+  return weights.length - 1
+}
+
+/**
+ * Draws the life event for this advance from the fixed rolls (rules §15.7.1).
+ * One size roll: [0, big×mega share) mega, [.., big) big, then small with 40% of the rest.
+ * Mega falls back to big when no mega event qualifies.
+ */
+function drawLifeEvent(state: GameState, rolls: PersonalRolls): (PendingDecision & { eventId: LifeEventId }) | null {
+  const big = bigEventChance(state.player.turnsSinceBigEvent)
+  const r = rolls.eventSize
+  const sizes: LifeEventSize[] =
+    r < big * MEGA_EVENT_SHARE ? ['mega', 'big'] : r < big ? ['big'] : r < big + (1 - big) * SMALL_EVENT_CHANCE ? ['small'] : []
+  const ctx = eventContext(state)
+  for (const size of sizes) {
+    const candidates = LIFE_EVENT_IDS.filter((id) => LIFE_EVENTS[id].size === size && LIFE_EVENTS[id].condition(ctx))
+    const weights = candidates.map((id) => lifeEventWeight(state, id))
+    if (candidates.length === 0 || weights.every((w) => w <= 0)) continue
+    return lifeEventDecision(state, candidates[pickWeighted(weights, rolls.eventPick)], rolls.eventAmount, rolls.hidden)
+  }
+  return null
+}
+
+/**
+ * The pending decision for a life event in the given state: amount X from `amountRoll`,
+ * options marked available by their conditions (rules §15.7). Exported for tests and tools.
+ */
+export function lifeEventDecision(
+  state: GameState,
+  eventId: LifeEventId,
+  amountRoll: number,
+  hiddenRoll: number,
+): PendingDecision & { eventId: LifeEventId } {
+  const def = LIFE_EVENTS[eventId]
+  const ctx = eventContext(state)
+  return {
+    kind: 'event',
+    jobId: state.player.jobId,
+    eventId,
+    amount: def.amount ? def.amount(ctx, amountRoll) : 0,
+    hiddenRoll,
+    options: def.options.map((o) => ({ id: o.id, available: o.requires ? o.requires(ctx) : true })),
+  }
 }
 
 /** 3-year cash difference between the given flows and the same turn with no era at all. */
@@ -1047,6 +1617,9 @@ function checkMilestones(
       'comeback',
       p.preLayoffIncome !== null && p.jobId !== 'unemployed' && income.salary + income.side >= p.preLayoffIncome,
     ],
+    ['home_owner', p.home !== null],
+    ['shop_fame', p.shop !== null && p.shop.reputation >= SHOPS[p.shop.shopId].reputation.max],
+    ['partner', p.partner?.status === 'living'],
   ]
   for (const [id, ok] of reached) {
     if (ok && !state.milestones.some((m) => m.id === id)) state.milestones.push({ id, age: state.age })

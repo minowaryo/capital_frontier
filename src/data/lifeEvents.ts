@@ -1,0 +1,254 @@
+// Life event mechanics (possessions spec §7.5). Wording lives in lifeEventText.ts.
+import type { LifeEventId, LifeEventSize, ModifierTarget, Partner, Plan, ShopId, Skills } from '../engine/types.ts'
+
+/** Plain facts about the player the engine passes to conditions and amounts. */
+export interface EventContext {
+  age: number
+  /** In one of the six company jobs. */
+  isCompany: boolean
+  plan: Plan
+  network: number
+  cash: number
+  skills: Skills
+  hasHome: boolean
+  hasShop: boolean
+  partner: Partner | null
+  /** Time advances since the partner status started. */
+  partnerTurns: number
+  investing: boolean
+  homePrice: number
+  /** Full-time annual salary in the current job (0 if not employed). */
+  annualSalary: number
+}
+
+export type EventEffect =
+  | { kind: 'cash'; amount: number }
+  /** factor × the event's amount X (negative to pay). */
+  | { kind: 'cashX'; factor: number }
+  | { kind: 'xp'; amount: number }
+  | { kind: 'network'; amount: number }
+  | { kind: 'reputation'; amount: number }
+  | { kind: 'careerPoints'; amount: number }
+  | { kind: 'modifier'; target: ModifierTarget; multiplier: number; turns: number }
+  /** Raises the study-focus skill (capped at 10). */
+  | { kind: 'skillUp'; amount: number }
+  /** 'living' uses X as the partner's income. */
+  | { kind: 'partner'; status: 'dating' | 'living' | 'none' }
+  /** Pay X and own a home. */
+  | { kind: 'buyHomeX' }
+  | { kind: 'openShop'; shopId: ShopId; cost: number; reputation: number }
+  | { kind: 'closeShop' }
+  | { kind: 'independent' }
+  /** Pay X as a startup stake. */
+  | { kind: 'invest' }
+  /** Cash + side annual income × factor. */
+  | { kind: 'sellSide'; factor: number }
+
+export interface LifeOptionDef {
+  id: string
+  /** Extra condition (★) to choose this option; options without one are always available. */
+  requires?: (c: EventContext) => boolean
+  effects: EventEffect[]
+}
+
+export interface LifeEventDef {
+  size: LifeEventSize
+  tone: 'good' | 'bad'
+  condition: (c: EventContext) => boolean
+  /** The amount X shown with the event, from the amount roll in [0, 1). */
+  amount?: (c: EventContext, roll: number) => number
+  options: LifeOptionDef[]
+}
+
+/** X in [min, max], floored to tens. */
+const range = (min: number, max: number) => (_: EventContext, roll: number) =>
+  Math.floor((min + roll * (max - min)) / 10) * 10
+
+const under65 = (c: EventContext) => c.age < 65
+
+export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
+  // --- small ---
+  bonus: {
+    size: 'small',
+    tone: 'good',
+    condition: (c) => c.isCompany && under65(c),
+    amount: (c) => Math.floor(c.annualSalary * 0.3),
+    options: [
+      { id: 'save', effects: [{ kind: 'cashX', factor: 1 }] },
+      { id: 'study', effects: [{ kind: 'cashX', factor: 0.5 }, { kind: 'xp', amount: 3 }] },
+    ],
+  },
+  meet: {
+    size: 'small',
+    tone: 'good',
+    condition: (c) => c.partner === null && c.age < 60,
+    options: [
+      { id: 'date', effects: [{ kind: 'partner', status: 'dating' }] },
+      { id: 'friends', effects: [{ kind: 'network', amount: 3 }] },
+    ],
+  },
+  workplace: {
+    size: 'small',
+    tone: 'bad',
+    condition: (c) => c.isCompany && under65(c),
+    options: [
+      { id: 'endure', effects: [{ kind: 'careerPoints', amount: -8 }] },
+      { id: 'talk', requires: (c) => c.skills.social >= 5, effects: [{ kind: 'network', amount: 3 }] },
+    ],
+  },
+  regulars: {
+    size: 'small',
+    tone: 'good',
+    condition: (c) => c.hasShop,
+    options: [
+      { id: 'cherish', effects: [{ kind: 'cash', amount: -50 }, { kind: 'reputation', amount: 0.3 }] },
+      { id: 'usual', effects: [{ kind: 'reputation', amount: 0.1 }] },
+    ],
+  },
+  competitor: {
+    size: 'small',
+    tone: 'bad',
+    condition: (c) => c.hasShop,
+    options: [
+      { id: 'compete', effects: [{ kind: 'cash', amount: -200 }] },
+      { id: 'wait', effects: [{ kind: 'reputation', amount: -0.3 }] },
+      { id: 'close', effects: [{ kind: 'closeShop' }] },
+    ],
+  },
+  // --- big ---
+  illness: {
+    size: 'big',
+    tone: 'bad',
+    condition: () => true,
+    options: [
+      { id: 'rest', effects: [{ kind: 'cash', amount: -400 }, { kind: 'modifier', target: 'work', multiplier: 0.5, turns: 1 }] },
+      { id: 'work', effects: [{ kind: 'cash', amount: -700 }] },
+    ],
+  },
+  accident: {
+    size: 'big',
+    tone: 'bad',
+    condition: () => true,
+    options: [
+      { id: 'heal', effects: [{ kind: 'cash', amount: -300 }, { kind: 'modifier', target: 'work', multiplier: 0.5, turns: 1 }] },
+      { id: 'rush', effects: [{ kind: 'cash', amount: -150 }, { kind: 'modifier', target: 'study', multiplier: 0, turns: 2 }] },
+    ],
+  },
+  scam: {
+    size: 'big',
+    tone: 'bad',
+    condition: (c) => c.cash >= 1000,
+    amount: (c) => Math.floor(c.cash * 0.3),
+    options: [
+      { id: 'bite', effects: [{ kind: 'cashX', factor: -1 }] },
+      { id: 'refuse', effects: [] },
+      { id: 'expose', requires: (c) => c.skills.finance >= 6, effects: [{ kind: 'network', amount: 5 }] },
+    ],
+  },
+  care: {
+    size: 'big',
+    tone: 'bad',
+    condition: (c) => c.age >= 44 && c.age <= 62,
+    options: [
+      { id: 'self', effects: [{ kind: 'modifier', target: 'work', multiplier: 0.7, turns: 2 }] },
+      { id: 'facility', effects: [{ kind: 'cash', amount: -800 }] },
+      {
+        id: 'share',
+        requires: (c) => c.skills.social >= 5,
+        effects: [{ kind: 'cash', amount: -300 }, { kind: 'modifier', target: 'work', multiplier: 0.85, turns: 1 }],
+      },
+    ],
+  },
+  inherit: {
+    size: 'big',
+    tone: 'good',
+    condition: (c) => c.age >= 38 && c.age <= 62,
+    amount: range(800, 1500),
+    options: [
+      { id: 'take', effects: [{ kind: 'cashX', factor: 1 }] },
+      { id: 'share', effects: [{ kind: 'cashX', factor: 0.5 }, { kind: 'network', amount: 10 }] },
+    ],
+  },
+  side_hit: {
+    size: 'big',
+    tone: 'good',
+    condition: (c) => c.plan.side >= 1,
+    options: [
+      { id: 'continue', effects: [{ kind: 'modifier', target: 'side', multiplier: 3, turns: 2 }] },
+      { id: 'sell', effects: [{ kind: 'sellSide', factor: 4 }] },
+      { id: 'independent', requires: (c) => c.skills.tech >= 5 && c.isCompany, effects: [{ kind: 'independent' }] },
+    ],
+  },
+  mentor: {
+    size: 'big',
+    tone: 'good',
+    condition: (c) => under65(c) && (c.plan.study >= 2 || c.network >= 30),
+    options: [
+      { id: 'change', effects: [{ kind: 'skillUp', amount: 2 }, { kind: 'modifier', target: 'work', multiplier: 0.6, turns: 2 }] },
+      { id: 'decline', effects: [] },
+    ],
+  },
+  home_deal: {
+    size: 'big',
+    tone: 'good',
+    condition: (c) => !c.hasHome && c.cash >= Math.floor(c.homePrice * 0.7),
+    amount: (c) => Math.floor(c.homePrice * 0.7),
+    options: [
+      { id: 'buy', effects: [{ kind: 'buyHomeX' }] },
+      { id: 'decline', effects: [] },
+    ],
+  },
+  shop_offer: {
+    size: 'big',
+    tone: 'good',
+    condition: (c) => !c.hasShop && c.cash >= 500 && (c.skills.social >= 4 || c.network >= 30),
+    options: [
+      { id: 'take_over', effects: [{ kind: 'openShop', shopId: 'diner', cost: 500, reputation: 1.3 }] },
+      { id: 'decline', effects: [] },
+    ],
+  },
+  move_in: {
+    size: 'big',
+    tone: 'good',
+    condition: (c) => c.partner?.status === 'dating' && c.partnerTurns >= 1,
+    amount: range(150, 400),
+    options: [
+      { id: 'live', effects: [{ kind: 'partner', status: 'living' }] },
+      { id: 'stay', effects: [] },
+      { id: 'part', effects: [{ kind: 'partner', status: 'none' }] },
+    ],
+  },
+  startup_invite: {
+    size: 'big',
+    tone: 'good',
+    condition: (c) => under65(c) && !c.investing && c.cash >= 500,
+    amount: (c, roll) => Math.min(Math.floor(c.cash / 10) * 10, range(500, 1500)(c, roll)),
+    options: [
+      { id: 'invest', effects: [{ kind: 'invest' }] },
+      { id: 'decline', effects: [] },
+    ],
+  },
+  // --- mega ---
+  big_inherit: {
+    size: 'mega',
+    tone: 'good',
+    condition: (c) => c.age >= 35 && c.age <= 65,
+    amount: range(3000, 8000),
+    options: [
+      { id: 'take', effects: [{ kind: 'cashX', factor: 1 }] },
+      { id: 'donate', effects: [{ kind: 'cashX', factor: 0.5 }, { kind: 'network', amount: 20 }] },
+    ],
+  },
+  mega_hit: {
+    size: 'mega',
+    tone: 'good',
+    condition: (c) => c.plan.side >= 3,
+    amount: range(3000, 6000),
+    options: [
+      { id: 'sell', effects: [{ kind: 'cashX', factor: 1 }] },
+      { id: 'keep', effects: [{ kind: 'modifier', target: 'side', multiplier: 6, turns: 3 }] },
+    ],
+  },
+}
+
+export const LIFE_EVENT_IDS = Object.keys(LIFE_EVENTS) as LifeEventId[]
