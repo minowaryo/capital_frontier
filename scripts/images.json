@@ -146,6 +146,46 @@
       "quality": "high",
       "prompt": "Use the reference image only for the composition: keep exactly the same viewpoint, river course, bridge position and mountain silhouettes, and the same painting style. Redraw the town for this era: A mature, quiet town: lower buildings and many parks and green spaces, one old chimney kept without smoke, people walking across the bridge. Neither booming nor declining. Warm late afternoon.",
       "reference": "town-e7"
+    },
+    {
+      "id": "stage-20",
+      "kind": "protagonist",
+      "file": "stage-20.webp",
+      "alt": "20歳、朝の駅のホームに立つ後ろ姿",
+      "quality": "high",
+      "prompt": "Age 20, setting out: a person seen from behind on a railway platform in the early morning, holding a simple bag, a mustard-ochre scarf around the neck, a train arriving in soft clear light, the town beyond. Mood: a beginning."
+    },
+    {
+      "id": "stage-30s",
+      "kind": "protagonist",
+      "file": "stage-30s.webp",
+      "alt": "30代、仕事場の机に向かう後ろ姿",
+      "quality": "high",
+      "prompt": "Thirties, working life: a person seen from behind at a desk in a bright office by a large window at midday, papers and a laptop, a mustard-ochre scarf hung on the back of the chair, colleagues as small distant figures."
+    },
+    {
+      "id": "stage-midlife",
+      "kind": "protagonist",
+      "file": "stage-midlife.webp",
+      "alt": "40代、坂の途中で街を見下ろす後ろ姿",
+      "quality": "high",
+      "prompt": "Midlife: a person seen from behind, standing halfway up a sloping street and looking down over the town in the late afternoon, jacket over one arm, a mustard-ochre scarf, long shadows. Mood: taking stock."
+    },
+    {
+      "id": "stage-retire",
+      "kind": "protagonist",
+      "file": "stage-retire.webp",
+      "alt": "65歳、片づいた机を後にする後ろ姿",
+      "quality": "high",
+      "prompt": "Age 65, retirement: a tidied, empty desk in the foreground with a small potted plant, and a person seen from behind walking out through an open door into warm evening light, a mustard-ochre scarf. Show age through the setting, not the body."
+    },
+    {
+      "id": "stage-80",
+      "kind": "protagonist",
+      "file": "stage-80.webp",
+      "alt": "80歳、庭の椅子に座る後ろ姿",
+      "quality": "high",
+      "prompt": "Age 80: a person seen from behind sitting in a wooden chair in a small garden, looking at the town and hills in warm late-afternoon light, a mustard-ochre stole over the shoulders, a cup on a small table. Mood: a life looked back on calmly."
     }
   ]
 }

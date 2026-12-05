@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url'
 import manifest from './images.json' with { type: 'json' }
 
 const OUT = join('logs', 'contact-sheet')
-const CROP = { nation: '21 / 8', title: '21 / 8', omen: '3 / 2', town: '21 / 8', life: '4 / 3', protagonist: '4 / 3' }
+const CROP = { nation: '21 / 8', title: '21 / 8', omen: '3 / 2', town: '21 / 8', protagonist: '21 / 8', life: '4 / 3' }
 const BROWSERS = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
