@@ -209,8 +209,8 @@ describe('時間進行と収支（rules §5, §6, §8）', () => {
     const s = fixture('solania', (x) => {
       x.player.skills = { finance: 5, tech: 6, social: 5 }
     })
-    expect(annualSalary(s, 'rnd')).toBe(220 + 30 * 6 + 15 * 5)
-    expect(annualSalary(s, 'planning')).toBe(200 + 25 * 5 + 25 * 5)
+    expect(annualSalary(s, 'rnd')).toBe(280 + 30 * 6 + 15 * 5)
+    expect(annualSalary(s, 'planning')).toBe(260 + 25 * 5 + 25 * 5)
     const weak = fixture('solania', (x) => {
       x.player.skills = { finance: 2, tech: 9, social: 9 }
     })
@@ -286,16 +286,16 @@ describe('持ち時間の配分（rules §4.0, §11）', () => {
 })
 
 describe('学習・人脈・副業（rules §4.2, §4.3, §5.3）', () => {
-  test('学習時間が経験値になり、2×今の値に達すると+1して余りを持ち越す（複数段もある）', () => {
+  test('学習時間が経験値になり、今の値に達すると+1して余りを持ち越す（複数段もある）', () => {
     const s = fixture('solania', (x) => {
-      x.player.skills.tech = 1
+      x.player.skills.tech = 2
       x.player.plan = { work: 0, study: 10, network: 0, side: 0, studyFocus: 'tech' }
     })
-    // 1→2 needs 2, 2→3 needs 4 (total 6), 3→4 needs 6: 4 left over
+    // 2→3 needs 2, 3→4 needs 3, 4→5 needs 4 (total 9), 5→6 needs 5: 1 left over
     const next = advance(s)
-    expect(next.player.skills.tech).toBe(3)
-    expect(next.player.studyXp.tech).toBe(4)
-    expect(next.lastReport!.skillUps).toEqual(['tech', 'tech'])
+    expect(next.player.skills.tech).toBe(5)
+    expect(next.player.studyXp.tech).toBe(1)
+    expect(next.lastReport!.skillUps).toEqual(['tech', 'tech', 'tech'])
   })
 
   test('能力は10が上限で、10に達した能力の経験値は捨てる', () => {
@@ -309,14 +309,14 @@ describe('学習・人脈・副業（rules §4.2, §4.3, §5.3）', () => {
     expect(next.player.studyXp.social).toBe(0)
   })
 
-  test('人脈 = min(100, floor(人脈×0.9) + floor(人脈時間×(2+0.5×対人)))', () => {
+  test('人脈 = min(100, floor(人脈×0.9) + floor(人脈時間×(5+0.5×対人)))', () => {
     const s = fixture('solania', (x) => {
       x.player.network = 55
       x.player.skills.social = 3
       x.player.plan = { work: 7, study: 0, network: 3, side: 0, studyFocus: 'social' }
     })
-    // floor(49.5)=49 + floor(3×3.5)=10 → 59
-    expect(advance(s).player.network).toBe(59)
+    // floor(49.5)=49 + floor(3×6.5)=19 → 68
+    expect(advance(s).player.network).toBe(68)
     const full = structuredClone(s)
     full.player.network = 100
     full.player.skills.social = 10
@@ -335,7 +335,7 @@ describe('学習・人脈・副業（rules §4.2, §4.3, §5.3）', () => {
     expect(advance(s).lastReport!.sideIncome).toBe(Math.floor(4 * (10 + 6 * 4)) * 3)
   })
 
-  test('独立中は仕事時間も副業として数え、副業倍率が2倍', () => {
+  test('独立中は仕事時間も副業として数え、副業倍率が1.5倍（65歳以上は倍率も仕事時間もなし）', () => {
     const s = fixture('solania', (x) => {
       x.player.skills.tech = 5
       x.player.jobId = 'independent'
@@ -343,7 +343,14 @@ describe('学習・人脈・副業（rules §4.2, §4.3, §5.3）', () => {
     })
     const r = advance(s).lastReport!
     expect(r.salary).toBe(0)
-    expect(r.sideIncome).toBe(Math.floor(10 * (10 + 6 * 5) * 2) * 3)
+    expect(r.sideIncome).toBe(Math.floor((10 * (10 + 6 * 5) * 15) / 10) * 3)
+    const old = structuredClone(s)
+    old.age = 65
+    old.player.plan = { work: 0, study: 0, network: 0, side: 10, studyFocus: 'tech' }
+    expect(advance(old).lastReport!.sideIncome).toBe(10 * (10 + 6 * 5) * 3)
+    const oldWork = structuredClone(old)
+    oldWork.player.plan = { work: 10, study: 0, network: 0, side: 0, studyFocus: 'tech' }
+    expect(advance(oldWork).lastReport!.sideIncome).toBe(0)
   })
 })
 
@@ -408,15 +415,15 @@ describe('役職（rules §5.2）', () => {
 describe('売買と手数料（rules §7.1）', () => {
   const s = fixture('solania')
 
-  test('手数料 = floor(代金 × max(0, 2% − 0.2%×金融))', () => {
+  test('手数料 = floor(代金 × max(0, 1% − 0.1%×金融))', () => {
     const f0 = fixture('solania', (x) => {
       x.player.skills.finance = 0
       x.player.cash = 1000
     })
     const bought = act(f0, { type: 'BUY_STOCK', industryId: 'consumer', quantity: 3 })
-    expect(bought.player.cash).toBe(1000 - 300 - 6)
+    expect(bought.player.cash).toBe(1000 - 300 - 3)
     const sold = act(bought, { type: 'SELL_STOCK', industryId: 'consumer', quantity: 3 })
-    expect(sold.player.cash).toBe(1000 - 6 - 6)
+    expect(sold.player.cash).toBe(1000 - 3 - 3)
     const f10 = fixture('solania', (x) => {
       x.player.skills.finance = 10
       x.player.cash = 1000
@@ -505,7 +512,9 @@ describe('時代の流れ（rules §9.1）', () => {
     expect(fx.industryGrowth.tech).toBeCloseTo(-0.02, 10)
     expect(fx.salaryMultiplier.sales).toBeCloseTo(0.9, 10)
     expect(fx.salaryMultiplier.planning).toBeCloseTo(0.9, 10)
-    expect(fx.layoffRisk.sales).toBeCloseTo(Math.max(0.1, 0.08), 10)
+    // planning: financial slump 10%, housing slump 6% → max 10%
+    expect(fx.layoffRisk.planning).toBeCloseTo(0.1, 10)
+    expect(fx.layoffRisk.sales).toBeCloseTo(0.12, 10)
   })
 
   test('感染症の流行中は営業の年収×0.7・生活費×0.9・副業×1.2で、「時代の影響」は時代なしとの差額', () => {
@@ -779,15 +788,15 @@ describe('手掛かり・噂・市場の見方（rules §10.1）', () => {
     return { rate: hits / total, total }
   }
 
-  test('手掛かりの精度は 0.65 + 0.25×人脈/100（人脈0で約65%、100で約90%）', () => {
+  test('手掛かりの精度は 0.75 + 0.20×人脈/100（人脈0で約75%、100で約95%）', () => {
     const low = clueHitRate(0)
     expect(low.total).toBeGreaterThan(400)
-    expect(Math.abs(low.rate - 0.65)).toBeLessThan(0.05)
+    expect(Math.abs(low.rate - 0.75)).toBeLessThan(0.05)
     const high = clueHitRate(100)
-    expect(Math.abs(high.rate - 0.9)).toBeLessThan(0.04)
+    expect(Math.abs(high.rate - 0.95)).toBeLessThan(0.03)
   })
 
-  test('人脈30以上なら、リード1の前兆と同時に噂が出る。30未満なら出ない', () => {
+  test('人脈20以上なら、リード1の前兆と同時に噂が出る。20未満なら出ない', () => {
     let rumors = 0
     for (const seed of seeds) {
       for (const network of [0, 100]) {
@@ -816,7 +825,7 @@ describe('手掛かり・噂・市場の見方（rules §10.1）', () => {
       x.player.skills.finance = 5
       x.world.activeEvents = [
         { eventId: 'housing_heat', omenAge: 20, leadRemaining: 2, outcomeIndex: 0, clueRoll: 0.5 },
-        { eventId: 'ai_boom', omenAge: 20, leadRemaining: 2, outcomeIndex: 1, clueRoll: 0.5 },
+        { eventId: 'trade_dispute', omenAge: 20, leadRemaining: 1, outcomeIndex: 1, clueRoll: 0.5 },
       ]
     })
     const views = pendingEvents(s).map((p) => p.marketView)
@@ -1060,12 +1069,12 @@ describe('丸めと記録の再発防止（Fable 0.02 レビュー）', () => {
       x.world.trends = [{ trendId: 'resource_shock', turnsLeft: 2, startAge: 20 }]
     })
     expect(advance(shock).lastReport!.livingCost).toBe(((200 * 115) / 100) * 3)
-    // Finance 9: fee rate 2% − 1.8% = 0.2%, on 500 → 1
+    // Finance 7: fee rate 1% − 0.7% = 0.3%, on 1,000 → 3 (0.01 − 0.007 is 0.00299… in floating point)
     const fee = fixture('solania', (x) => {
-      x.player.skills.finance = 9
-      x.player.cash = 1000
+      x.player.skills.finance = 7
+      x.player.cash = 2000
     })
-    expect(act(fee, { type: 'BUY_STOCK', industryId: 'tech', quantity: 5 }).player.cash).toBe(1000 - 500 - 1)
+    expect(act(fee, { type: 'BUY_STOCK', industryId: 'tech', quantity: 10 }).player.cash).toBe(2000 - 1000 - 3)
   })
 
   test('昇進と失業が同じ時間進行で起きても、昇進は中間目標と最高役職に残る', () => {
@@ -1086,5 +1095,73 @@ describe('丸めと記録の再発防止（Fable 0.02 レビュー）', () => {
       checked++
     }
     expect(checked).toBe(1)
+  })
+})
+
+describe('0.02 バランス調整で足したルール（rules §10.3, §12.3）', () => {
+  test('不況中は、時代の流れがなくても会社員は約6%の確率で失業する', () => {
+    let layoffs = 0
+    let n = 0
+    for (let i = 0; i < 3000; i++) {
+      const s = structuredClone(createGame(`recess-${i}`))
+      s.world.trends = []
+      s.world.shifts = []
+      s.world.economy = 'recession'
+      s.player.skills = { finance: 1, tech: 1, social: 4 }
+      s.player.jobId = 'sales'
+      const next = advance(s)
+      if (next.world.economy !== 'recession' || next.world.trends.length > 0) continue
+      n++
+      if (next.player.decision?.kind === 'layoff') layoffs++
+    }
+    expect(n).toBeGreaterThan(800)
+    expect(Math.abs(layoffs / n - 0.06)).toBeLessThan(0.025)
+  })
+
+  test('不況でなく時代の流れもなければ失業しない', () => {
+    for (let i = 0; i < 300; i++) {
+      const s = structuredClone(createGame(`calm-${i}`))
+      s.world.trends = []
+      s.world.shifts = []
+      s.world.economy = 'boom'
+      s.player.jobId = 'clerk'
+      const next = advance(s)
+      if (next.world.economy === 'recession' || next.world.trends.length > 0) continue
+      expect(next.player.decision?.kind).not.toBe('layoff')
+    }
+  })
+
+  test('失業の選択や引き抜きを受けたターンは、そのあと転職できない', () => {
+    for (let i = 0; i < 100; i++) {
+      const s = structuredClone(createGame(`loop-${i}`))
+      s.world.trends = []
+      s.world.shifts = [{ shiftId: 'ai_spread', stage: 3, turnsToNext: null, startAge: 20 }]
+      s.player.skills = { finance: 1, tech: 5, social: 4 }
+      const next = advance(s)
+      if (next.player.decision?.kind !== 'layoff') continue
+      const re = act(next, { type: 'RESOLVE_DECISION', optionId: 'reemploy' })
+      expect(errorCode(re, { type: 'CHANGE_JOB', jobId: 'sales' })).toBe('ALREADY_CHANGED_JOB')
+      const ind = act(next, { type: 'RESOLVE_DECISION', optionId: 'independent' })
+      expect(errorCode(ind, { type: 'CHANGE_JOB', jobId: 'engineer' })).toBe('ALREADY_CHANGED_JOB')
+      // The counter resets with the next time advance
+      expect(errorCode(advance(re), { type: 'CHANGE_JOB', jobId: 'sales' })).not.toBe('ALREADY_CHANGED_JOB')
+      return
+    }
+    throw new Error('no layoff found')
+  })
+
+  test('FIRE は65歳未満で始まったターンでだけ達成する', () => {
+    const young = fixture('solania', (x) => {
+      x.player.holdings.consumer = 300
+    })
+    expect(advance(young).milestones.map((m) => m.id)).toContain('fire')
+    const old = fixture('solania', (x) => {
+      x.age = 65
+      x.player.skills.tech = 5
+      x.player.plan = { work: 0, study: 0, network: 0, side: 10, studyFocus: 'tech' }
+    })
+    const next = advance(old)
+    expect(next.lastReport!.sideIncome).toBeGreaterThan(next.lastReport!.livingCost)
+    expect(next.milestones.map((m) => m.id)).not.toContain('fire')
   })
 })

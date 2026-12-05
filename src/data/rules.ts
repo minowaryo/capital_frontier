@@ -31,7 +31,7 @@ export const TIME_PER_TURN = 10
 export const FULL_TIME_HOURS = 8
 export const DEFAULT_PLAN: Plan = { work: 8, study: 2, network: 0, side: 0, studyFocus: 'social' }
 /** Study XP needed for the next level = this × current level. */
-export const STUDY_XP_PER_LEVEL = 2
+export const STUDY_XP_PER_LEVEL = 1
 
 // --- Ranks (rules §5) ---
 export interface RankDef {
@@ -44,21 +44,21 @@ export interface RankDef {
 }
 export const RANKS: readonly RankDef[] = [
   { name: '一般', salaryMultiplier: 1, careerPoints: 0, minSocial: 0 },
-  { name: '主任', salaryMultiplier: 1.15, careerPoints: 24, minSocial: 0 },
-  { name: '課長', salaryMultiplier: 1.35, careerPoints: 54, minSocial: 4 },
-  { name: '部長', salaryMultiplier: 1.6, careerPoints: 90, minSocial: 6 },
+  { name: '主任', salaryMultiplier: 1.15, careerPoints: 20, minSocial: 0 },
+  { name: '課長', salaryMultiplier: 1.35, careerPoints: 40, minSocial: 4 },
+  { name: '部長', salaryMultiplier: 1.6, careerPoints: 60, minSocial: 6 },
 ]
 
 // --- Network (rules §4) ---
 export const NETWORK_MAX = 100
-export const NETWORK_GAIN_BASE = 2
+export const NETWORK_GAIN_BASE = 5
 export const NETWORK_GAIN_PER_SOCIAL = 0.5
 export const NETWORK_DECAY = 0.1
 /** Clue accuracy = base + bonus × network / NETWORK_MAX (rules §10.1). */
-export const CLUE_ACCURACY_BASE = 0.65
-export const CLUE_ACCURACY_NETWORK_BONUS = 0.25
+export const CLUE_ACCURACY_BASE = 0.75
+export const CLUE_ACCURACY_NETWORK_BONUS = 0.2
 /** Network needed to hear rumors about lead-1 omens. */
-export const RUMOR_MIN_NETWORK = 30
+export const RUMOR_MIN_NETWORK = 20
 /** Chance per turn of a job offer = network / this (rules §10.2). */
 export const OFFER_NETWORK_DIVISOR = 400
 
@@ -68,17 +68,20 @@ export const SIDE_PER_HOUR_BASE = 10
 export const SIDE_PER_HOUR_PER_TECH = 6
 /** Going independent after a layoff needs this tech level; work hours then count as side hours (rules §10.3). */
 export const INDEPENDENT_MIN_TECH = 5
-export const INDEPENDENT_SIDE_MULTIPLIER = 2
+/** Side multiplier while independent, before retirement only (rules §10.3). */
+export const INDEPENDENT_SIDE_MULTIPLIER = 1.5
 
 // --- Trading (rules §7.1) ---
-export const FEE_BASE = 0.02
-export const FEE_DISCOUNT_PER_FINANCE = 0.002
+export const FEE_BASE = 0.01
+export const FEE_DISCOUNT_PER_FINANCE = 0.001
 /** Finance level needed to see the market view on pending omens. */
 export const MARKET_VIEW_MIN_FINANCE = 5
 
 export const LIVING_COST_PER_YEAR = 200
 export const PENSION_PER_YEAR = 90
 export const DEBT_INTEREST_RATE = 0.1
+/** Layoff risk for every company job while the economy is in recession (max with eras, rules §10.3). */
+export const RECESSION_LAYOFF_RISK = 0.06
 
 export const PRICE_CHANGE_MIN = -0.6
 export const PRICE_CHANGE_MAX = 1.0
@@ -151,8 +154,8 @@ export const JOBS: Record<JobId, JobDef> = {
       { skill: 'finance', minLevel: 3 },
     ],
     requirement: { skill: 'tech', minLevel: 6 },
-    annualSalary: (s) => 220 + 30 * s.tech + 15 * s.finance,
-    formula: '220 + 30 × 技術 + 15 × 金融',
+    annualSalary: (s) => 280 + 30 * s.tech + 15 * s.finance,
+    formula: '280 + 30 × 技術 + 15 × 金融',
   },
   planning: {
     name: '経営企画',
@@ -161,8 +164,8 @@ export const JOBS: Record<JobId, JobDef> = {
       { skill: 'social', minLevel: 5 },
     ],
     requirement: { skill: 'finance', minLevel: 5 },
-    annualSalary: (s) => 200 + 25 * s.finance + 25 * s.social,
-    formula: '200 + 25 × 金融 + 25 × 対人',
+    annualSalary: (s) => 260 + 25 * s.finance + 25 * s.social,
+    formula: '260 + 25 × 金融 + 25 × 対人',
   },
   unemployed: {
     name: '無職',
@@ -176,7 +179,7 @@ export const JOBS: Record<JobId, JobDef> = {
     requirements: [{ skill: 'tech', minLevel: INDEPENDENT_MIN_TECH }],
     requirement: { skill: 'tech', minLevel: INDEPENDENT_MIN_TECH },
     annualSalary: () => 0,
-    formula: '給与なし（仕事時間も副業として稼ぐ。副業倍率×2）',
+    formula: '給与なし（仕事時間も副業として稼ぐ。65歳まで副業倍率×1.5）',
   },
 }
 
@@ -189,10 +192,10 @@ export interface IndustryDef {
 }
 
 export const INDUSTRIES: Record<IndustryId, IndustryDef> = {
-  tech: { name: 'テクノロジー', initialPrice: 100, baseGrowth: 0.08, volatility: 0.18, dividendYield: 0.01 },
-  energy: { name: 'エネルギー', initialPrice: 100, baseGrowth: 0.04, volatility: 0.15, dividendYield: 0.04 },
-  construction: { name: '建設・不動産', initialPrice: 100, baseGrowth: 0.05, volatility: 0.18, dividendYield: 0.04 },
-  consumer: { name: '生活消費', initialPrice: 100, baseGrowth: 0.04, volatility: 0.08, dividendYield: 0.05 },
+  tech: { name: 'テクノロジー', initialPrice: 100, baseGrowth: 0.06, volatility: 0.18, dividendYield: 0.01 },
+  energy: { name: 'エネルギー', initialPrice: 100, baseGrowth: 0.02, volatility: 0.15, dividendYield: 0.04 },
+  construction: { name: '建設・不動産', initialPrice: 100, baseGrowth: 0.03, volatility: 0.18, dividendYield: 0.04 },
+  consumer: { name: '生活消費', initialPrice: 100, baseGrowth: 0.02, volatility: 0.08, dividendYield: 0.05 },
 }
 
 export interface EconomyDef {
@@ -318,7 +321,7 @@ export const TRENDS: Record<TrendId, TrendDef> = {
     turns: 2,
     industryGrowth: { tech: -0.03 },
     salaryMultiplier: { engineer: 0.9 },
-    layoffRisk: { engineer: 0.05 },
+    layoffRisk: { engineer: 0.12, rnd: 0.08 },
     livingCostMultiplier: 1,
     sideMultiplier: 0.9,
     pensionMultiplier: 1,
@@ -329,7 +332,7 @@ export const TRENDS: Record<TrendId, TrendDef> = {
     turns: 3,
     industryGrowth: { tech: -0.02, energy: -0.02, construction: -0.02, consumer: -0.02 },
     salaryMultiplier: { analyst: 0.8, planning: 0.9 },
-    layoffRisk: { analyst: 0.15, sales: 0.1 },
+    layoffRisk: { analyst: 0.2, sales: 0.12, planning: 0.1, clerk: 0.08 },
     livingCostMultiplier: 1,
     sideMultiplier: 1,
     pensionMultiplier: 1,
@@ -351,7 +354,7 @@ export const TRENDS: Record<TrendId, TrendDef> = {
     turns: 3,
     industryGrowth: { construction: -0.04 },
     salaryMultiplier: { sales: 0.9 },
-    layoffRisk: { sales: 0.08 },
+    layoffRisk: { sales: 0.12, planning: 0.06 },
     livingCostMultiplier: 1,
     sideMultiplier: 1,
     pensionMultiplier: 1,
@@ -406,7 +409,7 @@ export const TRENDS: Record<TrendId, TrendDef> = {
     turns: 2,
     industryGrowth: { tech: 0.05, consumer: -0.06, energy: -0.03 },
     salaryMultiplier: { sales: 0.7, clerk: 0.95, engineer: 1.05 },
-    layoffRisk: { sales: 0.15 },
+    layoffRisk: { sales: 0.2, clerk: 0.06 },
     livingCostMultiplier: 0.9,
     sideMultiplier: 1.2,
     pensionMultiplier: 1,
@@ -509,7 +512,7 @@ export const LAYOFF_OPTIONS = {
   retrain: { label: '学び直す', description: '次の3年は無給だが、学習の効率が2倍になる。その後は事務職から。' },
   independent: {
     label: '副業を本業にする（独立）',
-    description: `給与はなくなるが、仕事時間も副業として稼ぎ、副業の稼ぎが2倍になる。技術${INDEPENDENT_MIN_TECH}以上。`,
+    description: `給与はなくなるが、仕事時間も副業として稼ぎ、副業の稼ぎが1.5倍になる（65歳まで）。技術${INDEPENDENT_MIN_TECH}以上。`,
   },
 } as const
 export const OFFER_OPTIONS = {
@@ -587,14 +590,14 @@ export const EVENTS: Record<EventId, EventDef> = {
     outcomes: [
       {
         text: '実用化に成功',
-        probability: 0.5,
+        probability: 0.7,
         modifiers: { tech: 0.4, energy: 0.1 },
         clue: 'AIを導入した企業で生産性が大きく伸びたという報告が出る',
         shift: 'ai_spread',
       },
       {
         text: '期待先行で失速',
-        probability: 0.5,
+        probability: 0.3,
         modifiers: { tech: -0.25 },
         clue: 'AIの実証実験で、期待ほどの成果が出ないという声が増える',
         trend: 'ai_winter',

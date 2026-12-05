@@ -38,6 +38,7 @@ import {
   PRICE_CHANGE_MAX,
   PRICE_CHANGE_MIN,
   RANKS,
+  RECESSION_LAYOFF_RISK,
   RETIREMENT_AGE,
   RUMOR_MIN_NETWORK,
   SHIFTS,
@@ -256,7 +257,7 @@ function yearlyFlows(state: GameState, plan: Plan, fx: EraEffects) {
           sideHours *
             (SIDE_PER_HOUR_BASE + SIDE_PER_HOUR_PER_TECH * p.skills.tech) *
             fx.sideMultiplier *
-            (independent ? INDEPENDENT_SIDE_MULTIPLIER : 1),
+            (independent && !retired ? INDEPENDENT_SIDE_MULTIPLIER : 1),
         )
   const pension = retired ? floorAmount(PENSION_PER_YEAR * fx.pensionMultiplier) : 0
   const living = floorAmount(LIVING_COST_PER_YEAR * NATIONS[state.world.nationId].livingCostMultiplier * fx.livingCostMultiplier)
@@ -643,6 +644,8 @@ function resolveDecision(state: GameState, optionId: string, jobId: string | und
       next.lifeLog.push({ age, text: '引き抜きの誘いを断った' })
       break
   }
+  // Resolving a layoff or accepting an offer is this turn's job change (closes the reemploy-then-switch-back loophole).
+  if (optionId !== 'decline') p.changedJobThisTurn = true
   p.decision = null
   return { ok: true, state: next }
 }
@@ -833,7 +836,11 @@ function advanceTime(state: GameState): GameState {
   const layoffRoll = personal.next()
   const offerRoll = personal.next()
   if (!isRetired(toAge) && toAge < END_AGE && isCompanyJob(player.jobId) && !player.retraining) {
-    const risk = eraEffects(next).layoffRisk[player.jobId] ?? 0
+    // Eras and recession overlap by taking the max (rules §10.3).
+    const risk = Math.max(
+      eraEffects(next).layoffRisk[player.jobId] ?? 0,
+      world.economy === 'recession' ? RECESSION_LAYOFF_RISK : 0,
+    )
     const offers = JOB_IDS.filter(
       (id) => id !== 'clerk' && id !== player.jobId && meetsJobRequirement(id, player.skills),
     )
@@ -879,7 +886,7 @@ function advanceTime(state: GameState): GameState {
   if (!retired && isRetired(toAge)) {
     next.lifeLog.push({ age: toAge, text: `${JOBS[player.jobId].name}を退き、年金生活に入った` })
   }
-  checkMilestones(next, { dividends, sideIncome, livingCost })
+  checkMilestones(next, { dividends, sideIncome, livingCost, beforeRetirement: !retired })
   if (toAge >= END_AGE) {
     next.finished = true
     player.decision = null
@@ -1019,7 +1026,10 @@ function layoffDecision(lost: JobId, skills: Skills): PendingDecision {
   }
 }
 
-function checkMilestones(state: GameState, turn: { dividends: number; sideIncome: number; livingCost: number }) {
+function checkMilestones(
+  state: GameState,
+  turn: { dividends: number; sideIncome: number; livingCost: number; beforeRetirement: boolean },
+) {
   const p = state.player
   const income = annualIncome(state)
   const reached: [MilestoneId, boolean][] = [
@@ -1029,7 +1039,8 @@ function checkMilestones(state: GameState, turn: { dividends: number; sideIncome
     ['rank_3', p.peakRank >= 3],
     ['networth_10k', netWorth(state) >= 10000],
     ['networth_50k', netWorth(state) >= 50000],
-    ['fire', turn.livingCost > 0 && turn.dividends + turn.sideIncome > turn.livingCost],
+    // FIRE counts only for turns that started before retirement (rules §12.3).
+    ['fire', turn.beforeRetirement && turn.dividends + turn.sideIncome > turn.livingCost],
     ['waves_3', state.eventRecords.flatMap((r) => r.waves).filter((w) => waveKind(w) === 'caught').length >= 3],
     ['dual_expert', SKILL_IDS.filter((s) => p.skills[s] >= 7).length >= 2],
     [
