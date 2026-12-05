@@ -1,8 +1,11 @@
-// Core types for the Prototype 0.01 game engine (docs/rules.md).
+// Core types for the game engine (docs/rules.md, Prototype 0.02).
 // The engine is pure TypeScript: no React, no browser APIs, no Math.random().
 
 export type SkillId = 'finance' | 'tech' | 'social'
-export type JobId = 'clerk' | 'engineer' | 'analyst' | 'sales'
+/** Company jobs the player can choose (rules §5.1). */
+export type CompanyJobId = 'clerk' | 'engineer' | 'analyst' | 'sales' | 'rnd' | 'planning'
+/** Company jobs plus the non-selectable work states: unemployed and independent (rules §5.1, §10.3). */
+export type JobId = CompanyJobId | 'unemployed' | 'independent'
 export type IndustryId = 'tech' | 'energy' | 'construction' | 'consumer'
 export type NationId = 'novaria' | 'solania' | 'verdia'
 export type OriginId = 'wealthy' | 'middle' | 'modest'
@@ -20,10 +23,47 @@ export type EventId =
   | 'tourism_boom'
   | 'carbon_tax'
   | 'trade_dispute'
+  | 'pandemic'
+  | 'aging_society'
+export type TrendId =
+  | 'ai_winter'
+  | 'financial_slump'
+  | 'resource_shock'
+  | 'housing_slump'
+  | 'consumer_era'
+  | 'green_shift'
+  | 'tourism_era'
+  | 'construction_boom'
+  | 'pandemic_wave'
+  | 'rebound_boom'
+/** Permanent era shifts with stages (rules §9.2). */
+export type ShiftId = 'ai_spread' | 'aging'
+export type MilestoneId =
+  | 'first_dividend'
+  | 'rank_1'
+  | 'rank_2'
+  | 'rank_3'
+  | 'networth_10k'
+  | 'networth_50k'
+  | 'fire'
+  | 'waves_3'
+  | 'dual_expert'
+  | 'comeback'
+export type DecisionKind = 'layoff' | 'offer'
 
 export type Skills = Record<SkillId, number>
 export type Prices = Record<IndustryId, number>
 export type Holdings = Record<IndustryId, number>
+
+/** How the 10 hours of each turn are spent (rules §4.0). */
+export interface Plan {
+  work: number
+  study: number
+  network: number
+  side: number
+  /** Skill that receives the study hours. */
+  studyFocus: SkillId
+}
 
 /** An event whose omen has been shown and whose outcome is still pending. */
 export interface ActiveEvent {
@@ -34,17 +74,45 @@ export interface ActiveEvent {
   leadRemaining: number
   /** Outcome decided when the omen appears (world stream); hidden from the player. */
   outcomeIndex: number
-  /** Outcome hinted at by the latest follow-up, or null before any follow-up. */
-  clueIndex: number | null
+  /** World-stream roll drawn at omen time, used to derive the player's clue (rules §10.1). */
+  clueRoll: number
 }
 
-export type NewsKind = 'omen' | 'followup' | 'result' | 'economy'
+/** A clue the player has seen about a pending event (rules §10.1). Player-side information. */
+export interface Clue {
+  eventId: EventId
+  omenAge: number
+  /** Outcome the clue points at (may be wrong). */
+  outcomeIndex: number
+  source: 'followup' | 'rumor'
+}
+
+export interface ActiveTrend {
+  trendId: TrendId
+  /** Time advances left, including the current one. */
+  turnsLeft: number
+  startAge: number
+}
+
+/** A permanent era shift in progress (rules §9.2). Stages only move forward. */
+export interface ActiveShift {
+  shiftId: ShiftId
+  /** 1-based stage index. */
+  stage: number
+  /** Time advances left until the next stage, or null at the last stage. */
+  turnsToNext: number | null
+  startAge: number
+}
+
+export type NewsKind = 'omen' | 'followup' | 'result' | 'economy' | 'trend' | 'shift' | 'rumor' | 'personal'
 
 export interface NewsItem {
   kind: NewsKind
   text: string
   eventId?: EventId
-  /** For results: the omen text this result belongs to. */
+  trendId?: TrendId
+  shiftId?: ShiftId
+  /** For results / follow-ups / rumors: the omen text this item belongs to. */
   omenText?: string
   /** For results: how many years ago the omen appeared. */
   yearsAgo?: number
@@ -65,10 +133,23 @@ export interface TurnReport {
   toAge: number
   salary: number
   pension: number
+  sideIncome: number
   dividends: number
   livingCost: number
   interest: number
+  /** Skills that went up this turn. */
+  skillUps: SkillId[]
+  /** @deprecated kept for the 0.01 UI: first skill that went up, or null. */
   trainedSkill: SkillId | null
+  /** Rank after this turn if it changed, else null. */
+  promotedTo: number | null
+  networkBefore: number
+  networkAfter: number
+  /**
+   * Cash effect of active trends and shifts over these 3 years: actual minus the same turn with
+   * every era multiplier at 1 (rules §12.1 「時代の影響」). Positive = the era helped.
+   */
+  eraImpact: { salary: number; side: number; pension: number; living: number; total: number }
   economyBefore: EconomyState
   economyAfter: EconomyState
   priceChanges: Record<IndustryId, PriceChange>
@@ -103,6 +184,10 @@ export interface TurnRecord {
   stockValue: number
   netWorth: number
   economy: EconomyState
+  /** Annual salary at the end of the turn (0 when retired). */
+  salary: number
+  rank: number
+  jobId: JobId
 }
 
 export interface LifeLogEntry {
@@ -110,11 +195,49 @@ export interface LifeLogEntry {
   text: string
 }
 
+export interface DecisionOption {
+  id: string
+  /** False when the player does not meet the option's condition. */
+  available: boolean
+  /** Target job for job-related options. */
+  jobId?: JobId
+}
+
+/** A life choice that blocks ADVANCE_TIME until resolved (rules §10.2). */
+export interface PendingDecision {
+  kind: DecisionKind
+  /** For offers: the job offered. For layoffs: the job lost. */
+  jobId: JobId
+  options: DecisionOption[]
+}
+
+/** One era the player lived through, for 「あなたが生きた時代」 (rules §12.5). */
+export interface EraRecord {
+  kind: 'trend' | 'shift'
+  id: TrendId | ShiftId
+  startAge: number
+  /** Age at which it ended, or null if it lasted to the end. */
+  endAge: number | null
+  /** Highest stage reached (shifts), 1 for trends. */
+  stage: number
+  /** Jobs the player held while it affected them. */
+  jobIds: JobId[]
+  /** Sum of this era's own cash effect on the player (actual minus without this era). */
+  impact: number
+}
+
+export interface Milestone {
+  id: MilestoneId
+  age: number
+}
+
 export interface WorldState {
   nationId: NationId
   economy: EconomyState
   prices: Prices
   activeEvents: ActiveEvent[]
+  trends: ActiveTrend[]
+  shifts: ActiveShift[]
   /** Omen history used for the "not within the last 3 turns" exclusion. */
   omenHistory: { eventId: EventId; age: number }[]
 }
@@ -123,23 +246,38 @@ export interface PlayerState {
   originId: OriginId
   cash: number
   skills: Skills
+  /** Study hours accumulated towards the next level of each skill. */
+  studyXp: Skills
   jobId: JobId
+  /** 0 一般, 1 主任, 2 課長, 3 部長 (rules §5). */
+  rank: number
+  /** Work hours accumulated in the current job. */
+  careerPoints: number
+  network: number
+  plan: Plan
   holdings: Holdings
-  /** Training reserved this turn; applied on ADVANCE_TIME (rules §4). */
+  clues: Clue[]
+  decision: PendingDecision | null
+  /** True from choosing to retrain until the next time advance ends: unemployed, double study XP. */
+  retraining: boolean
+  laidOffAt: number | null
+  /** Annual income (salary + side) just before the last layoff, for the comeback milestone. */
+  preLayoffIncome: number | null
+  /** @deprecated always null since 0.02 (training is done with study hours). */
   pendingTraining: SkillId | null
   changedJobThisTurn: boolean
 }
 
 export interface GameState {
-  schemaVersion: 1
-  rulesVersion: '0.01'
+  schemaVersion: 2
+  rulesVersion: '0.02'
   /** Game seed; the world stream is derived from it. */
   seed: string
-  /** Seed for the personal stream (birth, abilities). Defaults to `seed`. */
+  /** Seed for the personal stream (birth, abilities, personal events). Defaults to `seed`. */
   personalSeed: string
-  /** PRNG state for world-level randomness (economy, events, prices). */
+  /** PRNG state for world-level randomness (economy, events, trends, prices). */
   worldRng: number
-  /** PRNG state for personal randomness (birth, abilities). */
+  /** PRNG state for personal randomness (birth, abilities, layoffs, offers). */
   personalRng: number
   age: number
   finished: boolean
@@ -151,13 +289,19 @@ export interface GameState {
   history: TurnRecord[]
   lifeLog: LifeLogEntry[]
   eventRecords: EventRecord[]
+  eras: EraRecord[]
+  milestones: Milestone[]
 }
 
 export type Action =
   | { type: 'BUY_STOCK'; industryId: string; quantity: number }
   | { type: 'SELL_STOCK'; industryId: string; quantity: number }
-  | { type: 'TRAIN_SKILL'; skillId: string }
+  | { type: 'SET_PLAN'; plan: { work: number; study: number; network: number; side: number; studyFocus: string } }
   | { type: 'CHANGE_JOB'; jobId: string }
+  /** `jobId` picks the job when accepting an offer with several options. */
+  | { type: 'RESOLVE_DECISION'; optionId: string; jobId?: string }
+  /** @deprecated returns DEPRECATED since 0.02. */
+  | { type: 'TRAIN_SKILL'; skillId: string }
   | { type: 'ADVANCE_TIME' }
 
 export type ErrorCode =
@@ -167,13 +311,19 @@ export type ErrorCode =
   | 'INSUFFICIENT_CASH'
   | 'INSUFFICIENT_HOLDINGS'
   | 'UNKNOWN_SKILL'
-  | 'SKILL_MAXED'
-  | 'ALREADY_TRAINED'
+  | 'INVALID_PLAN'
+  | 'SIDE_LOCKED'
   | 'UNKNOWN_JOB'
   | 'JOB_REQUIREMENT_NOT_MET'
   | 'ALREADY_CHANGED_JOB'
   | 'RETIRED'
   | 'SAME_JOB'
+  | 'RETRAINING'
+  | 'NO_DECISION'
+  | 'UNKNOWN_OPTION'
+  | 'OPTION_UNAVAILABLE'
+  | 'DECISION_PENDING'
+  | 'DEPRECATED'
 
 export interface ActionError {
   code: ErrorCode
