@@ -70,6 +70,11 @@ async function connect() {
       if (msg.error) reject(new Error(msg.error.message))
       else resolve(msg.result)
     }
+    // Page errors (a blank screenshot usually means the app threw while rendering).
+    if (msg.method === 'Runtime.exceptionThrown') {
+      const d = msg.params.exceptionDetails
+      console.error(`PAGE ERROR: ${d.exception?.description ?? d.text}`.split('\n').slice(0, 4).join('\n'))
+    }
   }
   const send = (method, params = {}) =>
     new Promise((resolve, reject) => {
