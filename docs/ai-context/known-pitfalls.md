@@ -38,6 +38,12 @@
 - 原因: プロセスの強制終了を含むコマンドは安全側で止められる。
 - 対処: dev サーバーは Bash ツールの `run_in_background` で起動し、確認後はタスク停止（TaskStop）で止める。
 
+### Windows + `npx vite` — タスクを止めても Vite 本体が残り、ポートを握り続ける
+
+- 現象: `run_in_background` の `npx vite --port 5179` をタスク停止した後も、`node ...vite.js` が孤児プロセスとして残った。次の起動が「Found another Vite dev process for this project」で失敗した。古いサーバーが応答し続けるため、確認結果も紛らわしくなる。
+- 原因: Windows では、シェル（npx）を止めても子の node プロセスが一緒に終了しないことがある。Vite 8 は同じプロジェクトの二重起動をロックで拒否する。
+- 対処: 起動時は `node node_modules/vite/bin/vite.js --port <番号>` で直接起動する（npx を挟まない）。残った場合は `Get-CimInstance Win32_Process -Filter "Name='node.exe'"` でコマンドラインを確かめ、自分が起動したものだけを `Stop-Process -Id <PID>` で止める。Mac では起きにくいが、`lsof -i :<port>` で同様に確認できる。
+
 ### Vitest 5.1.2 — `TypeError: Cannot read properties of undefined (reading 'config')` で全テストが落ちる
 
 - 現象: `vitest run` が `describe` の時点で上記エラーになり「no tests」で終わる。2026-12-05 21:15 頃に 8 回連続で発生。その後は既定のプールでも `--pool=forks` でも 10 回連続で成功した。
