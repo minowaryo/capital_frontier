@@ -58,7 +58,7 @@ export function DecisionDialog({ game, decision, dispatch }: Props) {
               game={game}
               option={option}
               layoff={layoff}
-              event={text ? { text, amount } : null}
+              event={text ? { text, amount, costs: decision.costMultiplier } : null}
               dispatch={dispatch}
             />
           ))}
@@ -87,7 +87,7 @@ function OptionRow({
   game: GameState
   option: DecisionOption
   layoff: boolean
-  event: { text: EventText; amount: number } | null
+  event: { text: EventText; amount: number; costs?: number } | null
   dispatch: (action: Action) => void
 }) {
   const action: Action = { type: 'RESOLVE_DECISION', optionId: option.id, ...(option.jobId ? { jobId: option.jobId } : {}) }
@@ -96,7 +96,7 @@ function OptionRow({
   if (event) {
     const def = event.text.options[option.id]
     label = def?.label ?? option.id
-    description = def ? def.description(event.amount) : ''
+    description = def ? def.description(event.amount, event.costs) : ''
   } else if (layoff) {
     const def = LAYOFF_OPTIONS[option.id as keyof typeof LAYOFF_OPTIONS]
     label = def?.label ?? option.id
