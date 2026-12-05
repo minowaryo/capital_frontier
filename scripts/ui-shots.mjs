@@ -111,7 +111,15 @@ async function viewShot(cdp, vp, scene) {
  * Advance one turn. If a life decision dialog is open (0.02: DECISION_PENDING blocks advancing),
  * pick its first enabled option first so the run can reach the result screen.
  */
-async function advance(cdp) {
+const dialogShot = new Set()
+
+async function advance(cdp, vp) {
+  // The first time a life decision appears on this viewport, record what the player sees.
+  if (vp && !dialogShot.has(vp.name) && (await evaluate(cdp, `!!document.querySelector('[role="dialog"]')`))) {
+    dialogShot.add(vp.name)
+    await wait(300)
+    await viewShot(cdp, vp, '5-decision')
+  }
   await evaluate(
     cdp,
     `(() => {
@@ -119,7 +127,8 @@ async function advance(cdp) {
       if (b) b.click()
     })()`,
   )
-  await click(cdp, '3年進める')
+  // Matches both 「3年進める（◯歳へ）」 and the last turn's 「最後の3年を進める（80歳へ）」.
+  await click(cdp, '進める')
 }
 
 async function shot(cdp, vp, scene) {
@@ -158,11 +167,11 @@ async function run(cdp, vp) {
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '2-play-early')
 
-  for (let i = 0; i < 9; i++) await advance(cdp)
+  for (let i = 0; i < 9; i++) await advance(cdp, vp)
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '3-play-late')
 
-  for (let i = 0; i < 16; i++) await advance(cdp)
+  for (let i = 0; i < 16; i++) await advance(cdp, vp)
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '4-result')
 }
