@@ -52,8 +52,8 @@ Vite + React + TypeScript、Vitest、状態は useReducer、保存は LocalStora
 
 | セッション | 担当ファイル |
 |---|---|
-| 77 | PLAN.md, BACKGROUND.md, README.md, .gitignore, docs/**（ai-context と adr を除く） |
-| f1 | package.json・ビルド/TS設定・index.html、CLAUDE.md、.claude/**、.gitattributes、.editorconfig、.nvmrc、docs/ai-context/**、docs/adr/** |
+| 77 | PLAN.md, BACKGROUND.md, README.md, .gitignore, docs/**（ai-context・adr・research を除く） |
+| f1 | package.json・ビルド/TS設定・index.html、CLAUDE.md、.claude/**、.gitattributes、.editorconfig、.nvmrc、docs/ai-context/**、docs/adr/**、docs/research/** |
 | 74 | src/**（engine, data, ui, storage, App.tsx）、tests/** |
 
 `git push` はユーザーの明示指示があるまで行わない。
