@@ -124,7 +124,7 @@
 | 置き場所 | `public/images/`。WebP、1 枚 400KB 以下 |
 | 使う場所 | 開始画面の国カード（主役）、結果画面の見出し（細い帯）、プレイ画面のニュースの前兆（小さく。文字を読む邪魔をしない） |
 | 代替テキスト | `alt` 必須（`scripts/images.json` の `alt`）。画像が無くても画面が成り立つ（`SceneImage` の代替表示） |
-| 作り方 | `npm run images`（既定は試し運転）、実際に作るのは `-- --run --only <id,...>`。1 回最大 4 枚、累計 40 枚まで、作成済みはスキップ、使用量は `logs/image-gen.jsonl`（ADR-0003） |
+| 作り方 | `npm run images`（既定は試し運転）、実際に作るのは `-- --run --only <id,...>`。1 回最大 4 枚、累計の推定額 3,000 円まで（8 割で警告。`npm run images -- --usage`）、作成済みはスキップ、使用量は `logs/image-gen.jsonl`（ADR-0003） |
 | 採用 | `node scripts/contact-sheet.mjs` の一覧で画風がそろっているかを確かめてから画面に入れる（art-direction §7） |
 
 ## 7. 動き
