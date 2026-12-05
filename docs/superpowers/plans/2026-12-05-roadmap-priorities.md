@@ -59,6 +59,7 @@
 | 生活水準 4 段階、地域と引っ越し、保険・健診・旅行 | life-system 柱③ | Grow |
 | 賭け（宝くじ・レース・出資） | life-system 柱③ | Replay・Predict |
 | **慣習の①暮らしの明細**（年代と家族で変わる 3〜5 行）と、**②付き合いの選択** 2〜3 種。付き合いの相手は縁のある人 | customs §2 | Grow |
+| **持ちものの型**と、持ち家・仕事用の PC・小さなお店 1 種類（提案。持ち家は 0.03d からの前倒し） | [assets-and-businesses](../specs/2026-12-05-assets-and-businesses.md) §4 | Predict・Grow・Replay |
 | 縁（生まれ・地域・職から） | life-system 0.03b | Grow |
 
 ### 段階 3：人と深さ（0.03c、77・74・bd）
