@@ -261,6 +261,9 @@ export interface PlayerState {
   /** True from choosing to retrain until the next time advance ends: unemployed, double study XP. */
   retraining: boolean
   laidOffAt: number | null
+  /** Highest rank ever reached and the job held then (kept even if a layoff resets the rank). */
+  peakRank: number
+  peakRankJobId: JobId
   /** Annual income (salary + side) just before the last layoff, for the comeback milestone. */
   preLayoffIncome: number | null
   /** @deprecated always null since 0.02 (training is done with study hours). */

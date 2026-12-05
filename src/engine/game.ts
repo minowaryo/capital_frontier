@@ -207,6 +207,14 @@ export function meetsJobRequirement(jobId: JobId, skills: Skills): boolean {
   return JOBS[jobId].requirements.every((r) => skills[r.skill] >= r.minLevel)
 }
 
+/**
+ * Floor for money amounts. Multiplying decimal rates in floating point can land just below the
+ * exact value (200 × 1.15 = 229.999…), so a tiny epsilon keeps the result equal to the rules' formula.
+ */
+function floorAmount(x: number): number {
+  return Math.floor(x + 1e-9)
+}
+
 /** Unrounded full-time annual salary: base × nation × era × rank (rules §5.3). */
 function rawSalary(state: GameState, jobId: JobId, rank: number, skills: Skills, fx: EraEffects): number {
   const nation = NATIONS[state.world.nationId].salaryMultiplier[jobId] ?? 1
@@ -221,7 +229,7 @@ export function salaryAt(
   skills: Skills = state.player.skills,
   fx: EraEffects = eraEffects(state),
 ): number {
-  return Math.floor(rawSalary(state, jobId, rank, skills, fx))
+  return floorAmount(rawSalary(state, jobId, rank, skills, fx))
 }
 
 /** Rank the player would hold in a job: current rank in the current job, one lower elsewhere (rules §5.2). */
@@ -239,19 +247,19 @@ function yearlyFlows(state: GameState, plan: Plan, fx: EraEffects) {
   const p = state.player
   const retired = isRetired(state.age)
   const independent = p.jobId === 'independent'
-  const salary = retired ? 0 : Math.floor((rawSalary(state, p.jobId, p.rank, p.skills, fx) * plan.work) / FULL_TIME_HOURS)
+  const salary = retired ? 0 : floorAmount((rawSalary(state, p.jobId, p.rank, p.skills, fx) * plan.work) / FULL_TIME_HOURS)
   const sideHours = plan.side + (independent && !retired ? plan.work : 0)
   const side =
     p.skills.tech < SIDE_MIN_TECH
       ? 0
-      : Math.floor(
+      : floorAmount(
           sideHours *
             (SIDE_PER_HOUR_BASE + SIDE_PER_HOUR_PER_TECH * p.skills.tech) *
             fx.sideMultiplier *
             (independent ? INDEPENDENT_SIDE_MULTIPLIER : 1),
         )
-  const pension = retired ? Math.floor(PENSION_PER_YEAR * fx.pensionMultiplier) : 0
-  const living = Math.floor(LIVING_COST_PER_YEAR * NATIONS[state.world.nationId].livingCostMultiplier * fx.livingCostMultiplier)
+  const pension = retired ? floorAmount(PENSION_PER_YEAR * fx.pensionMultiplier) : 0
+  const living = floorAmount(LIVING_COST_PER_YEAR * NATIONS[state.world.nationId].livingCostMultiplier * fx.livingCostMultiplier)
   return { salary, side, pension, living }
 }
 
@@ -276,7 +284,7 @@ export function tradeFeeRate(state: GameState): number {
 }
 
 export function tradeFee(state: GameState, industryId: IndustryId, quantity: number): number {
-  return Math.floor(state.world.prices[industryId] * quantity * tradeFeeRate(state))
+  return floorAmount(state.world.prices[industryId] * quantity * tradeFeeRate(state))
 }
 
 /** Largest quantity whose price plus fee fits in the cash on hand. */
@@ -369,14 +377,16 @@ export function waveKind(w: Wave): WaveKind {
 export function lifeScores(state: GameState) {
   const waves = state.eventRecords.flatMap((r) => r.waves)
   const count = (k: WaveKind) => waves.filter((w) => waveKind(w) === k).length
-  const bestRank = Math.max(...state.history.map((h) => h.rank))
-  const atBest = state.history.filter((h) => h.rank === bestRank).at(-1)!
   const fire = state.milestones.find((m) => m.id === 'fire')
   const assets = netWorth(state)
   const ratio = waves.length > 0 ? (count('caught') + count('dodged')) / waves.length : null
   return {
     assets: { value: assets, title: LIFE_TITLES.assets.find((t) => assets >= t.min)!.title },
-    career: { bestRank, jobId: atBest.jobId, title: LIFE_TITLES.career[bestRank] },
+    career: {
+      bestRank: state.player.peakRank,
+      jobId: state.player.peakRankJobId,
+      title: LIFE_TITLES.career[state.player.peakRank],
+    },
     prediction: {
       caught: count('caught'),
       missed: count('missed'),
@@ -452,6 +462,8 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
       retraining: false,
       laidOffAt: null,
       preLayoffIncome: null,
+      peakRank: 0,
+      peakRankJobId: 'clerk',
       pendingTraining: null,
       changedJobThisTurn: false,
     },
@@ -663,12 +675,12 @@ function advanceTime(state: GameState): GameState {
   const sideIncome = flows.side * YEARS_PER_TURN
   let dividends = 0
   for (const id of INDUSTRY_IDS) {
-    dividends += Math.floor(player.holdings[id] * world.prices[id] * INDUSTRIES[id].dividendYield)
+    dividends += floorAmount(player.holdings[id] * world.prices[id] * INDUSTRIES[id].dividendYield)
   }
   player.cash += salary + pension + sideIncome + dividends
   const livingCost = flows.living * YEARS_PER_TURN
   player.cash -= livingCost
-  const interest = player.cash < 0 ? Math.floor(-player.cash * DEBT_INTEREST_RATE) : 0
+  const interest = player.cash < 0 ? floorAmount(-player.cash * DEBT_INTEREST_RATE) : 0
   player.cash -= interest
   const eraImpact = eraImpactOf(state, plan, flows)
   for (const era of activeEras(state.world)) {
@@ -694,7 +706,7 @@ function advanceTime(state: GameState): GameState {
   }
   player.network = Math.min(
     NETWORK_MAX,
-    Math.floor(player.network * (1 - NETWORK_DECAY)) + networkGain(player.skills, plan.network),
+    floorAmount(player.network * (1 - NETWORK_DECAY)) + networkGain(player.skills, plan.network),
   )
   let promotedTo: number | null = null
   if (!retired && isCompanyJob(player.jobId)) {
@@ -703,6 +715,10 @@ function advanceTime(state: GameState): GameState {
     if (r && player.careerPoints >= r.careerPoints && player.skills.social >= r.minSocial) {
       player.rank += 1
       promotedTo = player.rank
+      if (player.rank > player.peakRank) {
+        player.peakRank = player.rank
+        player.peakRankJobId = player.jobId
+      }
       next.lifeLog.push({ age: toAge, text: `${JOBS[player.jobId].name}で${r.name}に昇進した` })
     }
   }
@@ -1008,9 +1024,9 @@ function checkMilestones(state: GameState, turn: { dividends: number; sideIncome
   const income = annualIncome(state)
   const reached: [MilestoneId, boolean][] = [
     ['first_dividend', turn.dividends > 0],
-    ['rank_1', p.rank >= 1],
-    ['rank_2', p.rank >= 2],
-    ['rank_3', p.rank >= 3],
+    ['rank_1', p.peakRank >= 1],
+    ['rank_2', p.peakRank >= 2],
+    ['rank_3', p.peakRank >= 3],
     ['networth_10k', netWorth(state) >= 10000],
     ['networth_50k', netWorth(state) >= 50000],
     ['fire', turn.livingCost > 0 && turn.dividends + turn.sideIncome > turn.livingCost],

@@ -193,13 +193,13 @@ describe('時間進行と収支（rules §5, §6, §8）', () => {
     const s = fixture('novaria', (x) => {
       x.player.skills = { finance: 2, tech: 5, social: 3 }
     })
-    expect(annualSalary(s, 'clerk')).toBe(Math.floor((250 + 10 * 5) * 0.9))
-    expect(annualSalary(s, 'sales')).toBe(Math.floor((180 + 45 * 3) * 0.9))
-    expect(annualSalary(s, 'engineer')).toBe(Math.floor((200 + 40 * 5) * 1.2))
+    expect(annualSalary(s, 'clerk')).toBe(Math.floor(((250 + 10 * 5) * 9) / 10))
+    expect(annualSalary(s, 'sales')).toBe(Math.floor(((180 + 45 * 3) * 9) / 10))
+    expect(annualSalary(s, 'engineer')).toBe(Math.floor(((200 + 40 * 5) * 12) / 10))
     expect(annualSalary(s, 'analyst')).toBe(200 + 40 * 2)
     // Work 10 hours as a clerk: floor(300 × 0.9 × 10 / 8) = 337
     const busy = act(s, { type: 'SET_PLAN', plan: { work: 10, study: 0, network: 0, side: 0, studyFocus: 'tech' } })
-    expect(advance(busy).lastReport!.salary).toBe(Math.floor((300 * 0.9 * 10) / 8) * 3)
+    expect(advance(busy).lastReport!.salary).toBe(Math.floor((300 * 9 * 10) / (10 * 8)) * 3)
     // Work 0 hours: no salary
     const idle = act(s, { type: 'SET_PLAN', plan: { work: 0, study: 10, network: 0, side: 0, studyFocus: 'tech' } })
     expect(advance(idle).lastReport!.salary).toBe(0)
@@ -245,7 +245,7 @@ describe('時間進行と収支（rules §5, §6, §8）', () => {
     })
     const r = advance(s).lastReport!
     const afterCosts = -10000 + r.salary + r.sideIncome + r.dividends - r.livingCost
-    expect(r.interest).toBe(Math.floor(-afterCosts * 0.1))
+    expect(r.interest).toBe(Math.floor(-afterCosts / 10))
   })
 })
 
@@ -324,7 +324,7 @@ describe('学習・人脈・副業（rules §4.2, §4.3, §5.3）', () => {
     expect(advance(full).player.network).toBe(100)
     const idle = structuredClone(s)
     idle.player.plan = { work: 10, study: 0, network: 0, side: 0, studyFocus: 'social' }
-    expect(advance(idle).player.network).toBe(Math.floor(55 * 0.9))
+    expect(advance(idle).player.network).toBe(Math.floor((55 * 9) / 10))
   })
 
   test('副業の年収 = floor(副業時間×(10+6×技術))、3年分が入る', () => {
@@ -387,8 +387,10 @@ describe('役職（rules §5.2）', () => {
       x.player.rank = 2
       x.player.careerPoints = 60
     })
-    expect(annualSalary(s, 'clerk')).toBe(Math.floor((250 + 10 * 4) * RANKS[2].salaryMultiplier))
-    expect(annualSalary(s, 'engineer')).toBe(Math.floor((200 + 40 * 4) * 1.15))
+    // Integer arithmetic for the expected values (RANKS: 主任 1.15, 課長 1.35)
+    expect(RANKS[2].salaryMultiplier).toBe(1.35)
+    expect(annualSalary(s, 'clerk')).toBe(Math.floor(((250 + 10 * 4) * 135) / 100))
+    expect(annualSalary(s, 'engineer')).toBe(Math.floor(((200 + 40 * 4) * 115) / 100))
     const moved = act(s, { type: 'CHANGE_JOB', jobId: 'engineer' })
     expect(moved.player.rank).toBe(1)
     expect(moved.player.careerPoints).toBe(0)
@@ -514,9 +516,9 @@ describe('時代の流れ（rules §9.1）', () => {
       x.world.trends = [{ trendId: 'pandemic_wave', turnsLeft: 2, startAge: 20 }]
     })
     const r = advance(s).lastReport!
-    const salary = Math.floor((180 + 45 * 4) * 0.7)
-    const side = Math.floor(2 * (10 + 6 * 3) * 1.2)
-    const living = Math.floor(200 * 0.9)
+    const salary = Math.floor(((180 + 45 * 4) * 7) / 10)
+    const side = Math.floor((2 * (10 + 6 * 3) * 12) / 10)
+    const living = Math.floor((200 * 9) / 10)
     expect(r.salary).toBe(salary * 3)
     expect(r.sideIncome).toBe(side * 3)
     expect(r.livingCost).toBe(living * 3)
@@ -595,10 +597,10 @@ describe('時代の転換（life-shock §7.2）', () => {
     expect(fx.salaryMultiplier.clerk).toBeCloseTo(0.4, 10)
     expect(fx.layoffRisk.clerk).toBeCloseTo(0.5, 10)
     expect(fx.pensionMultiplier).toBeCloseTo(0.8, 10)
-    expect(annualSalary(s, 'clerk')).toBe(Math.floor(270 * 0.4))
+    expect(annualSalary(s, 'clerk')).toBe(Math.floor((270 * 4) / 10))
     const old = structuredClone(s)
     old.age = 65
-    expect(advance(old).lastReport!.pension).toBe(Math.floor(90 * 0.8) * 3)
+    expect(advance(old).lastReport!.pension).toBe(Math.floor((90 * 8) / 10) * 3)
   })
 
   test('時代の転換が始まった後、そのきっかけのイベントは前兆に出ない', () => {
@@ -1039,5 +1041,50 @@ describe('予測の答え合わせと結果画面（rules §12）', () => {
     }
     const quiet = createGame('quiet')
     expect(lifeScores(quiet).prediction.ratio).toBeNull()
+  })
+})
+
+describe('丸めと記録の再発防止（Fable 0.02 レビュー）', () => {
+  test('給与・生活費・手数料は式の値を浮動小数の誤差なく切り捨てる', () => {
+    // Novaria engineer, tech 6, 主任, 10 hours: 440 × 1.2 × 1.15 × 10/8 = 759 exactly
+    const s = fixture('novaria', (x) => {
+      x.player.skills = { finance: 1, tech: 6, social: 1 }
+      x.player.jobId = 'engineer'
+      x.player.rank = 1
+      x.player.careerPoints = 24
+      x.player.plan = { work: 10, study: 0, network: 0, side: 0, studyFocus: 'tech' }
+    })
+    expect(advance(s).lastReport!.salary).toBe(((440 * 12 * 115 * 10) / (10 * 100 * 8)) * 3)
+    // Resource shock: living 200 × 1.15 = 230 exactly
+    const shock = fixture('solania', (x) => {
+      x.world.trends = [{ trendId: 'resource_shock', turnsLeft: 2, startAge: 20 }]
+    })
+    expect(advance(shock).lastReport!.livingCost).toBe(((200 * 115) / 100) * 3)
+    // Finance 9: fee rate 2% − 1.8% = 0.2%, on 500 → 1
+    const fee = fixture('solania', (x) => {
+      x.player.skills.finance = 9
+      x.player.cash = 1000
+    })
+    expect(act(fee, { type: 'BUY_STOCK', industryId: 'tech', quantity: 5 }).player.cash).toBe(1000 - 500 - 1)
+  })
+
+  test('昇進と失業が同じ時間進行で起きても、昇進は中間目標と最高役職に残る', () => {
+    let checked = 0
+    for (let i = 0; i < 100 && checked === 0; i++) {
+      const s = structuredClone(createGame(`promo-lay-${i}`))
+      s.world.trends = []
+      s.world.shifts = [{ shiftId: 'ai_spread', stage: 3, turnsToNext: null, startAge: 20 }]
+      s.player.skills = { finance: 1, tech: 1, social: 6 }
+      s.player.rank = 2
+      s.player.careerPoints = 85
+      const next = advance(s)
+      if (next.player.decision?.kind !== 'layoff' || next.lastReport!.promotedTo !== 3) continue
+      expect(next.milestones).toContainEqual({ id: 'rank_3', age: next.age })
+      const done = playToEnd(next)
+      expect(lifeScores(done).career.bestRank).toBe(3)
+      expect(lifeScores(done).career.jobId).toBe('clerk')
+      checked++
+    }
+    expect(checked).toBe(1)
   })
 })
