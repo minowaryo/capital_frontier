@@ -1,12 +1,15 @@
 import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SKILLS, START_AGE, YEARS_PER_TURN } from '../data/rules.ts'
 import { currentEras, isCompanyJob, isRetired, netWorth, pendingEvents, stockValue } from '../engine/game.ts'
 import type { Action, EconomyState, GameState, TurnReport } from '../engine/types.ts'
+import { AssetsPanel } from './AssetsPanel.tsx'
 import { CareerPanel } from './CareerPanel.tsx'
 import { DecisionDialog } from './DecisionDialog.tsx'
 import { cr, num, pctChange, signedCr, tone } from './format.ts'
+import { SHOPS } from '../data/possessions.ts'
 import { MarketPanel } from './MarketPanel.tsx'
 import { NewsList } from './NewsList.tsx'
 import { PlanCard } from './PlanCard.tsx'
+import { shopFlowText } from './shops.ts'
 import { historyEra, stageAt } from './history.ts'
 import { omenImage } from './omenImages.ts'
 import { Badge, Card, Delta, Meter, OmenThumb, Stat, type BadgeTone } from './parts.tsx'
@@ -42,6 +45,7 @@ export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
           </div>
           <div className={styles.actColumn}>
             <MarketPanel game={game} dispatch={dispatch} />
+            <AssetsPanel game={game} dispatch={dispatch} />
             <PlanCard game={game} dispatch={dispatch} />
             <CareerPanel game={game} dispatch={dispatch} />
           </div>
@@ -206,11 +210,24 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
         <tbody>
           {report.pension > 0 ? <Row label="年金（3年分）" value={report.pension} /> : <Row label="給与（3年分）" value={report.salary} />}
           {report.sideIncome > 0 ? <Row label="副業（3年分）" value={report.sideIncome} /> : null}
+          {report.partnerIncome > 0 ? <Row label="パートナーの収入" value={report.partnerIncome} /> : null}
+          {report.shop ? <Row label={`${SHOPS[report.shop.shopId].name}の利益`} value={report.shop.profit} /> : null}
+          {report.lottery ? (
+            <Row label={`宝くじ（${report.lottery.prize ?? 'はずれ'}）`} value={report.lottery.payout} />
+          ) : null}
+          {report.investment ? <Row label="出資の結果" value={report.investment.payout} /> : null}
           <Row label="配当" value={report.dividends} />
           <Row label="生活費" value={-report.livingCost} />
           {report.interest > 0 ? <Row label="借金の利息" value={-report.interest} /> : null}
         </tbody>
       </table>
+      {report.shop ? (
+        <p className={styles.note}>
+          <Badge tone="neutral">お店</Badge> 店の時間 {report.shop.hours}・売上 {cr(report.shop.sales)}・固定費 {cr(report.shop.fixedCost)}・利益{' '}
+          <Delta value={report.shop.profit} text={signedCr(report.shop.profit)} />。評判 {report.shop.reputationBefore.toFixed(1)} →{' '}
+          {report.shop.reputationAfter.toFixed(1)}。{shopFlowText(report.shop)}
+        </p>
+      ) : null}
       {report.eraImpact.total !== 0 ? (
         <p className={styles.note}>
           <Badge tone="neutral">時代の影響</Badge> 上の収入と生活費のうち、時代の流れによる差{' '}

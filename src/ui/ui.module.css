@@ -1110,3 +1110,33 @@
   aspect-ratio: 16 / 7;
   border-radius: var(--radius) var(--radius) 0 0;
 }
+
+/* Possessions: same shape as a job row (name and note | price | action). */
+.assetRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-sm);
+}
+
+.lotteryStakes {
+  grid-column: 2 / -1;
+  display: flex;
+  gap: var(--sp-1);
+}
+
+@media (max-width: 640px) {
+  .assetRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .assetRow > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .lotteryStakes {
+    grid-column: 1 / -1;
+  }
+}

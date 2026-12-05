@@ -103,6 +103,31 @@ function click(cdp, text) {
   )
 }
 
+/** Click the enabled button with this aria-label (icon buttons such as the plan's − / +). */
+function clickLabel(cdp, label) {
+  return evaluate(
+    cdp,
+    `(() => {
+      const b = document.querySelector('button[aria-label=${JSON.stringify(label)}]:not(:disabled)')
+      if (!b) return false
+      b.click()
+      return true
+    })()`,
+  )
+}
+
+/** Open the first affordable shop and move 2 hours from work to it. Returns true when a shop opened. */
+async function openShop(cdp) {
+  await wait(200)
+  await evaluate(cdp, `document.querySelectorAll('details').forEach((d) => { d.open = true })`)
+  if (!(await click(cdp, '開く'))) return false
+  for (const label of ['仕事を1時間減らす', '仕事を1時間減らす', 'お店を1時間増やす', 'お店を1時間増やす']) {
+    await clickLabel(cdp, label)
+    await wait(100)
+  }
+  return true
+}
+
 /** First view: exactly what the player sees without scrolling (fixed bars in place). */
 async function viewShot(cdp, vp, scene) {
   const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
@@ -172,7 +197,12 @@ async function run(cdp, vp) {
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '2-play-early')
 
-  for (let i = 0; i < 9; i++) await advance(cdp, vp)
+  // Open a shop as soon as one is affordable, so the shop line shows in later reports.
+  let shopOpen = false
+  for (let i = 0; i < 9; i++) {
+    await advance(cdp, vp)
+    if (!shopOpen) shopOpen = await openShop(cdp)
+  }
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '3-play-late')
 
