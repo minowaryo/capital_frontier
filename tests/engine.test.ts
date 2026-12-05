@@ -20,6 +20,24 @@ function playToEnd(state: GameState, perTurn: (s: GameState) => GameState = (s) 
   return s
 }
 
+/** Per-turn snapshot of everything that belongs to the world stream. */
+function worldTrace(start: GameState, perTurn: (s: GameState) => GameState = (s) => s) {
+  const trace: unknown[] = []
+  let s = start
+  while (!s.finished) {
+    s = act(perTurn(s), { type: 'ADVANCE_TIME' })
+    trace.push({
+      worldRng: s.worldRng,
+      nation: s.world.nationId,
+      economy: s.world.economy,
+      prices: s.world.prices,
+      activeEvents: s.world.activeEvents,
+      news: s.news,
+    })
+  }
+  return trace
+}
+
 /** A simple active strategy: train, change jobs when possible, buy affordable stock. */
 function activeStrategy(s: GameState): GameState {
   let next = s
@@ -170,6 +188,10 @@ describe('不変条件（rules §13）', () => {
         }
         expect(Number.isInteger(s.player.cash)).toBe(true)
         expect(Number.isFinite(netWorth(s))).toBe(true)
+        const r = s.lastReport!
+        for (const v of [r.salary, r.pension, r.dividends, r.livingCost, r.interest, r.holdingsPnl]) {
+          expect(Number.isInteger(v)).toBe(true)
+        }
       }
     }
   })
@@ -180,13 +202,11 @@ describe('不変条件（rules §13）', () => {
     expect(a).toEqual(b)
   })
 
-  test('個人の行動の有無で世界（イベント・株価・景気）の系列が変わらない', () => {
-    for (const seed of seeds.slice(0, 10)) {
-      const passive = playToEnd(createGame(seed))
-      const active = playToEnd(createGame(seed), activeStrategy)
-      expect(active.world.prices).toEqual(passive.world.prices)
-      expect(active.world.omenHistory).toEqual(passive.world.omenHistory)
-      expect(active.history.map((h) => h.economy)).toEqual(passive.history.map((h) => h.economy))
+  test('個人の行動の有無で世界（イベント・続報・株価・景気）の系列が毎ターン変わらない', () => {
+    for (const seed of seeds.slice(0, 15)) {
+      const passive = worldTrace(createGame(seed))
+      const active = worldTrace(createGame(seed), activeStrategy)
+      expect(active).toEqual(passive)
     }
   })
 
@@ -223,6 +243,7 @@ describe('乱数ストリームの分離（rules §10, §13）', () => {
       expect(other.history.map((h) => h.economy)).toEqual(base.history.map((h) => h.economy))
       expect(other.world.prices).toEqual(base.world.prices)
       expect(other.eventRecords.map((r) => r.outcomeText)).toEqual(base.eventRecords.map((r) => r.outcomeText))
+      expect(worldTrace(createGame('world-1', `me-${i}`))).toEqual(worldTrace(createGame('world-1', 'me-0')))
     }
     // Birth comes from the personal stream, so it varies across personal seeds
     expect(origins.size).toBeGreaterThan(1)
@@ -293,6 +314,31 @@ describe('続報の手掛かり（rules §10）', () => {
         s = act(s, { type: 'ADVANCE_TIME' })
       }
     }
+  })
+
+  test('結果待ちの前兆には、最後に表示した続報と同じ文面の手掛かりが出る', () => {
+    let checked = 0
+    for (const seed of seeds) {
+      let s = createGame(seed)
+      while (!s.finished) {
+        s = act(s, { type: 'ADVANCE_TIME' })
+        for (const n of s.news.filter((x) => x.kind === 'followup')) {
+          expect(pendingEvents(s).find((p) => p.eventId === n.eventId)?.clue).toBe(n.text)
+          checked++
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(20)
+  })
+
+  test('全イベントの結果確率の合計は1で、12種すべてが実際に出現する', () => {
+    for (const def of Object.values(EVENTS)) {
+      expect(def.outcomes.reduce((t, o) => t + o.probability, 0)).toBeCloseTo(1, 10)
+    }
+    const seen = new Set<string>()
+    for (let i = 0; i < 300; i++) for (const h of playToEnd(createGame(`all-${i}`)).world.omenHistory) seen.add(h.eventId)
+    expect(seen.size).toBe(Object.keys(EVENTS).length)
+    expect(seen.size).toBe(12)
   })
 
   test('続報の手掛かりは約75%の確率で実際の結果を指す', () => {
