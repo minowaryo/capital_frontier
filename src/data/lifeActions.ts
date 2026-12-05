@@ -19,7 +19,7 @@ export const REGIONS: Record<RegionId, RegionDef> = {
     name: '都心',
     description: '仕事も人も多い。家賃も物価も高い。',
     livingCostMultiplier: 1.4,
-    salaryMultiplier: 1.15,
+    salaryMultiplier: 1.25,
     homePriceMultiplier: 1.5,
     shopFlowMultiplier: 1.2,
     shopFixedCostMultiplier: 1.5,
@@ -81,7 +81,7 @@ export const CHECKUP_ILLNESS_WEIGHT = 0.3
 export const CHECKUP_ILLNESS_COST = 0.5
 
 // --- exercise ---
-export const EXERCISE_COST_PER_TURN = 90
+export const EXERCISE_COST_PER_TURN = 60
 /** Weight multiplier for illness and accident while exercising. */
 export const EXERCISE_WEIGHT = 0.6
 

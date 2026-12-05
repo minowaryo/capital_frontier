@@ -9,6 +9,7 @@ export const OPTION_FLAGS: Partial<Record<string, FlagId>> = {
   'scam:expose': 'sharp_eye',
   'care:self': 'cared',
   'care:share': 'cared',
+  'meet:date': 'met',
 }
 
 /** What a flag needs to apply to an event, beyond being active. */
@@ -34,7 +35,12 @@ export const LINK_WEIGHTS: readonly LinkWeight[] = [
   { flag: 'city_network', eventId: 'startup_invite', multiplier: 1.5 },
   { flag: 'city_network', eventId: 'mentor', multiplier: 1.5 },
   { flag: 'angel', eventId: 'startup_invite', multiplier: 2 },
+  // A line only: meeting is where moving in starts; the weight does not change (backlog F-2).
+  { flag: 'met', eventId: 'move_in', multiplier: 1 },
 ]
+
+/** Links that are lines only and not weights: an illness during a checkup (rules §15.12, backlog F-2). */
+export const LINE_ONLY_LINKS: readonly { flag: FlagId; eventId: LifeEventId }[] = [{ flag: 'checked', eventId: 'illness' }]
 
 /** Time advances in a region before local_roots (rural) or city_network (city) is raised. */
 export const REGION_FLAG_TURNS = 2

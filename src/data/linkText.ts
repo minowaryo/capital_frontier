@@ -13,6 +13,8 @@ export const FLAG_TEXT: Record<FlagId, { name: string }> = {
   angel: { name: '出資が大きく実った' },
   partnered: { name: '大切な人と暮らし始めた' },
   fit: { name: '運動を続けた' },
+  met: { name: '出会って交際を始めた' },
+  checked: { name: '健診を受けた' },
 }
 
 /** A line added to an event's body when a flag made it happen, keyed `eventId:flagId`. */
@@ -28,4 +30,6 @@ export const LINK_BODY_TEXT: Partial<Record<`${LifeEventId}:${FlagId}`, string>>
   'home_deal:local_roots': '長く住んだ町の、顔なじみからの話だ。',
   'mega_hit:side_buzz': '話題になった副業が、大手の目に留まった。',
   'startup_invite:angel': '前の出資が実ったと聞いて、声をかけてきたらしい。',
+  'move_in:met': 'あの出会いから、もうずいぶんたつ。',
+  'illness:checked': '健診で早く見つかったので、治療は軽くすみそうだ。',
 }

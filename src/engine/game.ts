@@ -65,6 +65,7 @@ import {
   FIT_AFTER_TURNS,
   FIT_ILLNESS_WEIGHT,
   FIT_TURNS,
+  LINE_ONLY_LINKS,
   LINK_WEIGHTS,
   OPTION_FLAGS,
   PARTNERED_MOVE_COST,
@@ -141,6 +142,7 @@ import type {
   LifeActionId,
   LifeEventId,
   LifeEventSize,
+  LinkOrigin,
   MilestoneId,
   ModifierTarget,
   NewsItem,
@@ -671,6 +673,9 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
       flags: [],
       sharpEyeTurnsLeft: 0,
       fitTurnsLeft: 0,
+      checkupAge: null,
+      actionLinks: [],
+      health: { exerciseTurns: 0, checkups: 0, illnesses: 0, accidents: 0 },
     },
     news: [],
     lastReport: null,
@@ -949,6 +954,8 @@ function lifeAction(state: GameState, actionId: string, option: string | undefin
       if (short) return short
       np.cash -= CHECKUP_COST
       np.checkupTurnsLeft = CHECKUP_TURNS
+      np.checkupAge = age
+      np.health.checkups += 1
       break
     }
     case 'exercise': {
@@ -1451,6 +1458,11 @@ function advanceTime(state: GameState): GameState {
         Math.floor((PARTNER_INCOME_MIN + u * (PARTNER_INCOME_MAX - PARTNER_INCOME_MIN)) / 10) * 10
       player.partner = { status: 'living', since: toAge, income }
       raiseFlag(next, 'partnered', null, toAge)
+      // The line 出会い → 交際 → 一緒に暮らす ends at the proposal (rules §15.12, backlog F-2).
+      const origin = linkOrigin(player, 'met')
+      if (activeFlags(player).has('met') && origin) {
+        player.actionLinks.push({ actionId: 'propose', age: toAge, links: ['met'], origins: { met: origin } })
+      }
       next.lifeLog.push({ kind: 'self', age: toAge, text: '一緒に暮らそうと言い、二人で暮らし始めた' })
     } else {
       player.proposeWait = PROPOSE_RETRY_TURNS + 1
@@ -1500,7 +1512,18 @@ function advanceTime(state: GameState): GameState {
       lifeEvent = drawn.eventId
       player.decision = drawn
       player.eventRoll = rolls.hidden
-      player.lifeEvents.push({ eventId: drawn.eventId, age: toAge, optionId: null, links: drawn.links ?? [] })
+      const links = drawn.links ?? []
+      if (links.includes('checked') && player.checkupAge !== null) {
+        raiseFlag(next, 'checked', null, player.checkupAge, 'checkup')
+      }
+      const origins: Partial<Record<FlagId, LinkOrigin>> = {}
+      for (const flag of links) {
+        const origin = linkOrigin(player, flag)
+        if (origin) origins[flag] = origin
+      }
+      player.lifeEvents.push({ eventId: drawn.eventId, age: toAge, optionId: null, links, origins })
+      if (drawn.eventId === 'illness') player.health.illnesses += 1
+      if (drawn.eventId === 'accident') player.health.accidents += 1
       const x = drawn.amount ?? 0
       news.push({ kind: 'personal', text: LIFE_EVENT_TEXT[drawn.eventId].body(x) })
     }
@@ -1519,7 +1542,10 @@ function advanceTime(state: GameState): GameState {
   player.actionsThisTurn = []
   player.proposeWait = Math.max(0, player.proposeWait - 1)
   player.checkupTurnsLeft = Math.max(0, player.checkupTurnsLeft - 1)
-  if (player.exercising) player.exerciseTurns += 1
+  if (player.exercising) {
+    player.exerciseTurns += 1
+    player.health.exerciseTurns += 1
+  }
   player.regionTurns += 1
   player.sharpEyeTurnsLeft = Math.max(0, player.sharpEyeTurnsLeft - 1)
   player.fitTurnsLeft = Math.max(0, player.fitTurnsLeft - 1)
@@ -1683,8 +1709,32 @@ export function activeFlags(player: PlayerState): Set<FlagId> {
 }
 
 /** Records a flag the first time it is raised (mutates `state`). */
-function raiseFlag(state: GameState, id: FlagId, eventId: LifeEventId | null, age: number = state.age) {
-  if (!state.player.flags.some((f) => f.id === id)) state.player.flags.push({ id, age, eventId })
+function raiseFlag(
+  state: GameState,
+  id: FlagId,
+  eventId: LifeEventId | null,
+  age: number = state.age,
+  actionId?: LifeActionId,
+) {
+  if (!state.player.flags.some((f) => f.id === id)) {
+    state.player.flags.push({ id, age, eventId, ...(actionId ? { actionId } : {}) })
+  }
+}
+
+/**
+ * Where a link through `flag` starts now. Usually where the flag was first raised; `met` starts at the
+ * meeting with the current partner and `checked` at the latest checkup, since both can happen again.
+ */
+function linkOrigin(player: PlayerState, flag: FlagId): LinkOrigin | null {
+  if (flag === 'met') {
+    const meet = player.lifeEvents.findLast((e) => e.eventId === 'meet' && e.optionId === 'date')
+    return meet ? { age: meet.age, eventId: 'meet', actionId: null } : null
+  }
+  if (flag === 'checked') {
+    return player.checkupAge === null ? null : { age: player.checkupAge, eventId: null, actionId: 'checkup' }
+  }
+  const f = player.flags.find((x) => x.id === flag)
+  return f ? { age: f.age, eventId: f.eventId, actionId: f.actionId ?? null } : null
 }
 
 /**
@@ -1693,15 +1743,27 @@ function raiseFlag(state: GameState, id: FlagId, eventId: LifeEventId | null, ag
  */
 export function lifeLinks(state: GameState): {
   flag: FlagId
-  from: { age: number; eventId: LifeEventId | null }
-  to: { age: number; eventId: LifeEventId; optionId: string | null }
+  from: LinkOrigin
+  to:
+    | { kind: 'event'; age: number; eventId: LifeEventId; optionId: string | null }
+    | { kind: 'action'; age: number; actionId: LifeActionId }
 }[] {
-  return state.player.lifeEvents.flatMap((e) =>
+  const { lifeEvents, actionLinks } = state.player
+  const toEvents = lifeEvents.flatMap((e) =>
     e.links.flatMap((flag) => {
-      const f = state.player.flags.find((x) => x.id === flag)
-      return f ? [{ flag, from: { age: f.age, eventId: f.eventId }, to: { age: e.age, eventId: e.eventId, optionId: e.optionId } }] : []
+      const from = e.origins[flag]
+      return from
+        ? [{ flag, from, to: { kind: 'event' as const, age: e.age, eventId: e.eventId, optionId: e.optionId } }]
+        : []
     }),
   )
+  const toActions = actionLinks.flatMap((a) =>
+    a.links.flatMap((flag) => {
+      const from = a.origins[flag]
+      return from ? [{ flag, from, to: { kind: 'action' as const, age: a.age, actionId: a.actionId } }] : []
+    }),
+  )
+  return [...toEvents, ...toActions].sort((x, y) => x.to.age - y.to.age)
 }
 
 /** Chance of a job offer: network / 400, × 1.5 for a while after exposing a scam (rules §10.3, §15.12). */
@@ -1718,7 +1780,14 @@ export function eventLinks(state: GameState, eventId: LifeEventId): FlagId[] {
       l.eventId === eventId &&
       flags.has(l.flag) &&
       (l.when !== 'shopReputation15' || (shop !== null && shop.reputation >= 1.5 - 1e-9)),
-  ).map((l) => l.flag)
+  )
+    .map((l) => l.flag)
+    .concat(
+      // An illness while a checkup still works is found early (rules §15.12 checked).
+      LINE_ONLY_LINKS.filter((l) => l.eventId === eventId && l.flag === 'checked' && state.player.checkupTurnsLeft > 0).map(
+        (l) => l.flag,
+      ),
+    )
 }
 
 /** Weight of a life event among its candidates: base 1 × region × flags × checkup × exercise (rules §15.11–12). */

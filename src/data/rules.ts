@@ -194,7 +194,7 @@ export interface IndustryDef {
 }
 
 export const INDUSTRIES: Record<IndustryId, IndustryDef> = {
-  tech: { name: 'テクノロジー', initialPrice: 100, baseGrowth: 0.06, volatility: 0.18, dividendYield: 0.01 },
+  tech: { name: 'テクノロジー', initialPrice: 100, baseGrowth: 0.04, volatility: 0.22, dividendYield: 0.01 },
   energy: { name: 'エネルギー', initialPrice: 100, baseGrowth: 0.02, volatility: 0.15, dividendYield: 0.04 },
   construction: { name: '建設・不動産', initialPrice: 100, baseGrowth: 0.03, volatility: 0.18, dividendYield: 0.04 },
   consumer: { name: '生活消費', initialPrice: 100, baseGrowth: 0.02, volatility: 0.08, dividendYield: 0.05 },
@@ -232,7 +232,7 @@ export const NATIONS: Record<NationId, NationDef> = {
     tagline: '技術・研究の国',
     description:
       '研究機関とスタートアップが集まる技術立国。テクノロジー株が伸びやすく、エンジニアの年収が高い。ただし雇用競争が激しく、事務職と営業の年収は低め。AIや新エネルギーのニュースが多い。',
-    baseGrowthBonus: { tech: 0.04 },
+    baseGrowthBonus: { tech: 0.02 },
     volatilityBonus: {},
     salaryMultiplier: { engineer: 1.2, clerk: 0.9, sales: 0.9 },
     livingCostMultiplier: 1,

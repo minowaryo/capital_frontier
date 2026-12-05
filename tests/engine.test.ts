@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { LIFE_EVENT_IDS, LIFE_EVENTS } from '../src/data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../src/data/lifeEventText.ts'
 import { LINK_BODY_TEXT } from '../src/data/linkText.ts'
-import { LINK_WEIGHTS } from '../src/data/links.ts'
+import { LINE_ONLY_LINKS, LINK_WEIGHTS } from '../src/data/links.ts'
 import { LOTTERY_EXPECTED_RETURN, LOTTERY_PRIZES, SHOPS } from '../src/data/possessions.ts'
 import { EVENTS, INDUSTRY_IDS, JOBS, ORIGINS, RANKS } from '../src/data/rules.ts'
 import {
@@ -14,6 +14,7 @@ import {
   currentEras,
   eraEffects,
   homePrice,
+  industryParams,
   activeFlags,
   investmentView,
   lifeEventDecision,
@@ -1684,7 +1685,7 @@ describe('地域（rules §15.11）', () => {
     }
   })
 
-  test('都心は生活費×1.4・年収×1.15・家×1.5、地方は×0.7・×0.85・×0.6', () => {
+  test('都心は生活費×1.4・年収×1.25・家×1.5、地方は×0.7・×0.85・×0.6', () => {
     const at = (region: 'city' | 'suburb' | 'rural') => calm('novaria', (x) => (x.player.region = region))
     // novaria living 1.0: floor(200 × m)
     expect(advance(at('city')).lastReport!.livingCost).toBe(280 * 3)
@@ -1693,7 +1694,7 @@ describe('地域（rules §15.11）', () => {
     expect(homePrice(at('city'))).toBe(Math.floor((base * 15) / 10))
     expect(homePrice(at('rural'))).toBe(Math.floor((base * 6) / 10))
     const salary = salaryAt(at('suburb'), 'engineer', 0)
-    expect(Math.abs(salaryAt(at('city'), 'engineer', 0) - salary * 1.15)).toBeLessThan(1)
+    expect(Math.abs(salaryAt(at('city'), 'engineer', 0) - salary * 1.25)).toBeLessThan(1)
     expect(Math.abs(salaryAt(at('rural'), 'engineer', 0) - salary * 0.85)).toBeLessThan(1)
   })
 
@@ -1813,9 +1814,9 @@ describe('自分から選ぶ人生の行動（rules §15.11）', () => {
     expect(lifeEventWeight(s, 'accident')).toBeCloseTo(0.6)
     const next = advance(s)
     const t = next.lastReport!
-    expect(t.exerciseCost).toBe(90)
+    expect(t.exerciseCost).toBe(60)
     expect(next.player.cash).toBe(
-      s.player.cash + t.salary + t.sideIncome + t.dividends - t.livingCost - t.interest - 90,
+      s.player.cash + t.salary + t.sideIncome + t.dividends - t.livingCost - t.interest - 60,
     )
     expect(next.player.exerciseTurns).toBe(1)
     next.player.decision = null
@@ -1869,7 +1870,7 @@ describe('つながり：旗と線（rules §15.12）', () => {
   const flagsOf = (s: GameState) => s.player.flags.map((f) => f.id)
 
   test('旗が呼んだ出来事に足す一言は、つながりのある組み合わせのすべてに、それだけにある', () => {
-    const pairs = new Set(LINK_WEIGHTS.map((l) => `${l.eventId}:${l.flag}`))
+    const pairs = new Set([...LINK_WEIGHTS, ...LINE_ONLY_LINKS].map((l) => `${l.eventId}:${l.flag}`))
     expect(new Set(Object.keys(LINK_BODY_TEXT))).toEqual(pairs)
   })
 
@@ -1889,10 +1890,11 @@ describe('つながり：旗と線（rules §15.12）', () => {
     expect(hit.player.decision!.links).toEqual(['mentored'])
     // As the engine records it when drawn
     hit.age = 34
-    hit.player.lifeEvents.push({ eventId: 'side_hit', age: 34, optionId: null, links: ['mentored'] })
+    const from = { age: 28, eventId: 'mentor' as const, actionId: null }
+    hit.player.lifeEvents.push({ eventId: 'side_hit', age: 34, optionId: null, links: ['mentored'], origins: { mentored: from } })
     const after = choose(hit, 'continue')
     expect(lifeLinks(after)).toEqual([
-      { flag: 'mentored', from: { age: 28, eventId: 'mentor' }, to: { age: 34, eventId: 'side_hit', optionId: 'continue' } },
+      { flag: 'mentored', from, to: { kind: 'event', age: 34, eventId: 'side_hit', optionId: 'continue' } },
     ])
     // The chain goes on: continuing raises side_buzz, which makes a big hit 3× as likely
     expect(flagsOf(after)).toContain('side_buzz')
@@ -2040,14 +2042,14 @@ describe('Fable §15 レビューの再発防止', () => {
     const twice = calm('novaria', (x) => {
       x.age = 41
       x.player.lifeEvents = [
-        { eventId: 'meet', age: 23, optionId: 'friends', links: [] },
-        { eventId: 'meet', age: 32, optionId: 'friends', links: [] },
+        { eventId: 'meet', age: 23, optionId: 'friends', links: [], origins: {} },
+        { eventId: 'meet', age: 32, optionId: 'friends', links: [], origins: {} },
       ]
     })
     expect(errorCode(twice, lifeAction('seek_partner'))).toBe('ACTION_UNAVAILABLE')
     const recent = calm('novaria', (x) => {
       x.age = 26
-      x.player.lifeEvents = [{ eventId: 'meet', age: 23, optionId: 'friends', links: [] }]
+      x.player.lifeEvents = [{ eventId: 'meet', age: 23, optionId: 'friends', links: [], origins: {} }]
     })
     expect(errorCode(recent, lifeAction('seek_partner'))).toBe('ACTION_UNAVAILABLE')
   })
@@ -2061,8 +2063,8 @@ describe('Fable §15 レビューの再発防止', () => {
           x.player.turnsSinceBigEvent = 20 // big chance 30%
           // Every big and mega event out of reach: each already happened twice
           x.player.lifeEvents = LIFE_EVENT_IDS.filter((id) => LIFE_EVENTS[id].size !== 'small').flatMap((id) => [
-            { eventId: id, age: 14, optionId: 'x', links: [] },
-            { eventId: id, age: 17, optionId: 'x', links: [] },
+            { eventId: id, age: 14, optionId: 'x', links: [], origins: {} },
+            { eventId: id, age: 17, optionId: 'x', links: [], origins: {} },
           ])
           x.personalRng = new Rng(i * 15485863 + 7).state
         }),
@@ -2184,7 +2186,7 @@ describe('職場の人間関係と投資話の二つ目の道（rules §15.7.5�
   test('投資話に乗ると −X。隠れた乱数が0.2未満なら X×1.5 が戻り、結末が記録に残る', () => {
     for (const [roll, back] of [[0.1, true], [0.5, false]] as const) {
       const s = withEvent(calm('novaria', (x) => (x.player.cash = 2000)), 'scam', 0.5, roll)
-      s.player.lifeEvents.push({ eventId: 'scam', age: s.age, optionId: null, links: [] })
+      s.player.lifeEvents.push({ eventId: 'scam', age: s.age, optionId: null, links: [], origins: {} })
       const x = s.player.decision!.amount!
       expect(x).toBe(600)
       expect(JSON.stringify(s.player.decision)).not.toContain(String(roll))
@@ -2204,5 +2206,142 @@ describe('職場の人間関係と投資話の二つ目の道（rules §15.7.5�
       if (choose(s, 'bite').player.cash > 2000 - 600) wins++
     }
     expect(Math.abs(wins / n - 0.2)).toBeLessThan(0.06)
+  })
+})
+
+describe('テクノロジー株と都心の値の見直し（rules §7・§15.11、F-3・F-9）', () => {
+  test('テクノロジーは基礎成長+4%・変動幅22%、ノヴァリアでは上乗せ+2%で+6%', () => {
+    expect(industryParams('solania', 'tech').baseGrowth).toBeCloseTo(0.04, 10)
+    expect(industryParams('solania', 'tech').volatility).toBeCloseTo(0.22, 10)
+    expect(industryParams('novaria', 'tech').baseGrowth).toBeCloseTo(0.06, 10)
+  })
+})
+
+describe('出会いと健診の線（rules §15.12、F-2）', () => {
+  /** Advances with personal seeds until the life event drawn is `eventId`; null if none of `tries` seeds does. */
+  function advanceUntil(s: GameState, eventId: LifeEventId, tries = 3000): GameState | null {
+    for (let i = 0; i < tries; i++) {
+      const x = structuredClone(s)
+      x.personalRng = new Rng(i * 2654435761 + 17).state
+      const n = advance(x)
+      if (n.player.decision?.kind === 'event' && n.player.decision.eventId === eventId) return n
+    }
+    return null
+  }
+  const entry = (eventId: LifeEventId, age: number, optionId: string) => ({ eventId, age, optionId, links: [], origins: {} })
+  /** Dating since 35 after a second meeting; the first partner was met at 23. */
+  const secondPartner = () =>
+    calm('novaria', (x) => {
+      x.age = 38
+      x.player.cash = 2000
+      x.player.turnsSinceBigEvent = 20
+      x.player.partner = { status: 'dating', since: 35, income: 0 }
+      x.player.lifeEvents = [entry('meet', 23, 'date'), entry('move_in', 26, 'part'), entry('meet', 35, 'date')]
+      x.player.flags = [{ id: 'met', age: 23, eventId: 'meet' }]
+    })
+
+  test('出会いで交際を始めると旗 met が立つ。友人のままなら立たない', () => {
+    const s = calm('novaria', (x) => (x.age = 26))
+    expect(choose(withEvent(s, 'meet'), 'date').player.flags).toContainEqual({ id: 'met', age: 26, eventId: 'meet' })
+    expect(choose(withEvent(s, 'meet'), 'friends').player.flags.map((f) => f.id)).not.toContain('met')
+  })
+
+  test('一緒に暮らす話は今の相手との出会いから線がつながり、重みは変わらない', () => {
+    const s = secondPartner()
+    expect(lifeEventWeight(s, 'move_in')).toBe(1)
+    const n = advanceUntil(s, 'move_in')
+    expect(n).not.toBeNull()
+    expect(n!.player.decision!.links).toEqual(['met'])
+    const after = choose(n!, 'live')
+    expect(lifeLinks(after)).toContainEqual({
+      flag: 'met',
+      from: { age: 35, eventId: 'meet', actionId: null },
+      to: { kind: 'event', age: 41, eventId: 'move_in', optionId: 'live' },
+    })
+  })
+
+  test('一緒に暮らそうと言って成功すると、出会いからの線の終点になる。断られたら線はない', () => {
+    let won = 0
+    let lost = 0
+    for (let i = 0; i < 60; i++) {
+      const s = act(
+        calm('novaria', (x) => {
+          Object.assign(x, secondPartner())
+          x.player.turnsSinceBigEvent = 0
+          x.personalRng = new Rng(i * 7919 + 5).state
+        }),
+        lifeAction('propose'),
+      )
+      const n = advance(s)
+      const links = lifeLinks(n).filter((l) => l.to.kind === 'action')
+      if (n.lastReport!.propose!.success) {
+        expect(links).toEqual([
+          { flag: 'met', from: { age: 35, eventId: 'meet', actionId: null }, to: { kind: 'action', age: 41, actionId: 'propose' } },
+        ])
+        won++
+      } else {
+        expect(links).toEqual([])
+        lost++
+      }
+    }
+    expect(won).toBeGreaterThan(0)
+    expect(lost).toBeGreaterThan(0)
+  })
+
+  test('健診の効き目がある間の入院は旗 checked を立て、健診から線がつながる', () => {
+    const s = act(calm('novaria', (x) => ((x.age = 30), (x.player.cash = 2000), (x.player.turnsSinceBigEvent = 20))), lifeAction('checkup'))
+    expect(lifeEventDecision(s, 'illness', 0.5).links).toEqual(['checked'])
+    expect(lifeEventDecision(calm('novaria'), 'illness', 0.5).links ?? []).toEqual([])
+    const n = advanceUntil(s, 'illness')
+    expect(n).not.toBeNull()
+    expect(n!.player.flags).toContainEqual({ id: 'checked', age: 30, eventId: null, actionId: 'checkup' })
+    expect(n!.player.decision!.costMultiplier).toBe(0.5)
+    const after = choose(n!, n!.player.decision!.options[0].id)
+    expect(lifeLinks(after)).toContainEqual({
+      flag: 'checked',
+      from: { age: 30, eventId: null, actionId: 'checkup' },
+      to: { kind: 'event', age: 33, eventId: 'illness', optionId: n!.player.decision!.options[0].id },
+    })
+  })
+
+  test('健診の効き目が切れた後の入院には線がない', () => {
+    let s = act(calm('novaria', (x) => ((x.player.cash = 2000), (x.player.turnsSinceBigEvent = 20))), lifeAction('checkup'))
+    for (let i = 0; i < 2; i++) {
+      s = advance(s)
+      s.player.decision = null
+    }
+    const n = advanceUntil(s, 'illness')
+    expect(n).not.toBeNull()
+    expect(n!.player.decision!.links ?? []).toEqual([])
+    expect(lifeLinks(n!).filter((l) => l.flag === 'checked')).toEqual([])
+  })
+})
+
+describe('健康の記録（rules §15.12、F-6）', () => {
+  test('運動したターン数はやめても積み上がり、健診の回数も数える', () => {
+    let s = act(calm('novaria', (x) => (x.player.cash = 5000)), lifeAction('exercise', 'start'))
+    s = act(s, lifeAction('checkup'))
+    expect(s.player.health).toEqual({ exerciseTurns: 0, checkups: 1, illnesses: 0, accidents: 0 })
+    const step = () => {
+      s = advance(s)
+      s.player.decision = null
+    }
+    step()
+    step()
+    s = act(s, lifeAction('exercise', 'stop'))
+    step()
+    s = act(s, lifeAction('exercise', 'start'))
+    step()
+    expect(s.player.health.exerciseTurns).toBe(3)
+    expect(s.player.exerciseTurns).toBe(1)
+  })
+
+  test('入院とけがの回数は、起きた出来事の数と同じ', () => {
+    for (const seed of seeds) {
+      const end = playToEnd(createGame(seed))
+      const count = (id: LifeEventId) => end.player.lifeEvents.filter((e) => e.eventId === id).length
+      expect(end.player.health.illnesses).toBe(count('illness'))
+      expect(end.player.health.accidents).toBe(count('accident'))
+    }
   })
 })

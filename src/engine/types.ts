@@ -92,12 +92,41 @@ export type FlagId =
   | 'angel'
   | 'partnered'
   | 'fit'
+  | 'met'
+  | 'checked'
 
 /** When a flag was first raised, and the life event that raised it (null for actions and states). */
 export interface Flag {
   id: FlagId
   age: number
   eventId: LifeEventId | null
+  /** The life action that raised it, when one did (checked: the checkup). */
+  actionId?: LifeActionId
+}
+
+/** Where a link starts: the event that raised the flag, or the action, or neither for a state (rules §15.12). */
+export interface LinkOrigin {
+  age: number
+  eventId: LifeEventId | null
+  actionId: LifeActionId | null
+}
+
+/** A life action that ends a line (rules §15.12: a successful propose after `met`). */
+export interface ActionLinkEntry {
+  actionId: LifeActionId
+  age: number
+  links: FlagId[]
+  /** Where each link starts, fixed when it happened. */
+  origins: Partial<Record<FlagId, LinkOrigin>>
+}
+
+/** Health over a life, for the result screen (rules §15.12, backlog F-6). */
+export interface HealthRecord {
+  /** Time advances spent exercising. */
+  exerciseTurns: number
+  checkups: number
+  illnesses: number
+  accidents: number
 }
 /** What a temporary modifier multiplies (possessions spec §7.2). */
 export type ModifierTarget = 'work' | 'study' | 'side'
@@ -294,6 +323,8 @@ export interface LifeEventEntry {
   optionId: string | null
   /** Flags that made this event more likely (rules §15.12). */
   links: FlagId[]
+  /** Where each link starts, fixed when the event happened (a later partner or checkup does not move it). */
+  origins: Partial<Record<FlagId, LinkOrigin>>
   /** For gambles (scam: bite): whether the money came back. Absent otherwise. */
   outcome?: 'win' | 'lose'
 }
@@ -450,6 +481,11 @@ export interface PlayerState {
   sharpEyeTurnsLeft: number
   /** Time advances left with a lower illness weight after a lasting exercise habit ended. */
   fitTurnsLeft: number
+  /** Age at the latest checkup, null before the first. */
+  checkupAge: number | null
+  /** Successful actions that end a line (rules §15.12). */
+  actionLinks: ActionLinkEntry[]
+  health: HealthRecord
 }
 
 export interface GameState {
