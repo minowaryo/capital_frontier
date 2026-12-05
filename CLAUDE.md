@@ -24,7 +24,7 @@
 | ゲームのルール・数値の実装や変更 | `docs/rules.md`（実装の正）。変更は rules.md を先に直す |
 | 企画の意図・背景を確かめる | `BACKGROUND.md`、一次資料 `docs/original-docs/`（一覧は同フォルダの README。参照のみ。編集しない） |
 | 次に何を作るか | `docs/backlog.md` |
-| 新しいアイデアの発散 | Superpowers の `brainstorming`（使い方は `.claude/rules/00-poc.md`）、参考に `docs/original-docs/CAPITAL_FRONTIER_idea-bank.md`（企画者の発想素材）と `docs/research/` |
+| 新しいアイデアの発散 | まず `docs/superpowers/plans/2026-12-05-idea-bank-coverage.md`（idea-bank の各案が今どこで扱われているかの台帳。叩き台を書いたら該当行も直す）と `docs/superpowers/plans/2026-12-05-roadmap-priorities.md`（どの段階に入るか）。発散は Superpowers の `brainstorming`（使い方は `.claude/rules/00-poc.md`）、参考に `docs/original-docs/CAPITAL_FRONTIER_idea-bank.md`（企画者の発想素材）と `docs/research/` |
 | 遊んだ感想・面白さの検証 | `docs/playtest-log.md` |
 | エンジン・UI のコードを書く | `.claude/rules/15-frontend.md` |
 | テストを書く・実行する | `.claude/rules/30-testing.md`、`docs/ai-context/common-commands.md` |
