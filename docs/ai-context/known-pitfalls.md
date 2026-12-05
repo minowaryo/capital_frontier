@@ -56,6 +56,7 @@
 - 原因: Windows の Git は、ジャンクションをリンクとして扱わず、普通のフォルダとして中身ごと消す。`rm -rf` や `fs.rmSync(..., { recursive: true })` でも同じ危険がある。`npm ci` は最初に `node_modules` を丸ごと消すので、使用中のファイルがあると途中で止まり、半端に消えた状態が残る。
 - 対処:
   - 最新コミットの検査は **`npm run check:head`**（`scripts/check-head.mjs`）を使う。このスクリプトは、片付けの前にリンクだけを `fs.unlinkSync` で外し、外れたことを確かめてから一時フォルダを消す。外せなければ消さずに止まる。
+  - 一時フォルダの名前は実行ごとに変わる（`cf-check-head-XXXXXX`、mkdtemp）。2026-12-06 までは固定名だったため、2 つのセッションが同時に回すと、片方の片付けがもう片方のフォルダを消して EBUSY / ENOENT で止まった。
   - 自分でリンクを張ったフォルダを消すときは、**先にリンクだけを外す**。PowerShell なら `(Get-Item <フォルダ>\node_modules -Force).Delete()`、Node なら `fs.unlinkSync(<link>)`。リンクを外す前に `rm -rf` や `git worktree remove` を使わない。
   - 壊れたときの復旧は `npm ci` ではなく **`npm install --no-audit --no-fund`** を使う。使用中で消せないファイルを置いたまま、足りないものだけ入れ直せる。ロックファイルが書き換わったら `git checkout package-lock.json` で戻す。最後に `npm ls --depth=0` で依存がそろったことを確かめる。
   - 別の方法として、`node_modules` をリンクでなくコピー（`cp -r`）すれば、この危険はない（時間とディスクを使う）。

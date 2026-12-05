@@ -5,19 +5,21 @@
 // Usage: node scripts/check-head.mjs [ref]   (default ref: HEAD)
 // Creates a temporary git worktree in the OS temp folder, links node_modules into it,
 // runs the check there and removes the worktree. Works on Windows and macOS.
+// Each run uses its own folder (mkdtemp), so several sessions can run it at the same time.
 import { spawnSync } from 'node:child_process'
 //
 // DANGER (docs/ai-context/known-pitfalls.md): node_modules in the worktree is a link to the
 // real node_modules. Deleting the worktree recursively (rm -rf, rmSync recursive,
 // `git worktree remove`) while the link exists follows it on Windows and wipes the real
 // node_modules. Always unlink the link first, and never delete the folder if that fails.
-import { existsSync, lstatSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdtempSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const ref = process.argv[2] ?? 'HEAD'
 const root = resolve('.')
-const dir = join(tmpdir(), 'cf-check-head')
+// A fresh, empty folder per run; git worktree add accepts an existing empty folder.
+const dir = mkdtempSync(join(tmpdir(), 'cf-check-head-'))
 const link = join(dir, 'node_modules')
 
 function git(...args) {
@@ -54,13 +56,11 @@ function cleanup() {
   git('worktree', 'prune')
 }
 
-cleanup()
-git('worktree', 'prune')
-git('worktree', 'add', '--detach', dir, ref)
-console.log(`checking ${git('log', '--oneline', '-1', ref)}`)
-
 let status = 1
 try {
+  git('worktree', 'prune')
+  git('worktree', 'add', '--detach', dir, ref)
+  console.log(`checking ${git('log', '--oneline', '-1', ref)}`)
   // 'junction' is used on Windows (no admin rights needed); ignored elsewhere.
   symlinkSync(join(root, 'node_modules'), link, 'junction')
   const r = spawnSync('npm', ['run', 'check'], { cwd: dir, stdio: 'inherit', shell: true })
