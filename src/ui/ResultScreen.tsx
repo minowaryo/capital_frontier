@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ECONOMY, END_AGE, INDUSTRIES, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SHIFTS, SKILL_IDS, SKILLS, TRENDS } from '../data/rules.ts'
 import { lifeScores, netWorth } from '../engine/game.ts'
 import type { ShiftId, TrendId } from '../engine/types.ts'
@@ -78,16 +79,7 @@ export function ResultScreen({ game, onRestart }: Props) {
           </Card>
         </div>
 
-        <Card title="人生の記録">
-          <ol className={styles.lifeLog}>
-            {game.lifeLog.map((entry, i) => (
-              <li key={i}>
-                <span className={styles.logAge}>{entry.age}歳</span>
-                {entry.text}
-              </li>
-            ))}
-          </ol>
-        </Card>
+        <LifeRecord game={game} />
       </main>
 
       <footer className={styles.bottombar}>
@@ -99,6 +91,38 @@ export function ResultScreen({ game, onRestart }: Props) {
         </div>
       </footer>
     </>
+  )
+}
+
+/**
+ * 人生の記録 (Fable review F-8): the player's own lines first; the world's lines (event outcomes, eras)
+ * are folded and shown muted on request, so one's own life does not drown among them.
+ */
+function LifeRecord({ game }: { game: GameState }) {
+  const [showWorld, setShowWorld] = useState(false)
+  const worldCount = game.lifeLog.filter((e) => e.kind === 'world').length
+  const entries = showWorld ? game.lifeLog : game.lifeLog.filter((e) => e.kind === 'self')
+  return (
+    <Card
+      title="人生の記録"
+      aside={
+        worldCount > 0 ? (
+          <button type="button" className={styles.linkButton} aria-pressed={showWorld} onClick={() => setShowWorld(!showWorld)}>
+            {showWorld ? '自分のことだけにする' : `世界の出来事も見る（${worldCount}件）`}
+          </button>
+        ) : null
+      }
+    >
+      <ol className={styles.lifeLog}>
+        {entries.map((entry, i) => (
+          <li key={i} className={entry.kind === 'world' ? styles.logWorld : ''}>
+            <span className={styles.logAge}>{entry.age}歳</span>
+            {entry.kind === 'world' ? <span className={styles.logTag}>世界</span> : null}
+            {entry.text}
+          </li>
+        ))}
+      </ol>
+    </Card>
   )
 }
 

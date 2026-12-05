@@ -1253,3 +1253,29 @@
   flex-direction: column;
   gap: var(--sp-4);
 }
+
+/* Result: life record (Fable review F-8). The world's lines are folded and muted. */
+.linkButton {
+  min-height: var(--tap);
+  padding: 0 var(--sp-2);
+  border: none;
+  background: none;
+  color: var(--c-accent);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.logWorld {
+  color: var(--c-ink-3);
+}
+
+.logTag {
+  display: inline-block;
+  margin-right: var(--sp-2);
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+}
