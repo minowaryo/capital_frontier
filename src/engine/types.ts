@@ -16,6 +16,10 @@ export type EventId =
   | 'new_energy'
   | 'financial_crisis'
   | 'infra_plan'
+  | 'chip_shortage'
+  | 'tourism_boom'
+  | 'carbon_tax'
+  | 'trade_dispute'
 
 export type Skills = Record<SkillId, number>
 export type Prices = Record<IndustryId, number>

@@ -363,6 +363,78 @@ export const EVENTS: Record<EventId, EventDef> = {
       },
     ],
   },
+  chip_shortage: {
+    lead: 1,
+    omen: '海外で半導体工場の操業停止が相次ぐ',
+    outcomes: [
+      {
+        text: '供給不足が長期化',
+        probability: 0.6,
+        modifiers: { tech: -0.2, consumer: -0.05 },
+        clue: '電子部品の納期が1年以上に延びる',
+      },
+      {
+        text: '早期に復旧',
+        probability: 0.4,
+        modifiers: { tech: 0.15 },
+        clue: '海外の工場で再稼働の目処が立つ',
+      },
+    ],
+  },
+  tourism_boom: {
+    lead: 2,
+    omen: '海外からの観光客が急増している',
+    outcomes: [
+      {
+        text: '観光ブームが定着',
+        probability: 0.6,
+        modifiers: { consumer: 0.2, construction: 0.15 },
+        clue: 'ホテルの新規建設計画が相次ぐ',
+      },
+      {
+        text: '一過性で終わる',
+        probability: 0.4,
+        modifiers: { consumer: -0.1 },
+        clue: '観光客数の伸びが鈍り始める',
+      },
+    ],
+  },
+  carbon_tax: {
+    lead: 2,
+    omen: '政府が炭素税の導入を検討',
+    outcomes: [
+      {
+        text: '炭素税の導入が決定',
+        probability: 0.6,
+        modifiers: { energy: -0.25, tech: 0.1 },
+        clue: '主要政党が導入で合意に近づく',
+      },
+      {
+        text: '導入は見送り',
+        probability: 0.4,
+        modifiers: { energy: 0.1 },
+        clue: '産業界の反対で議論が難航する',
+      },
+    ],
+  },
+  trade_dispute: {
+    lead: 1,
+    omen: '海外で貿易摩擦が激化',
+    outcomes: [
+      {
+        text: '関税の引き上げ合戦に',
+        probability: 0.5,
+        modifiers: { tech: -0.15, consumer: -0.15 },
+        clue: '海外の主要国が報復関税を表明する',
+      },
+      {
+        text: '交渉で合意',
+        probability: 0.5,
+        modifiers: ALL(0.05),
+        clue: '海外で首脳会談の開催が決まる',
+      },
+    ],
+  },
 }
 
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[]
