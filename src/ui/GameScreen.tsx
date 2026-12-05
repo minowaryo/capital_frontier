@@ -1,4 +1,4 @@
-import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, NATIONS, ORIGINS, SKILLS, YEARS_PER_TURN } from '../data/rules.ts'
+import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, NATIONS, ORIGINS, SKILLS, START_AGE, YEARS_PER_TURN } from '../data/rules.ts'
 import { isRetired, netWorth, pendingEvents, stockValue } from '../engine/game.ts'
 import type { Action, GameState, TurnReport } from '../engine/types.ts'
 import { CareerPanel } from './CareerPanel.tsx'
@@ -15,8 +15,8 @@ interface Props {
 }
 
 export function GameScreen({ game, error, dispatch, onDismissError }: Props) {
-  const turn = (game.age - 20) / YEARS_PER_TURN + 1
-  const totalTurns = (END_AGE - 20) / YEARS_PER_TURN
+  const turn = (game.age - START_AGE) / YEARS_PER_TURN + 1
+  const totalTurns = (END_AGE - START_AGE) / YEARS_PER_TURN
   const pending = pendingEvents(game)
   const nextAge = game.age + YEARS_PER_TURN
 

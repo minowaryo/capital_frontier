@@ -53,7 +53,7 @@ function App() {
   }
 
   if (state.phase === 'intro') {
-    return <IntroScreen game={state.game} onStart={() => dispatch({ type: 'START' })} onReroll={newLife} />
+    return <IntroScreen game={state.game} onStart={() => dispatch({ type: 'START' })} />
   }
   if (state.game.finished) {
     return <ResultScreen game={state.game} onRestart={newLife} />

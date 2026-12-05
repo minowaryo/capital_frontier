@@ -28,7 +28,7 @@ export function ResultScreen({ game, onRestart }: Props) {
         <span className={styles.statLabel}>80歳時点の純資産</span>
         <div className={`${styles.big} ${finalWorth < 0 ? styles.down : ''}`}>{cr(finalWorth)}</div>
         <p className={styles.small}>
-          20歳の {cr(start)} から{start > 0 ? ` ${(finalWorth / start).toFixed(1)} 倍` : ''}。最後の仕事は
+          20歳の {cr(start)} から{start >= 100 && finalWorth > 0 ? ` ${(finalWorth / start).toFixed(1)} 倍` : ''}。最後の仕事は
           {JOBS[game.player.jobId].name}、能力は{' '}
           {SKILL_IDS.map((id) => `${SKILLS[id].name} ${game.player.skills[id]}`).join(' / ')}。
         </p>

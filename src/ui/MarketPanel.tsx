@@ -14,24 +14,26 @@ export function MarketPanel({ game, dispatch }: Props) {
   return (
     <div className={styles.panel}>
       <h2>株式市場</h2>
-      <table className={styles.table}>
-        <thead>
-          <tr>
-            <th>業種</th>
-            <th className="num">株価</th>
-            <th className="num">前回比</th>
-            <th className="num">配当/3年</th>
-            <th className="num">保有</th>
-            <th className="num">評価額</th>
-            <th>売買</th>
-          </tr>
-        </thead>
-        <tbody>
-          {INDUSTRY_IDS.map((id) => (
-            <MarketRow key={id} game={game} industryId={id} dispatch={dispatch} />
-          ))}
-        </tbody>
-      </table>
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th>業種</th>
+              <th className="num">株価</th>
+              <th className="num">前回比</th>
+              <th className="num">配当/3年</th>
+              <th className="num">保有</th>
+              <th className="num">評価額</th>
+              <th>売買</th>
+            </tr>
+          </thead>
+          <tbody>
+            {INDUSTRY_IDS.map((id) => (
+              <MarketRow key={`${id}-${game.age}`} game={game} industryId={id} dispatch={dispatch} />
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p className={styles.muted}>売買は今の株価で即時に成立します。価格は「3年進める」で動きます。</p>
     </div>
   )

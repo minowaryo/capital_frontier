@@ -8,11 +8,10 @@ import styles from './ui.module.css'
 interface Props {
   game: GameState
   onStart: () => void
-  onReroll: () => void
 }
 
 /** Shows the drawn nation and birth before the life begins (rules §3). */
-export function IntroScreen({ game, onStart, onReroll }: Props) {
+export function IntroScreen({ game, onStart }: Props) {
   const nation = NATIONS[game.world.nationId]
   const origin = ORIGINS[game.player.originId]
 
@@ -76,9 +75,6 @@ export function IntroScreen({ game, onStart, onReroll }: Props) {
       </div>
 
       <div className={styles.advanceRow}>
-        <button type="button" onClick={onReroll}>
-          別の世界に生まれ直す
-        </button>
         <button type="button" className={styles.primary} onClick={onStart}>
           この人生を始める
         </button>
