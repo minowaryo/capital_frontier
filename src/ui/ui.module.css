@@ -1059,3 +1059,9 @@
     grid-column: 2 / -1;
   }
 }
+
+/* Market row: pending omens that touch this industry (f1 review S5). */
+.rowOmen {
+  font-size: var(--fs-xs);
+  color: var(--c-omen);
+}

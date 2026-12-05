@@ -25,14 +25,22 @@ export function MarketPanel({ game, dispatch }: Props) {
       <div>
         {INDUSTRY_IDS.map((id) => (
           // The key includes the age so the quantity resets every turn (intentional).
-          <MarketRow key={`${id}-${game.age}`} game={game} industryId={id} dispatch={dispatch} />
+          <MarketRow
+            key={`${id}-${game.age}`}
+            game={game}
+            industryId={id}
+            dispatch={dispatch}
+            omens={pending.filter((p) => p.industries.includes(id))}
+          />
         ))}
       </div>
     </Card>
   )
 }
 
-function MarketRow({ game, industryId, dispatch }: Props & { industryId: IndustryId }) {
+type Pending = ReturnType<typeof pendingEvents>[number]
+
+function MarketRow({ game, industryId, dispatch, omens }: Props & { industryId: IndustryId; omens: Pending[] }) {
   const [qty, setQty] = useState(1)
   const price = game.world.prices[industryId]
   const held = game.player.holdings[industryId]
@@ -51,6 +59,12 @@ function MarketRow({ game, industryId, dispatch }: Props & { industryId: Industr
         <div className={styles.holding}>
           {held > 0 ? `保有 ${num(held)}株・評価額 ${cr(held * price)}` : '保有なし'}
         </div>
+        {/* Omens that can move this industry, whatever the outcome (f1 review S5). Direction is not shown. */}
+        {omens.map((o) => (
+          <div key={o.eventId} className={styles.rowOmen}>
+            前兆「{o.omen}」あと{o.yearsLeft}年
+          </div>
+        ))}
       </div>
       <div className={styles.marketPrice}>
         <span className={styles.price}>{num(price)}</span>
