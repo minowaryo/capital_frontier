@@ -1305,16 +1305,16 @@ describe('お店（rules §15.3）', () => {
     expect(errorCode(s, { type: 'BUY_ASSET', assetId: 'diner' })).toBe('ASSET_LIMIT')
   })
 
-  test('店の利益 = floor(時間 × (25 + 5 × 対人) × 評判 × 客足) − 80 を3年分。評判は時間3以上で+0.1', () => {
+  test('店の利益 = floor(時間 × (21 + 4 × 対人) × 評判 × 客足) − 80 を3年分。評判は時間3以上で+0.1', () => {
     let s = act(calm('novaria', (x) => (x.player.cash = 3000)), { type: 'BUY_ASSET', assetId: 'diner' })
     s = act(s, { type: 'SET_PLAN', plan: { work: 3, study: 2, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
     const next = advance(s)
     const r = next.lastReport!.shop!
     expect(r.reputationBefore).toBe(1)
     expect(r.reputationAfter).toBe(1.1)
-    // social 2 → 35 per hour; no era, no event; recession × 0.85 only if this turn ended in recession
+    // social 2 → 21 + 4 × 2 = 29 per hour; no era, no event; recession × 0.85 only if this turn ended in recession
     const flowTenths = next.world.economy === 'recession' ? 85 : 100
-    const yearSales = Math.floor((5 * 35 * 11 * flowTenths) / 1000)
+    const yearSales = Math.floor((5 * 29 * 11 * flowTenths) / 1000)
     expect(r.sales).toBe(yearSales * 3)
     expect(r.fixedCost).toBe(80 * 3)
     expect(r.profit).toBe((yearSales - 80) * 3)
