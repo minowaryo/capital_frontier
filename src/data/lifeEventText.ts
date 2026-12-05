@@ -57,16 +57,16 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
     title: '入院',
     body: () => '体調を崩して入院した。無理をしなければ、体は戻ってくる。',
     options: {
-      rest: { label: '治療に専念する', description: () => '現金 −400万Cr、次の3年は仕事の稼ぎが半分' },
-      work: { label: '働きながら治す', description: () => '長引いて医療費がかさむ。現金 −700万Cr' },
+      rest: { label: '治療に専念する', description: () => 'しばらく仕事を離れ、体を休める。現金 −400万Cr、次の3年は仕事の稼ぎが半分' },
+      work: { label: '働きながら治す', description: () => '仕事を続けながら通院する。長引いて医療費がかさむ。現金 −700万Cr' },
     },
   },
   accident: {
     title: '事故',
     body: () => '事故でけがをした。命に別状はない。',
     options: {
-      heal: { label: 'しっかり治す', description: () => '現金 −300万Cr、次の3年は仕事の稼ぎが半分' },
-      rush: { label: '早く戻る', description: () => '現金 −150万Cr、次の6年は学習が身につかない' },
+      heal: { label: 'しっかり治す', description: () => '焦らず、元どおりになるまで治す。現金 −300万Cr、次の3年は仕事の稼ぎが半分' },
+      rush: { label: '早く戻る', description: () => '早めに職場へ戻る。疲れが残る。現金 −150万Cr、次の6年は学習が身につかない' },
     },
   },
   scam: {
@@ -82,9 +82,9 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
     title: '親の介護',
     body: () => '親の物忘れが増え、介護が必要になった。ひとりで抱え込まなくていい。',
     options: {
-      self: { label: '自分で看る', description: () => '次の6年は仕事の稼ぎが 0.7 倍' },
-      facility: { label: '施設に頼む', description: () => '現金 −800万Cr' },
-      share: { label: '家族と分担する（対人5以上か、誰かと暮らしている）', description: () => '現金 −300万Cr、次の3年は仕事の稼ぎが 0.85 倍' },
+      self: { label: '自分で看る', description: () => 'そばにいる時間を取る。次の6年は仕事の稼ぎが 0.7 倍' },
+      facility: { label: '施設に頼む', description: () => '専門の人に任せ、自分は会いに通う。現金 −800万Cr' },
+      share: { label: '家族と分担する（対人5以上か、誰かと暮らしている）', description: () => '家族で交代して看る。現金 −300万Cr、次の3年は仕事の稼ぎが 0.85 倍' },
     },
   },
   inherit: {
