@@ -4,13 +4,13 @@
 // Usage: node scripts/contact-sheet.mjs   -> logs/contact-sheet/index.html and contact-sheet.png
 // Uses a headless Chrome / Edge for the PNG; no dependencies.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import manifest from './images.json' with { type: 'json' }
 
 const OUT = join('logs', 'contact-sheet')
-const CROP = { nation: '21 / 8', title: '21 / 8', omen: '3 / 2', life: '4 / 3', protagonist: '4 / 3' }
+const CROP = { nation: '21 / 8', title: '21 / 8', omen: '3 / 2', town: '21 / 8', life: '4 / 3', protagonist: '4 / 3' }
 const BROWSERS = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -31,6 +31,17 @@ const tiles = manifest.images
   })
   .join('\n')
 
+// Candidates from `gen-images.mjs --candidates`, shown under the adopted images for choosing.
+const CAND = resolve('logs', 'image-candidates')
+const candFiles = existsSync(CAND) ? readdirSync(CAND).filter((f) => f.endsWith('.webp')).sort() : []
+const candTiles = candFiles
+  .map((f) => {
+    const id = f.replace(/-\d+\.webp$/, '')
+    const kind = manifest.images.find((i) => i.id === id)?.kind
+    return `<figure><img src="${pathToFileURL(join(CAND, f)).href}" alt="" style="aspect-ratio:${CROP[kind] ?? '3 / 2'}"><figcaption><b>${esc(f)}</b> <span>候補</span></figcaption></figure>`
+  })
+  .join('\n')
+
 const html = `<!doctype html><html lang="ja"><meta charset="utf-8"><title>contact sheet</title>
 <style>
   body { margin: 24px; font: 13px system-ui, 'Yu Gothic UI', 'Hiragino Sans', sans-serif; background: #f3f1ec; color: #1c2229; }
@@ -42,7 +53,8 @@ const html = `<!doctype html><html lang="ja"><meta charset="utf-8"><title>contac
   figcaption { padding: 6px 8px; } figcaption span { color: #5c6672; }
 </style>
 <h1>CAPITAL FRONTIER 画像一覧（${manifest.model} / ${manifest.size} / ${manifest.quality}）— 画面と同じ比率で切り取り</h1>
-<div class="grid">${tiles}</div></html>`
+<div class="grid">${tiles}</div>
+${candTiles ? `<h1>候補（npm run images -- --pick &lt;id&gt; &lt;番号&gt; で採用）</h1><div class="grid">${candTiles}</div>` : ''}</html>`
 
 mkdirSync(OUT, { recursive: true })
 const htmlPath = resolve(OUT, 'index.html')
@@ -54,7 +66,7 @@ if (!browser) {
   console.log('Chrome / Edge not found: open the HTML instead')
   process.exit(0)
 }
-const rows = Math.ceil(manifest.images.length / 4)
+const rows = Math.ceil(manifest.images.length / 4) + Math.ceil(candFiles.length / 4) + (candFiles.length ? 1 : 0)
 const png = resolve(OUT, 'contact-sheet.png')
 const r = spawnSync(
   browser,

@@ -20,7 +20,8 @@
     "title": "Distant panoramic view from a hilltop over a varied land of cities, farms and a frontier coast. People only as tiny distant crowds. No main character.",
     "life": "Close view of an interior or a desk: everyday objects and light tell the story of a life moment. No faces.",
     "protagonist": "The protagonist appears only from behind, as a distant silhouette, or as hands; never the face. Do not reveal gender, ethnicity or body type; hair hidden or not visible. Neutral plain navy or charcoal clothing, and always one small mustard-ochre cloth accessory (scarf, stole or a cord on the wrist) as the recurring marker. Show age through the setting, not the body.",
-    "omen": "Mid-distance view of a district that stands for a whole field of the economy (several different news stories in this field will reuse this picture). It is an omen whose outcome is still unknown: late afternoon or overcast, hazy light; do not suggest success or disaster, boom or decline. People only as small distant figures. No main character."
+    "omen": "Mid-distance view of a district that stands for a whole field of the economy (several different news stories in this field will reuse this picture). It is an omen whose outcome is still unknown: late afternoon or overcast, hazy light; do not suggest success or disaster, boom or decline. People only as small distant figures. No main character.",
+    "town": "One and the same town seen in different eras of its history, always with the same composition: viewed from a hillside, a river crosses the foreground under a single bridge, the town fills the middle, and a range of mountains stands behind. Keep the river, the bridge position and the mountain shapes the same; only buildings, vehicles, lights and colours change with the era. Not any real country or city. No war damage. People only as tiny distant figures. No main character. The time of day given below sets the mood of the era and overrides the omen lighting rules."
   },
   "images": [
     {
@@ -92,6 +93,59 @@
       "file": "omen-policy.webp",
       "alt": "政策と貿易（官庁街と港）",
       "prompt": "The policy and trade field: a government quarter with a domed assembly hall (not any real building) facing a wide square, and beyond it a container port with stacked containers, gantry cranes and factory chimneys on the horizon."
+    },
+    {
+      "id": "town-e7",
+      "kind": "town",
+      "file": "town-e7.webp",
+      "alt": "今の町（ゆらぎの時代）",
+      "quality": "high",
+      "prompt": "The present day, an era of uncertainty: older low buildings mixed with some modern mid-rise blocks, a few rooftop solar panels, a concrete road bridge with a quiet line of cars, a railway station by the river. Late afternoon, lightly overcast."
+    },
+    {
+      "id": "town-e1",
+      "kind": "town",
+      "file": "town-e1.webp",
+      "alt": "立て直しの時代の町",
+      "quality": "high",
+      "prompt": "Use the reference image only for the composition: keep exactly the same viewpoint, river course, bridge position and mountain silhouettes, and the same painting style. Redraw the town for this era: Rebuilding after a great breakdown in which transport, communications and electricity all stopped (not a war): rows of simple temporary wooden row-houses and scaffolding, the bridge temporarily repaired with timber, an open-air market on a vacant lot, a single chimney. Morning, dusty light.",
+      "reference": "town-e7"
+    },
+    {
+      "id": "town-e2",
+      "kind": "town",
+      "file": "town-e2.webp",
+      "alt": "伸びる時代の町",
+      "quality": "high",
+      "prompt": "Use the reference image only for the composition: keep exactly the same viewpoint, river course, bridge position and mountain silhouettes, and the same painting style. Redraw the town for this era: The growth era: the bridge rebuilt in steel, rows of new apartment blocks, more factory chimneys with light smoke, construction cranes, a streetcar line along the river. Soft midday light.",
+      "reference": "town-e7"
+    },
+    {
+      "id": "town-e4",
+      "kind": "town",
+      "file": "town-e4.webp",
+      "alt": "黄金の泡の時代の町",
+      "quality": "high",
+      "prompt": "Use the reference image only for the composition: keep exactly the same viewpoint, river course, bridge position and mountain silhouettes, and the same painting style. Redraw the town for this era: The golden bubble: tall office towers and skyscrapers under construction, every window lit, golden reflections on the river, busy bridge traffic. Night.",
+      "reference": "town-e7"
+    },
+    {
+      "id": "town-e8",
+      "kind": "town",
+      "file": "town-e8.webp",
+      "alt": "知能の時代の町",
+      "quality": "high",
+      "prompt": "Use the reference image only for the composition: keep exactly the same viewpoint, river course, bridge position and mountain silhouettes, and the same painting style. Redraw the town for this era: The intelligence era, shown as a plain extension of today with no science-fiction elements: tidy streets with far fewer signs and billboards, a train without overhead wires crossing the bridge, soft white window light, more trees. Clear morning light.",
+      "reference": "town-e7"
+    },
+    {
+      "id": "town-e10",
+      "kind": "town",
+      "file": "town-e10.webp",
+      "alt": "成熟した町",
+      "quality": "high",
+      "prompt": "Use the reference image only for the composition: keep exactly the same viewpoint, river course, bridge position and mountain silhouettes, and the same painting style. Redraw the town for this era: A mature, quiet town: lower buildings and many parks and green spaces, one old chimney kept without smoke, people walking across the bridge. Neither booming nor declining. Warm late afternoon.",
+      "reference": "town-e7"
     }
   ]
 }

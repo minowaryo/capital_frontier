@@ -99,21 +99,42 @@ function buildPrompt(item) {
   return `${manifest.base}\n\n${kind}\n\n${item.prompt}`
 }
 
+/** The adopted image another image is drawn from (same composition), or null. */
+function referenceFile(item) {
+  if (!item.reference) return null
+  const ref = manifest.images.find((i) => i.id === item.reference)
+  if (!ref) throw new Error(`${item.id}: unknown reference "${item.reference}"`)
+  return join(OUT_DIR, ref.file)
+}
+
+function request(key, item, quality) {
+  const fields = {
+    model: manifest.model,
+    prompt: buildPrompt(item),
+    size: manifest.size,
+    quality,
+    output_format: manifest.format,
+    output_compression: manifest.compression,
+    n: 1,
+  }
+  const ref = referenceFile(item)
+  if (!ref) {
+    return fetch('https://api.openai.com/v1/images/generations', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(fields),
+    })
+  }
+  // With a reference: the edits endpoint, so the new image keeps the reference's composition.
+  const form = new FormData()
+  for (const [k, v] of Object.entries(fields)) form.append(k, String(v))
+  form.append('image', new Blob([readFileSync(ref)], { type: 'image/webp' }), 'reference.webp')
+  return fetch('https://api.openai.com/v1/images/edits', { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form })
+}
+
 async function generate(key, item, outFile) {
   const quality = item.quality ?? manifest.quality
-  const res = await fetch('https://api.openai.com/v1/images/generations', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: manifest.model,
-      prompt: buildPrompt(item),
-      size: manifest.size,
-      quality,
-      output_format: manifest.format,
-      output_compression: manifest.compression,
-      n: 1,
-    }),
-  })
+  const res = await request(key, item, quality)
   const body = await res.json()
   if (!res.ok) {
     const message = body?.error?.message ?? `HTTP ${res.status}`
@@ -195,6 +216,10 @@ async function main() {
   }
   if (jobs.length > allowed) {
     throw new Error(`refusing: ${jobs.length} image(s) requested but only ${allowed} allowed. Narrow with --only.`)
+  }
+  for (const [item] of jobs) {
+    const ref = referenceFile(item)
+    if (ref && !existsSync(ref)) throw new Error(`${item.id}: make and adopt its reference first (${ref})`)
   }
   const key = readKey()
   if (!key) throw new Error('OPENAI_API_KEY is not set in the environment or .env')
