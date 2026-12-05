@@ -1,0 +1,64 @@
+// Contact sheet: all images from scripts/images.json side by side, cropped the way the game
+// shows them, for the acceptance check in docs/design/art-direction.md §7.
+//
+// Usage: node scripts/contact-sheet.mjs   -> logs/contact-sheet/index.html and contact-sheet.png
+// Uses a headless Chrome / Edge for the PNG; no dependencies.
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import manifest from './images.json' with { type: 'json' }
+
+const OUT = join('logs', 'contact-sheet')
+const CROP = { nation: '21 / 8', title: '21 / 8', event: '3 / 2', life: '4 / 3', protagonist: '4 / 3' }
+const BROWSERS = [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+]
+
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
+
+const tiles = manifest.images
+  .map((img) => {
+    const file = resolve('public', 'images', img.file)
+    const body = existsSync(file)
+      ? `<img src="${pathToFileURL(file).href}" alt="${esc(img.alt)}" style="aspect-ratio:${CROP[img.kind] ?? '3 / 2'}">`
+      : `<div class="missing" style="aspect-ratio:${CROP[img.kind] ?? '3 / 2'}">未生成</div>`
+    return `<figure>${body}<figcaption><b>${esc(img.id)}</b> <span>${esc(img.kind)}</span><br>${esc(img.alt)}</figcaption></figure>`
+  })
+  .join('\n')
+
+const html = `<!doctype html><html lang="ja"><meta charset="utf-8"><title>contact sheet</title>
+<style>
+  body { margin: 24px; font: 13px system-ui, 'Yu Gothic UI', 'Hiragino Sans', sans-serif; background: #f3f1ec; color: #1c2229; }
+  h1 { font-size: 18px; margin: 0 0 16px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  figure { margin: 0; background: #fff; border-radius: 8px; overflow: hidden; }
+  img, .missing { display: block; width: 100%; object-fit: cover; object-position: 50% 53%; }
+  .missing { display: grid; place-items: center; background: #e3dfd7; color: #5c6672; }
+  figcaption { padding: 6px 8px; } figcaption span { color: #5c6672; }
+</style>
+<h1>CAPITAL FRONTIER 画像一覧（${manifest.model} / ${manifest.size} / ${manifest.quality}）— 画面と同じ比率で切り取り</h1>
+<div class="grid">${tiles}</div></html>`
+
+mkdirSync(OUT, { recursive: true })
+const htmlPath = resolve(OUT, 'index.html')
+writeFileSync(htmlPath, html)
+console.log(`saved ${htmlPath}`)
+
+const browser = BROWSERS.find((p) => existsSync(p))
+if (!browser) {
+  console.log('Chrome / Edge not found: open the HTML instead')
+  process.exit(0)
+}
+const rows = Math.ceil(manifest.images.length / 4)
+const png = resolve(OUT, 'contact-sheet.png')
+const r = spawnSync(
+  browser,
+  ['--headless=new', '--hide-scrollbars', `--screenshot=${png}`, `--window-size=1600,${120 + rows * 300}`, pathToFileURL(htmlPath).href],
+  { stdio: 'ignore', timeout: 60000 },
+)
+console.log(r.status === 0 && existsSync(png) ? `saved ${png}` : 'screenshot failed: open the HTML instead')

@@ -53,13 +53,20 @@ function log(entry) {
   appendFileSync(LOG, `${JSON.stringify({ ts: new Date().toISOString(), ...entry })}\n`)
 }
 
+/** Three layers (docs/design/art-direction.md §6): base for all, the kind's rules, then the image itself. */
+function buildPrompt(item) {
+  const kind = manifest.kinds[item.kind]
+  if (!kind) throw new Error(`${item.id}: unknown kind "${item.kind}" (scripts/images.json kinds)`)
+  return `${manifest.base}\n\n${kind}\n\n${item.prompt}`
+}
+
 async function generate(key, item) {
   const res = await fetch('https://api.openai.com/v1/images/generations', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: manifest.model,
-      prompt: `${manifest.style}\n\n${item.prompt}`,
+      prompt: buildPrompt(item),
       size: manifest.size,
       quality: manifest.quality,
       output_format: manifest.format,
@@ -88,6 +95,7 @@ async function generate(key, item) {
 }
 
 async function main() {
+  for (const i of manifest.images) buildPrompt(i) // fail early on a missing kind, even in a dry run
   const targets = manifest.images.filter((i) => (only ? only.includes(i.id) : true))
   if (targets.length === 0 || (only && targets.length !== only.length)) throw new Error(`unknown image id in --only ${only}`)
   const todo = targets.filter((i) => force || !existsSync(join(OUT_DIR, i.file)))
