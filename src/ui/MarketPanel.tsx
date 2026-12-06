@@ -61,12 +61,19 @@ function PolicyEditor({ game, dispatch }: Props) {
           結果待ちの前兆 {pending.length}件・最短あと{Math.min(...pending.map((p) => p.yearsLeft))}年
         </p>
       ) : null}
+      <p className={styles.note}>
+        ニュースの前兆を読んで、株の割合を決めるのが基本。上がりそうな業種を厚く、下がりそうな業種を薄くする。割合は 3 年ごとに自動で整う。
+        6年先に結果が出る前兆には途中で「続報」が入り、結末の手掛かりになる（外れることもある）。
+      </p>
       <p className={styles.muted}>
         運用に回す額 <strong className="num">{cr(money)}</strong>（株の評価額 {cr(stockValue(game))} と、現金のうち手元の備え {cr(reserve)}{' '}
         を除いた分）。売買の手数料 {(tradeFeeRate(game) * 100).toFixed(1)}%
       </p>
       {money === 0 ? (
-        <p className={styles.note}>今は現金が手元の備えより少ないので、株は買わない。現金が増えれば、決めた割合で買い始める。</p>
+        <p className={styles.policyGoal}>
+          手元の備え {cr(reserve)} に、あと <strong className="num">{cr(reserve - game.player.cash)}</strong>{' '}
+          届いていません。届いたら、この方針で運用が始まります。
+        </p>
       ) : null}
 
       <div>
@@ -78,6 +85,7 @@ function PolicyEditor({ game, dispatch }: Props) {
             weight={draft[id]}
             target={targets[id]}
             canAdd={draft.cash >= STEP}
+            investing={money > 0}
             onStep={(d) => step(id, d)}
             omens={pending.filter((p) => p.industries.includes(id))}
           />
@@ -85,7 +93,7 @@ function PolicyEditor({ game, dispatch }: Props) {
         <div className={styles.marketRow}>
           <div>
             <div className={styles.marketName}>現金</div>
-            <div className={styles.holding}>株に回さない分。手元の備え（生活費 3 年分）は、これとは別に残す</div>
+            <div className={styles.holding}>株に回さない分。手元の備えは、これとは別に残す</div>
           </div>
           <div className={styles.policyWeight}>
             <span className={styles.policyValue}>{draft.cash}%</span>
@@ -124,6 +132,7 @@ function PolicyRow({
   weight,
   target,
   canAdd,
+  investing,
   onStep,
   omens,
 }: {
@@ -132,6 +141,8 @@ function PolicyRow({
   weight: number
   target: number
   canAdd: boolean
+  /** False while nothing can be invested: the target shares would all read 0 (f1 review). */
+  investing: boolean
   onStep: (delta: number) => void
   omens: Pending[]
 }) {
@@ -157,7 +168,7 @@ function PolicyRow({
         {/* Omens that can move this industry, whatever the outcome (f1 review S5). Direction is not shown. */}
         {omens.map((o) => (
           <div key={o.eventId} className={styles.rowOmen}>
-            前兆「{o.omen}」あと{o.yearsLeft}年
+            {o.yearsLeft <= YEARS_PER_TURN ? <Badge tone="omen">次の3年で結末</Badge> : null} 前兆「{o.omen}」あと{o.yearsLeft}年
           </div>
         ))}
       </div>
@@ -172,9 +183,11 @@ function PolicyRow({
       </div>
       <div className={styles.policyMeter}>
         <Meter value={weight / STEP} max={100 / STEP} label={`${name}の割合`} />
-        <span className={styles.holding}>
-          この割合だと {num(target)}株{diff !== 0 ? `（今 ${num(held)}株から ${diff > 0 ? '+' : '−'}${num(Math.abs(diff))}）` : ''}
-        </span>
+        {investing ? (
+          <span className={styles.holding}>
+            この割合だと {num(target)}株{diff !== 0 ? `（今 ${num(held)}株から ${diff > 0 ? '+' : '−'}${num(Math.abs(diff))}）` : ''}
+          </span>
+        ) : null}
       </div>
       {held > 0 ? <Holding game={game} industryId={industryId} /> : null}
     </div>

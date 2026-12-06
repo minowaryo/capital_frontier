@@ -69,7 +69,7 @@ export function GameScreen({ game, error, changes, dispatch, onDismissError }: P
 
       <footer className={styles.bottombar} inert={decision !== null}>
         <div className={styles.bottombarInner}>
-          <span className={styles.bottomNote}>株・持ちもの・人生の行動・時間の使い方を決めたら</span>
+          <span className={styles.bottomNote}>町・人生の行動・時間の使い方を決めたら</span>
           <button type="button" className={`${styles.ghost} ${styles.jumpToTabs}`} onClick={() => actRef.current?.scrollIntoView({ block: 'start' })}>
             やること ↓
           </button>
@@ -190,13 +190,10 @@ function FirstTurnHint() {
   return (
     <Card title="最初の3年">
       <p className={styles.note}>
-        ニュースの前兆を読んで、上がりそうな業種の株を買い、下がりそうな業種を避けるのが基本です。6年先に結果が出る前兆には途中で「続報」が入り、結末の手掛かりになります（外れることもあります）。
+        まず町を見てみましょう。どこに住み、どのマスを持つかで、健康やつながりが変わります。時間の配分と人生の行動で、どんな人生にするかを決めます。株は割合を決めておけば、3 年ごとに自動で整います。
       </p>
       <p className={styles.note}>
         毎ターン10時間を、仕事・学習・人脈・副業に配分します。学習で能力を上げると年収の高い職に転職でき、人脈を育てると続報が当たりやすくなります。
-      </p>
-      <p className={styles.note}>
-        株のほかにも、タブから選べます。「持ちもの」で家・お店・宝くじ、「人生の行動」で引っ越し・出会い・健康。選んだことは、何年も先の出来事につながります。
       </p>
     </Card>
   )

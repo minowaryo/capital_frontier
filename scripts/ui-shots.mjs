@@ -148,6 +148,18 @@ async function openShop(cdp) {
   return true
 }
 
+/** Bring the tabs under the status bar (on one column they sit below the news and the result). */
+function scrollToTabs(cdp) {
+  return evaluate(
+    cdp,
+    `(() => {
+      const t = document.querySelector('[role="tablist"]')
+      const bar = document.querySelector('header')
+      if (t) window.scrollTo(0, t.getBoundingClientRect().top + window.scrollY - (bar ? bar.offsetHeight : 0) - 8)
+    })()`,
+  )
+}
+
 /** First view: exactly what the player sees without scrolling (fixed bars in place). */
 async function viewShot(cdp, vp, scene) {
   const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
@@ -234,6 +246,8 @@ async function run(cdp, vp) {
     await clickLabel(cdp, label)
     await wait(50)
   }
+  await scrollToTabs(cdp)
+  await wait(200)
   await viewShot(cdp, vp, '2-policy-draft')
   await click(cdp, 'この方針にする')
   await advance(cdp)
@@ -246,14 +260,7 @@ async function run(cdp, vp) {
   for (const [name, scene] of [['町', '2-tab-town'], ['持ちもの', '2-tab-assets'], ['人生の行動', '2-tab-life'], ['時間と仕事', '2-tab-time']]) {
     await clickTab(cdp, name)
     // On one column the tabs sit below the news and the result: bring them under the status bar.
-    await evaluate(
-      cdp,
-      `(() => {
-        const t = document.querySelector('[role="tablist"]')
-        const bar = document.querySelector('header')
-        if (t) window.scrollTo(0, t.getBoundingClientRect().top + window.scrollY - (bar ? bar.offsetHeight : 0) - 8)
-      })()`,
-    )
+    await scrollToTabs(cdp)
     await wait(300)
     await viewShot(cdp, vp, scene)
   }

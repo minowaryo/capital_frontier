@@ -28,16 +28,17 @@ export function ActTabs({ game, dispatch }: Props) {
   const p = game.player
   const held = INDUSTRY_IDS.filter((id) => p.holdings[id] > 0).length
   const owned = [p.shop ? SHOPS[p.shop.shopId].name : '', p.pcTurnsLeft > 0 ? 'PC' : ''].filter(Boolean)
+  // Town, people and life first; shares are only where the money is kept (user, before playtest #4).
   const tabs: { id: TabId; label: string; state: string }[] = [
     { id: 'town', label: '町', state: `マス ${p.tiles.length}/${MAX_TILES}` },
-    { id: 'market', label: '株', state: p.portfolio ? `株${100 - p.portfolio.cash}%` : held > 0 ? `${held}業種を保有` : '方針なし' },
-    { id: 'assets', label: '持ちもの', state: owned.length > 0 ? owned.join('・') : '店・PC・宝くじ' },
     {
       id: 'life',
       label: '人生の行動',
       state: `${regionName(p.region)}${p.partner ? (p.partner.status === 'living' ? '・同居' : '・交際中') : ''}`,
     },
     { id: 'time', label: '時間と仕事', state: `仕事${p.plan.work}・学習${p.plan.study}` },
+    { id: 'assets', label: '持ちもの', state: owned.length > 0 ? owned.join('・') : '店・PC・宝くじ' },
+    { id: 'market', label: '株', state: p.portfolio ? `株${100 - p.portfolio.cash}%` : held > 0 ? `${held}業種を保有` : '方針なし' },
   ]
 
   let panel: ReactNode

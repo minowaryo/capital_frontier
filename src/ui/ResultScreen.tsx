@@ -17,7 +17,10 @@ interface Props {
   onRestart: () => void
 }
 
-/** End-of-life summary (rules §12). Focus: the final net worth. */
+/**
+ * End-of-life summary (rules §12, §17.5). Focus: who this life was (the one-line summary), the four pillars
+ * and the lines of a life. Money is one pillar; its course and the prediction review stay folded below.
+ */
 export function ResultScreen({ game, onRestart }: Props) {
   const finalWorth = netWorth(game)
   const peak = Math.max(1, ...game.history.map((h) => Math.abs(h.netWorth)))
@@ -32,9 +35,7 @@ export function ResultScreen({ game, onRestart }: Props) {
             <span className={styles.eyebrow}>
               人生の終わりに ― {NATIONS[game.world.nationId].name}・{ORIGINS[game.player.originId].name}に生まれた人生
             </span>
-            <span className={styles.statLabel}>80歳時点の純資産</span>
-            <div className={`${styles.heroName} ${finalWorth < 0 ? styles.down : ''}`}>{cr(finalWorth)}</div>
-            <p className={styles.lead}>{lifeSummary(game)}</p>
+            <h1 className={styles.heroLine}>{lifeSummary(game)}</h1>
             <p className={styles.note}>
               20歳の {cr(start)} から{start >= 100 && finalWorth > 0 ? ` ${(finalWorth / start).toFixed(1)} 倍に` : '始めた人生'}。最後の仕事は
               {JOBS[game.player.jobId].name}、能力は {SKILL_IDS.map((id) => `${SKILLS[id].name} ${game.player.skills[id]}`).join(' / ')}。
@@ -45,23 +46,6 @@ export function ResultScreen({ game, onRestart }: Props) {
         <LifeScores game={game} />
 
         <LifeLinesCard game={game} />
-
-        <div className={styles.grid2}>
-          <Card title="純資産の推移" aside="万Cr">
-            <div className={styles.chart}>
-              {game.history.map((h) => (
-                <div key={h.age} className={styles.chartRow}>
-                  <span>{h.age}歳</span>
-                  <span className={styles.chartLabel}>{ECONOMY[h.economy].name}</span>
-                  <div className={`${styles.bar} ${h.netWorth < 0 ? styles.barNeg : ''}`} style={cssVar('--w', `${(Math.abs(h.netWorth) / peak) * 100}%`)} />
-                  <span className="num">{num(h.netWorth)}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          <PredictionReview game={game} />
-        </div>
 
         <div className={styles.grid2}>
           <ErasLived game={game} />
@@ -82,6 +66,26 @@ export function ResultScreen({ game, onRestart }: Props) {
         </div>
 
         <LifeRecord game={game} />
+        <div className={styles.grid2}>
+          <Card title="純資産の推移" aside="万Cr">
+            <details className={styles.howto}>
+              <summary>3年ごとの純資産を見る（{cr(finalWorth)} で終わった）</summary>
+              <div className={styles.chart}>
+              {game.history.map((h) => (
+                <div key={h.age} className={styles.chartRow}>
+                  <span>{h.age}歳</span>
+                  <span className={styles.chartLabel}>{ECONOMY[h.economy].name}</span>
+                  <div className={`${styles.bar} ${h.netWorth < 0 ? styles.barNeg : ''}`} style={cssVar('--w', `${(Math.abs(h.netWorth) / peak) * 100}%`)} />
+                  <span className="num">{num(h.netWorth)}</span>
+                </div>
+              ))}
+              </div>
+            </details>
+          </Card>
+
+          <PredictionReview game={game} />
+        </div>
+
       </main>
 
       <footer className={styles.bottombar}>
@@ -159,7 +163,8 @@ function LifeScores({ game }: { game: GameState }) {
         <div className={styles.axis}>
           <span className={styles.statLabel}>お金</span>
           <strong className={styles.axisTitle}>{s.assets.title}</strong>
-          <span className={styles.jobReq}>80歳の純資産 {cr(s.assets.value)}</span>
+          <span className={`${styles.axisWorth} ${s.assets.value < 0 ? styles.down : ''}`}>{cr(s.assets.value)}</span>
+          <span className={styles.jobReq}>80歳の純資産</span>
         </div>
         {PILLAR_IDS.map((id) => (
           <div key={id} className={styles.axis}>
