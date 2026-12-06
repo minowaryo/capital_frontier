@@ -12,7 +12,7 @@ import { INDUSTRY_IDS, JOB_IDS } from '../src/data/rules.ts'
 const livesArg = process.argv.indexOf('--lives')
 const LIVES = livesArg > 0 ? Number(process.argv[livesArg + 1]) : 100
 const TILES = 36
-const TOWN_OPS = ['buy', 'sell', 'live', 'rent', 'stop_rent', 'repair']
+const TOWN_OPS = ['buy', 'sell', 'live', 'rent', 'stop_rent', 'repair', 'shop', 'close_shop']
 const ASSETS = ['home', 'pc', ...SHOP_IDS]
 
 // Deterministic choices for the bot (the engine's own RNG is not touched).
@@ -28,8 +28,11 @@ function candidates(state) {
   const out = { town: [], life: [], possessions: [], job: [] }
   for (let tileId = 0; tileId < TILES; tileId++)
     for (const op of TOWN_OPS) {
-      const a = { type: 'TOWN_ACTION', tileId, op }
-      if (ok(state, a)) out.town.push(a)
+      // Opening a shop on a tile takes the kind of shop as well (rules §16.5.1).
+      for (const shopId of op === 'shop' ? SHOP_IDS : [undefined]) {
+        const a = { type: 'TOWN_ACTION', tileId, op, shopId }
+        if (ok(state, a)) out.town.push(a)
+      }
     }
   for (const actionId of LIFE_ACTION_IDS) {
     const options = actionId === 'move' ? REGION_IDS : actionId === 'exercise' ? ['start', 'stop'] : [undefined]
@@ -77,7 +80,7 @@ function resolveAll(state, rand) {
   while (state.player.decision) {
     const avail = state.player.decision.options.filter((o) => o.available)
     const order = avail.map((o) => [rand(), o]).sort((x, y) => x[0] - y[0]).map(([, o]) => o)
-    const next = order.map((o) => applyAction(state, { type: 'RESOLVE_DECISION', optionId: o.id, jobId: o.jobId })).find((r) => r.ok)
+    const next = order.map((o) => applyAction(state, { type: 'RESOLVE_DECISION', optionId: o.id, jobId: o.jobId, personId: o.personId })).find((r) => r.ok)
     if (!next) throw new Error(`no option of ${state.player.decision.kind} was accepted at age ${state.age}`)
     taken.event++
     state = next.state
