@@ -101,6 +101,9 @@ import {
   PANDEMIC_TRAFFIC,
   RENT_PER_TURN,
   REPAIR_DIVISOR,
+  SHOP_OFFER_BASE,
+  SHOP_OFFER_TILE_SHARE,
+  SHOP_TRAFFIC_BASE,
   TILE_SELL_FEE,
   TOWN_HEIGHT,
   TOWN_LAYOUT,
@@ -355,6 +358,18 @@ export function neighborTiles(tileId: number): number[] {
   return out
 }
 
+/** The first shopping-street tile not owned, which shop_offer hands over (rules §16.5.1), or null. */
+function shopOfferTile(state: GameState): number | null {
+  const id = state.world.town.layout.findIndex((d, i) => d === 'shops' && !state.player.tiles.some((t) => t.tileId === i))
+  return id < 0 ? null : id
+}
+
+/** shop_offer's cost: 500 + 50% of that tile's price, 0 when no tile is left (rules §16.5.1). */
+export function shopOfferCost(state: GameState): number {
+  const id = shopOfferTile(state)
+  return id === null ? 0 : SHOP_OFFER_BASE + floorAmount(tilePrice(state, id) * SHOP_OFFER_TILE_SHARE)
+}
+
 /** A tile's foot traffic now: district + town events + neighbours, ×0.7 in a pandemic for some, 0–100 (rules §16.5.3). */
 export function tileTraffic(state: GameState, tileId: number): TrafficBreakdown {
   const town = state.world.town
@@ -482,6 +497,12 @@ function shopFlow(state: GameState, shopId: ShopId, eventMods: Partial<Record<In
   if (mod !== 0) factors.push({ source: 'event', id: def.industry, multiplier: 1 + def.industryLink * mod })
   const region = REGIONS[state.player.region].shopFlowMultiplier
   if (region !== 1) factors.push({ source: 'region', id: state.player.region, multiplier: region })
+  const tileId = state.player.shop?.tileId
+  if (tileId !== undefined && def.trafficWeight !== 0) {
+    const t = tileTraffic(state, tileId)
+    const multiplier = 1 + def.trafficWeight * (t.total / SHOP_TRAFFIC_BASE - 1)
+    if (multiplier !== 1) factors.push({ source: 'traffic', id: t.district, multiplier })
+  }
   return { flow: factors.reduce((acc, f) => acc * f.multiplier, 1), factors }
 }
 
@@ -895,7 +916,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
     case 'LIFE_ACTION':
       return lifeAction(state, action.actionId, action.option)
     case 'TOWN_ACTION':
-      return townAction(state, action.tileId, action.op)
+      return townAction(state, action.tileId, action.op, action.shopId)
     case 'CHANGE_JOB':
       return changeJob(state, action.jobId)
     case 'RESOLVE_DECISION':
@@ -1033,8 +1054,7 @@ function buyAsset(state: GameState, assetId: string): ActionResult {
     if (p.pcTurnsLeft > 0) return fail('ASSET_LIMIT', '仕事用PCはまだ使えます')
     cost = PC_PRICE
   } else if (isShop(assetId)) {
-    if (p.shop) return fail('ASSET_LIMIT', '店は1軒までです')
-    cost = SHOPS[assetId].openingCost
+    return fail('DEPRECATED', '店は町の自分のマスに開きます')
   } else {
     return fail('UNKNOWN_ASSET', '存在しない持ちものです')
   }
@@ -1042,33 +1062,23 @@ function buyAsset(state: GameState, assetId: string): ActionResult {
   const next = structuredClone(state)
   const np = next.player
   np.cash -= cost
-  if (assetId === 'pc') {
-    np.pcTurnsLeft = PC_TURNS
-  } else if (isShop(assetId)) {
-    np.shop = { shopId: assetId, openedAge: state.age, reputation: openingReputation(np, assetId, SHOPS[assetId].reputation.start) }
-    raiseFlag(next, 'shopkeeper', null)
-    next.lifeLog.push({ kind: 'self', age: state.age, text: `${SHOPS[assetId].name}を開いた` })
-  }
+  np.pcTurnsLeft = PC_TURNS
   checkLifeMilestones(next)
   return { ok: true, state: next }
 }
 
 function sellAsset(state: GameState, assetId: string): ActionResult {
   if (state.player.decision) return fail('DECISION_PENDING', '先に人生の選択をしてください')
-  const p = state.player
   if (assetId === 'pc') return fail('NOT_SELLABLE', '仕事用PCは売れません')
   if (!isShop(assetId)) return fail('UNKNOWN_ASSET', '存在しない持ちものです')
-  if (p.shop?.shopId !== assetId) return fail('NOT_OWNED', '持っていません')
-  const next = structuredClone(state)
-  closeShop(next)
-  return { ok: true, state: next }
+  return fail('DEPRECATED', '店は町のマスで閉めます')
 }
 
-const TOWN_OPS: readonly TownOp[] = ['buy', 'sell', 'live', 'rent', 'stop_rent', 'repair']
+const TOWN_OPS: readonly TownOp[] = ['buy', 'sell', 'live', 'rent', 'stop_rent', 'repair', 'shop', 'close_shop']
 const isTownOp = (op: string): op is TownOp => (TOWN_OPS as readonly string[]).includes(op)
 
 /** Buys, sells, lives in, rents out or repairs a tile of the town (rules §16.3–16.4). */
-function townAction(state: GameState, tileId: number, op: string): ActionResult {
+function townAction(state: GameState, tileId: number, op: string, shopId?: string): ActionResult {
   if (state.player.decision) return fail('DECISION_PENDING', '先に人生の選択をしてください')
   const district = tileDistrict(tileId, state)
   if (!district) return fail('UNKNOWN_TILE', '存在しないマスです')
@@ -1099,6 +1109,8 @@ function townAction(state: GameState, tileId: number, op: string): ActionResult 
   switch (op) {
     case 'sell': {
       if (owned.boughtAge === age) return fail('JUST_BOUGHT', '買ったターンには売れません')
+      // Selling the shop's tile closes the shop too (rules §16.5.1).
+      if (owned.use === 'shop') closeShop(next)
       const value = tileSellValue(state, owned)
       np.cash += value
       np.tiles = np.tiles.filter((t) => t.tileId !== tileId)
@@ -1109,6 +1121,7 @@ function townAction(state: GameState, tileId: number, op: string): ActionResult 
       if (!def.building) return fail('NO_BUILDING', '建物のないマスには住めません')
       if (owned.use === 'live') return fail('ACTION_UNAVAILABLE', 'すでにこのマスに住んでいます')
       if (owned.use === 'rent') return fail('ACTION_UNAVAILABLE', '貸しているマスには住めません（先に貸すのをやめてください）')
+      if (owned.use === 'shop') return fail('ACTION_UNAVAILABLE', '店のマスには住めません')
       const from = np.tiles.find((t) => t.use === 'live')
       if (from) {
         const short = pay(MOVE_IN_TOWN_COST)
@@ -1123,6 +1136,7 @@ function townAction(state: GameState, tileId: number, op: string): ActionResult 
       if (!def.building) return fail('NO_BUILDING', '建物のないマスは貸せません')
       if (owned.use === 'live') return fail('ACTION_UNAVAILABLE', '住んでいるマスは貸せません')
       if (owned.use === 'rent') return fail('ACTION_UNAVAILABLE', 'すでに貸しています')
+      if (owned.use === 'shop') return fail('ACTION_UNAVAILABLE', '店のマスは貸せません')
       tile.use = 'rent'
       next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスを貸し始めた` })
       break
@@ -1139,6 +1153,26 @@ function townAction(state: GameState, tileId: number, op: string): ActionResult 
       tile.damage = 0
       break
     }
+    case 'shop': {
+      if (!def.building) return fail('NO_BUILDING', '建物のないマスには店を開けません')
+      if (p.shop) return fail('ASSET_LIMIT', '店は1軒までです')
+      if (owned.use === 'live') return fail('ACTION_UNAVAILABLE', '住んでいるマスには店を開けません')
+      if (owned.use === 'rent') return fail('ACTION_UNAVAILABLE', '貸しているマスには店を開けません（先に貸すのをやめてください）')
+      if (shopId === undefined || !isShop(shopId)) return fail('UNKNOWN_ASSET', '存在しない店です')
+      const short = pay(SHOPS[shopId].openingCost)
+      if (short) return short
+      tile.use = 'shop'
+      np.shop = { shopId, openedAge: age, tileId, reputation: 0 }
+      np.shop.reputation = openingReputation(next, shopId, SHOPS[shopId].reputation.start)
+      raiseFlag(next, 'shopkeeper', null)
+      next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスに${SHOPS[shopId].name}を開いた` })
+      break
+    }
+    case 'close_shop': {
+      if (owned.use !== 'shop') return fail('ACTION_UNAVAILABLE', 'このマスに店はありません')
+      closeShop(next)
+      break
+    }
   }
   checkLifeMilestones(next)
   return { ok: true, state: next }
@@ -1151,6 +1185,8 @@ function closeShop(state: GameState) {
   const def = SHOPS[p.shop.shopId]
   p.cash += shopValue(state)!
   p.plan = { ...p.plan, work: p.plan.work + p.plan.shop, shop: 0 }
+  const tile = p.tiles.find((t) => t.tileId === p.shop!.tileId)
+  if (tile?.use === 'shop') tile.use = 'none'
   p.shop = null
   state.lifeLog.push({ kind: 'self', age: state.age, text: `${def.name}を閉めた` })
 }
@@ -1363,6 +1399,7 @@ function eventContext(state: GameState): EventContext {
     meetCandidates: PARTNER_TYPE_IDS.filter((t) => meetPool(p, t).length > 0).length,
     investing: p.investment !== null,
     homePrice: districtPrice(state, 'homes'),
+    shopOfferCost: shopOfferCost(state),
     annualSalary: isCompanyJob(p.jobId) && !isRetired(state.age) ? salaryAt(state, p.jobId, p.rank) : 0,
     sideAnnual: sideAnnualIncome(state),
     pillars: p.pillars,
@@ -1374,9 +1411,8 @@ function choiceCost(effect: EventEffect, x: number): number {
   switch (effect.kind) {
     case 'buyHomeX':
     case 'invest':
+    case 'takeOverShop':
       return x
-    case 'openShop':
-      return effect.cost
     default:
       return 0
   }
@@ -1456,7 +1492,7 @@ function applyEventEffect(
       p.network = clamp(p.network + e.amount, 0, NETWORK_MAX)
       break
     case 'reputation':
-      if (p.shop) p.shop.reputation = clampReputation(p.shop.shopId, p.shop.reputation + e.amount)
+      if (p.shop) p.shop.reputation = clampReputation(state, p.shop.shopId, p.shop.reputation + e.amount)
       break
     case 'careerPoints':
       p.careerPoints = Math.max(0, p.careerPoints + e.amount)
@@ -1490,10 +1526,16 @@ function applyEventEffect(
       p.tiles.push({ tileId, boughtAge: age, price: x, damage: BOUGHT_DAMAGE, use: 'live' })
       break
     }
-    case 'openShop':
-      p.cash -= e.cost
-      p.shop = { shopId: e.shopId, openedAge: age, reputation: openingReputation(p, e.shopId, e.reputation) }
+    case 'takeOverShop': {
+      // The shopping-street tile and its shop (rules §16.5.1).
+      const tileId = shopOfferTile(state)
+      if (tileId === null) break
+      p.cash -= x
+      p.tiles.push({ tileId, boughtAge: age, price: tilePrice(state, tileId), damage: BOUGHT_DAMAGE, use: 'shop' })
+      p.shop = { shopId: e.shopId, openedAge: age, tileId, reputation: 0 }
+      p.shop.reputation = openingReputation(state, e.shopId, e.reputation)
       break
+    }
     case 'closeShop':
       closeShop(state)
       break
@@ -1534,14 +1576,22 @@ function applyEventEffect(
 }
 
 /** Reputation kept in range and to two decimals (steps are multiples of 0.05; avoids float drift). */
-function clampReputation(shopId: ShopId, value: number): number {
+/** Reputation kept within the shop kind's range, the top lowered by the tile's damage: max × (1 − damage / 200) (rules §16.5.1). */
+function clampReputation(state: GameState, shopId: ShopId, value: number): number {
   const r = SHOPS[shopId].reputation
-  return clamp(Math.round(value * 100) / 100, r.min, r.max)
+  const max = Math.max(r.min, Math.floor(r.max * (1 - shopDamage(state) / VALUE_DAMAGE_DIVISOR) * 100 + 1e-9) / 100)
+  return clamp(Math.round(value * 100) / 100, r.min, max)
+}
+
+/** Damage of the shop's tile, 0 without one. */
+function shopDamage(state: GameState): number {
+  const shop = state.player.shop
+  return shop ? (state.player.tiles.find((t) => t.tileId === shop.tileId)?.damage ?? 0) : 0
 }
 
 /** Reputation a new shop opens with: the given start, +0.1 for a shopkeeping family (rules §15.3.1). */
-function openingReputation(player: PlayerState, shopId: ShopId, start: number): number {
-  return clampReputation(shopId, start + (player.originId === 'modest' ? SHOPKEEPER_ORIGIN_REPUTATION_BONUS : 0))
+function openingReputation(state: GameState, shopId: ShopId, start: number): number {
+  return clampReputation(state, shopId, start + (state.player.originId === 'modest' ? SHOPKEEPER_ORIGIN_REPUTATION_BONUS : 0))
 }
 
 /** Adds study XP to the study focus and levels it up on the spot (rules §4.2). Returns the levels gained. */
@@ -1651,7 +1701,7 @@ function advanceTime(state: GameState): GameState {
   if (player.shop) {
     const r = SHOPS[player.shop.shopId].reputation
     const delta = plan.shop >= r.growHours ? r.growStep : plan.shop <= r.shrinkHours ? -r.shrinkStep : 0
-    player.shop.reputation = clampReputation(player.shop.shopId, player.shop.reputation + delta)
+    player.shop.reputation = clampReputation(next, player.shop.shopId, player.shop.reputation + delta)
   }
 
   // 5. Economy transition; age trends (a trend may start its follow-up); advance shift stages.

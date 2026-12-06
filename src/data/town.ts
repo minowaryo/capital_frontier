@@ -55,6 +55,12 @@ export const TRAFFIC_PRICE_OFFSET = 60
 export const PANDEMIC_DISTRICTS: readonly DistrictId[] = ['station', 'shops']
 export const PANDEMIC_TRAFFIC = 0.7
 
+/** The traffic at which a shop's customers are ×1: the shopping street (rules §16.5.2). */
+export const SHOP_TRAFFIC_BASE = 60
+/** shop_offer: the shopping-street tile and its shop for 500 + 50% of the tile's price (rules §16.5.1). */
+export const SHOP_OFFER_BASE = 500
+export const SHOP_OFFER_TILE_SHARE = 0.5
+
 /** Tiles a player can own at once (rules §16.3). */
 export const MAX_TILES = 3
 /** Damage of a tile with a building when bought (an old building); vacant tiles start at 0. */

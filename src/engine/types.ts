@@ -106,8 +106,8 @@ export type RegionId = 'city' | 'suburb' | 'rural'
 /** Districts of the home town's grid (rules §16.1). */
 export type DistrictId = 'station' | 'shops' | 'homes' | 'factory' | 'outskirts' | 'vacant'
 /** What the player does with an owned tile (rules §16.4). */
-export type TileUse = 'none' | 'live' | 'rent'
-export type TownOp = 'buy' | 'sell' | 'live' | 'rent' | 'stop_rent' | 'repair'
+export type TileUse = 'none' | 'live' | 'rent' | 'shop'
+export type TownOp = 'buy' | 'sell' | 'live' | 'rent' | 'stop_rent' | 'repair' | 'shop' | 'close_shop'
 /** Self-chosen life actions (rules §15.11). */
 export type LifeActionId = 'move' | 'seek_partner' | 'propose' | 'checkup' | 'exercise'
 /** Marks left by choices that change later events (rules §15.12). */
@@ -399,6 +399,8 @@ export interface TileReport {
 export interface OwnedShop {
   shopId: ShopId
   openedAge: number
+  /** The owned tile the shop stands on (rules §16.5.1). */
+  tileId: number
   /** Within the shop kind's range (rules §15.3.1), two decimals at most. */
   reputation: number
 }
@@ -455,7 +457,8 @@ export interface ShopReport {
   reputationAfter: number
   /** Combined customer flow and the factors behind it. */
   flow: number
-  flowFactors: { source: 'trend' | 'shift' | 'economy' | 'event' | 'region'; id: string; multiplier: number }[]
+  /** 'traffic': the tile's foot traffic, id = its district (rules §16.5.2). */
+  flowFactors: { source: 'trend' | 'shift' | 'economy' | 'event' | 'region' | 'traffic'; id: string; multiplier: number }[]
 }
 
 /** One era the player lived through, for 「あなたが生きた時代」 (rules §12.5). */
@@ -646,7 +649,8 @@ export type Action =
   | { type: 'BUY_ASSET'; assetId: string }
   | { type: 'SELL_ASSET'; assetId: string }
   | { type: 'BUY_LOTTERY'; stake: number }
-  | { type: 'TOWN_ACTION'; tileId: number; op: string }
+  /** `shopId` for op 'shop'. */
+  | { type: 'TOWN_ACTION'; tileId: number; op: string; shopId?: string }
   /** `option`: the region for move, 'start' / 'stop' for exercise. */
   | { type: 'LIFE_ACTION'; actionId: string; option?: string }
   | { type: 'CHANGE_JOB'; jobId: string }

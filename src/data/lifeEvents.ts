@@ -26,6 +26,8 @@ export interface EventContext {
   investing: boolean
   /** Price of a residential tile (rules §16.3). */
   homePrice: number
+  /** shop_offer's cost: 500 + 50% of the first shopping-street tile not owned; 0 when there is none (rules §16.5.1). */
+  shopOfferCost: number
   /** Full-time annual salary in the current job (0 if not employed). */
   annualSalary: number
   /** Annual side-business income under the current plan. */
@@ -49,7 +51,8 @@ export type EventEffect =
   | { kind: 'partner'; status: 'dating' | 'living' | 'none' }
   /** Pay X and own a home. */
   | { kind: 'buyHomeX' }
-  | { kind: 'openShop'; shopId: ShopId; cost: number; reputation: number }
+  /** Pay X: the first shopping-street tile not owned, with this shop on it (rules §16.5.1). */
+  | { kind: 'takeOverShop'; shopId: ShopId; reputation: number }
   | { kind: 'closeShop' }
   | { kind: 'independent' }
   /** Pay X as a startup stake. */
@@ -271,9 +274,11 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
   shop_offer: {
     size: 'big',
     tone: 'good',
-    condition: (c) => !c.hasShop && c.cash >= 500 && (c.skills.social >= 4 || c.network >= 30),
+    condition: (c) =>
+      !c.hasShop && c.shopOfferCost > 0 && c.cash >= c.shopOfferCost && (c.skills.social >= 4 || c.network >= 30),
+    amount: (c) => c.shopOfferCost,
     options: [
-      { id: 'take_over', effects: [{ kind: 'openShop', shopId: 'diner', cost: 500, reputation: 1.3 }] },
+      { id: 'take_over', requires: (c) => c.tiles < MAX_TILES, effects: [{ kind: 'takeOverShop', shopId: 'diner', reputation: 1.3 }] },
       { id: 'decline', effects: [] },
     ],
   },

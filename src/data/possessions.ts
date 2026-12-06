@@ -29,6 +29,8 @@ export interface ShopDef {
   eraMultiplier: Partial<Record<TrendId | ShiftId, number>>
   recessionMultiplier: number
   closeRefundRate: number
+  /** How much the tile's foot traffic moves the customers: 1 + trafficWeight × (traffic / 60 − 1) (rules §16.5.2). */
+  trafficWeight: number
   /** Opening reputation and how it moves: +growStep at growHours or more, −shrinkStep at shrinkHours or less. */
   reputation: { start: number; min: number; max: number; growHours: number; growStep: number; shrinkHours: number; shrinkStep: number }
 }
@@ -47,6 +49,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     eraMultiplier: { pandemic_wave: 0.5, rebound_boom: 1.4, consumer_era: 1.2, tourism_era: 1.2 },
     recessionMultiplier: 0.85,
     closeRefundRate: 0.3,
+    trafficWeight: 1,
     reputation: { start: 1, min: 0.5, max: 2, growHours: 3, growStep: 0.1, shrinkHours: 1, shrinkStep: 0.1 },
   },
   grocery: {
@@ -62,6 +65,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     eraMultiplier: { pandemic_wave: 1.15, consumer_era: 1.05, resource_shock: 0.95, aging: 0.95 },
     recessionMultiplier: 1,
     closeRefundRate: 0.5,
+    trafficWeight: 0.8,
     reputation: { start: 1, min: 0.7, max: 1.5, growHours: 2, growStep: 0.05, shrinkHours: 0, shrinkStep: 0.05 },
   },
   online_shop: {
@@ -77,6 +81,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     eraMultiplier: { pandemic_wave: 1.4, rebound_boom: 0.9, consumer_era: 1.1, ai_winter: 0.85, ai_spread: 1.2 },
     recessionMultiplier: 0.9,
     closeRefundRate: 0.2,
+    trafficWeight: 0,
     reputation: { start: 1, min: 0.3, max: 2.5, growHours: 2, growStep: 0.15, shrinkHours: 1, shrinkStep: 0.2 },
   },
   classroom: {
@@ -99,6 +104,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     },
     recessionMultiplier: 1,
     closeRefundRate: 0.2,
+    trafficWeight: 0.5,
     reputation: { start: 1, min: 0.5, max: 1.8, growHours: 4, growStep: 0.1, shrinkHours: 1, shrinkStep: 0.1 },
   },
   inn: {
@@ -122,6 +128,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     },
     recessionMultiplier: 0.75,
     closeRefundRate: 0.7,
+    trafficWeight: 0.3,
     reputation: { start: 1, min: 0.5, max: 2, growHours: 3, growStep: 0.1, shrinkHours: 1, shrinkStep: 0.1 },
   },
   home_service: {
@@ -146,6 +153,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     },
     recessionMultiplier: 0.85,
     closeRefundRate: 0.4,
+    trafficWeight: 0.2,
     reputation: { start: 1, min: 0.5, max: 2, growHours: 3, growStep: 0.1, shrinkHours: 1, shrinkStep: 0.1 },
   },
   food_truck: {
@@ -168,6 +176,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     },
     recessionMultiplier: 0.95,
     closeRefundRate: 0.6,
+    trafficWeight: 0,
     reputation: { start: 1, min: 0.6, max: 1.3, growHours: 2, growStep: 0.1, shrinkHours: 0, shrinkStep: 0.1 },
   },
 }
