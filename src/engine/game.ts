@@ -567,11 +567,18 @@ function shopYear(state: GameState, shop: OwnedShop, hours: number, flow: number
   const sales = floorAmount(
     hours * (def.salesPerHour + def.salesPerSkill * state.player.skills[def.skill]) * shop.reputation * flow,
   )
-  // Every shop stands on the player's own tile, so it pays no rent (rules §16.5.2).
-  const fixedCost = floorAmount(
-    def.fixedCostPerYear * REGIONS[state.player.region].shopFixedCostMultiplier * OWN_TILE_SHOP_FIXED_COST,
-  )
+  const fixedCost = shopFixedCost(state, shop.shopId)
   return { sales, fixedCost, profit: sales - fixedCost }
+}
+
+/**
+ * Annual fixed cost of a shop in the player's region. Every shop stands on the player's own tile, so it pays no
+ * rent (rules §16.5.2). Also for the list of shops before opening one.
+ */
+export function shopFixedCost(state: GameState, shopId: ShopId): number {
+  return floorAmount(
+    SHOPS[shopId].fixedCostPerYear * REGIONS[state.player.region].shopFixedCostMultiplier * OWN_TILE_SHOP_FIXED_COST,
+  )
 }
 
 /**

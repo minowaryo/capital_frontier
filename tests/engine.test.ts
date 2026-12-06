@@ -41,6 +41,7 @@ import {
   pendingEvents,
   PERSONAL_DRAWS_PER_TURN,
   salaryAt,
+  shopFixedCost,
   stockValue,
   unrealizedPnl,
 } from '../src/engine/game.ts'
@@ -1318,7 +1319,7 @@ describe('お店（rules §15.3）', () => {
     expect(errorCode(second, { type: 'TOWN_ACTION', tileId: 32, op: 'shop', shopId: 'grocery' })).toBe('ASSET_LIMIT')
   })
 
-  test('店の利益 = floor(時間 × (21 + 4 × 対人) × 評判 × 客足) − 固定費 80 × 自分のマス 0.5 を3年分。評判は時間3以上で+0.1', () => {
+  test('店の利益 = floor(時間 × (21 + 4 × 対人) × 評判 × 客足) − 固定費 80 × 自分のマス 0.25 を3年分。評判は時間3以上で+0.1', () => {
     let s = openShop(calm('novaria', (x) => (x.player.cash = 3000)), 'diner')
     s = act(s, { type: 'SET_PLAN', plan: { work: 3, study: 2, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
     const next = advance(s)
@@ -1329,9 +1330,9 @@ describe('お店（rules §15.3）', () => {
     const flowTenths = next.world.economy === 'recession' ? 85 : 100
     const yearSales = Math.floor((5 * 29 * 11 * flowTenths) / 1000)
     expect(r.sales).toBe(yearSales * 3)
-    // The shop stands on the player's own tile: no rent, fixed cost × 0.5 (rules §16.5.2)
-    expect(r.fixedCost).toBe(40 * 3)
-    expect(r.profit).toBe((yearSales - 40) * 3)
+    // The shop stands on the player's own tile: no rent, fixed cost × 0.25 (rules §16.5.2)
+    expect(r.fixedCost).toBe(20 * 3)
+    expect(r.profit).toBe((yearSales - 20) * 3)
     // Cash = before + salary + side + dividends − living − interest + shop profit
     const t = next.lastReport!
     expect(next.player.cash).toBe(
@@ -1343,7 +1344,7 @@ describe('お店（rules §15.3）', () => {
     let s = openShop(calm('novaria', (x) => (x.player.cash = 3000)), 'diner')
     s.player.shop!.reputation = 0.5
     const idle = advance(s)
-    expect(idle.lastReport!.shop!.profit).toBe(-40 * 3)
+    expect(idle.lastReport!.shop!.profit).toBe(-20 * 3)
     expect(idle.player.shop!.reputation).toBe(0.5)
     s.player.shop!.reputation = 2
     s = act(s, { type: 'SET_PLAN', plan: { work: 0, study: 0, network: 0, side: 0, shop: 10, studyFocus: 'tech' } })
@@ -1811,12 +1812,15 @@ describe('地域（rules §15.11）', () => {
     expect(Math.abs(salaryAt(at('rural'), 'engineer', 0) - salary * 0.85)).toBeLessThan(1)
   })
 
-  test('地方の店は客足×0.8・固定費×0.6（自分のマスの×0.5と掛け算）で、理由が明細に出る', () => {
+  test('地方の店は客足×0.8・固定費×0.6（自分のマスの×0.25と掛け算）で、理由が明細に出る', () => {
     let s = openShop(calm('novaria', (x) => ((x.player.region = 'rural'), (x.player.cash = 3000))), 'diner')
     s = act(s, { type: 'SET_PLAN', plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
     const r = advance(s).lastReport!.shop!
     expect(r.flowFactors).toContainEqual({ source: 'region', id: 'rural', multiplier: 0.8 })
-    expect(r.fixedCost).toBe(Math.floor((80 * 6 * 5) / 100) * 3)
+    expect(r.fixedCost).toBe(Math.floor((80 * 6 * 25) / 1000) * 3)
+    // The same yearly value is available before opening, for the shop list
+    expect(shopFixedCost(s, 'diner')).toBe(Math.floor((80 * 6 * 25) / 1000))
+    expect(shopFixedCost(calm('novaria'), 'inn')).toBe(Math.floor(SHOPS.inn.fixedCostPerYear / 4))
   })
 
   test('出来事の重みは地域で変わる（都心は出会い×1.5、地方は家の話×1.5）', () => {

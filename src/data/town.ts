@@ -57,8 +57,8 @@ export const PANDEMIC_TRAFFIC = 0.7
 
 /** The traffic at which a shop's customers are ×1: the shopping street (rules §16.5.2). */
 export const SHOP_TRAFFIC_BASE = 60
-/** A shop opened on the player's own tile pays no rent: its fixed cost is ×0.5 (rules §16.5.2). */
-export const OWN_TILE_SHOP_FIXED_COST = 0.5
+/** A shop opened on the player's own tile pays no rent: its fixed cost is ×0.25 (rules §16.5.2). */
+export const OWN_TILE_SHOP_FIXED_COST = 0.25
 /** shop_offer: the shopping-street tile and its shop for 500 + 50% of the tile's price (rules §16.5.1). */
 export const SHOP_OFFER_BASE = 500
 export const SHOP_OFFER_TILE_SHARE = 0.5
