@@ -229,9 +229,13 @@ async function run(cdp, vp) {
   await wait(300)
   await viewShot(cdp, vp, '1-pon')
   await clickTab(cdp, '株')
-  // Buy something so holdings and valuations show up.
-  await click(cdp, '最大')
-  await click(cdp, '買う')
+  // Set a policy (rules §18) so holdings and valuations show up: 30% technology, 20% consumer.
+  for (const label of ['テクノロジーを10%増やす', 'テクノロジーを10%増やす', 'テクノロジーを10%増やす', '生活消費を10%増やす', '生活消費を10%増やす']) {
+    await clickLabel(cdp, label)
+    await wait(50)
+  }
+  await viewShot(cdp, vp, '2-policy-draft')
+  await click(cdp, 'この方針にする')
   await advance(cdp)
   await wait(300)
   // Shots of the play screen should show the screen, not a dialog on top (Fable confirm C-1).

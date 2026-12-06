@@ -1199,6 +1199,59 @@
 }
 
 /* Market: holdings stand out, quick sells sit under the trade line (playtest #2). */
+/* 運用方針 (rules §18): − 30% ＋ beside the name, the meter and the target shares under it. */
+.policyWeight {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+}
+
+.policyWeight button {
+  min-width: var(--tap);
+  font-size: var(--fs-lg);
+}
+
+.policyName {
+  grid-column: 1 / -1;
+}
+
+.policyPrice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.policyValue {
+  min-width: 3.2em;
+  text-align: center;
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+.policyMeter {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.policyHold {
+  grid-column: 1 / -1;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface-2);
+}
+
+.policyFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
 .holdBox {
   display: flex;
   flex-wrap: wrap;

@@ -248,6 +248,13 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
           {report.propose.success ? '「一緒に暮らそう」に、うなずいてくれた。これからは二人で暮らす。' : '「まだ早い」と言われた。交際は続く。1ターンたてば、もう一度言える。'}
         </p>
       ) : null}
+      {report.portfolio && report.portfolio.trades.length > 0 ? (
+        <p className={styles.note}>
+          <Badge tone="neutral">運用</Badge> 運用の整え：
+          {report.portfolio.trades.map((t) => `${INDUSTRIES[t.industryId].name} ${t.quantity > 0 ? '+' : '−'}${num(Math.abs(t.quantity))}株`).join('、')}
+          、手数料 {cr(report.portfolio.fee)}
+        </p>
+      ) : null}
       {report.town.tiles.map((t) => (
         <p key={t.tileId} className={styles.note}>
           <Badge tone="neutral">町</Badge> {tileName(t.tileId)}：値段 {cr(t.priceBefore)} → {cr(t.priceAfter)}

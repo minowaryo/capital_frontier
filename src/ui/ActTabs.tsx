@@ -30,7 +30,7 @@ export function ActTabs({ game, dispatch }: Props) {
   const owned = [p.shop ? SHOPS[p.shop.shopId].name : '', p.pcTurnsLeft > 0 ? 'PC' : ''].filter(Boolean)
   const tabs: { id: TabId; label: string; state: string }[] = [
     { id: 'town', label: '町', state: `マス ${p.tiles.length}/${MAX_TILES}` },
-    { id: 'market', label: '株', state: held > 0 ? `${held}業種を保有` : '保有なし' },
+    { id: 'market', label: '株', state: p.portfolio ? `株${100 - p.portfolio.cash}%` : held > 0 ? `${held}業種を保有` : '方針なし' },
     { id: 'assets', label: '持ちもの', state: owned.length > 0 ? owned.join('・') : '店・PC・宝くじ' },
     {
       id: 'life',

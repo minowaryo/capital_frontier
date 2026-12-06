@@ -1,9 +1,19 @@
 import { useState } from 'react'
-import { INDUSTRIES, INDUSTRY_IDS } from '../data/rules.ts'
-import { averageCost, industryParams, maxAffordable, pendingEvents, tradeFeeRate, unrealizedPnl } from '../engine/game.ts'
-import type { Action, GameState, IndustryId } from '../engine/types.ts'
+import { INDUSTRIES, INDUSTRY_IDS, YEARS_PER_TURN } from '../data/rules.ts'
+import {
+  annualLivingCost,
+  averageCost,
+  industryParams,
+  investable,
+  pendingEvents,
+  portfolioTargets,
+  stockValue,
+  tradeFeeRate,
+  unrealizedPnl,
+} from '../engine/game.ts'
+import type { Action, GameState, IndustryId, PortfolioWeights } from '../engine/types.ts'
 import { cr, num, pct, pctChange, signedCr } from './format.ts'
-import { ActButton, Badge, Card, Delta } from './parts.tsx'
+import { ActButton, Badge, Card, Delta, Meter } from './parts.tsx'
 import styles from './ui.module.css'
 
 interface Props {
@@ -11,28 +21,96 @@ interface Props {
   dispatch: (action: Action) => void
 }
 
+/** Weights move in steps of 10% (rules §18.1). */
+const STEP = 10
+const ALL_CASH: PortfolioWeights = { tech: 0, energy: 0, construction: 0, consumer: 0, cash: 100 }
+
+const same = (a: PortfolioWeights, b: PortfolioWeights) => INDUSTRY_IDS.every((id) => a[id] === b[id]) && a.cash === b.cash
+
+/**
+ * 運用方針 (rules §18, playtest #3 「株のポチポチ」): the player sets the share of each industry and of cash
+ * in steps of 10%; the engine trades to match at once and again after every time advance. Reading the omens
+ * and changing the policy is the prediction game; there are no per-share buttons.
+ */
 export function MarketPanel({ game, dispatch }: Props) {
+  // A new policy or a new turn starts the draft again from the policy in force.
+  return <PolicyEditor key={`${game.age}-${JSON.stringify(game.player.portfolio)}`} game={game} dispatch={dispatch} />
+}
+
+function PolicyEditor({ game, dispatch }: Props) {
+  const current = game.player.portfolio
+  const [draft, setDraft] = useState<PortfolioWeights>(current ?? ALL_CASH)
   const pending = pendingEvents(game)
+  const money = investable(game)
+  const reserve = annualLivingCost(game) * YEARS_PER_TURN
+  const targets = portfolioTargets(game, draft)
+  const changed = !same(draft, current ?? ALL_CASH)
+
+  const step = (id: IndustryId, delta: number) => {
+    const next = draft[id] + delta
+    const cash = draft.cash - delta
+    if (next < 0 || cash < 0) return
+    setDraft({ ...draft, [id]: next, cash })
+  }
+
   return (
-    <Card title="株式市場" aside="今の株価ですぐ売買。価格は「3年進める」で動く">
+    <Card title="運用方針" aside="割合を決めると、今すぐと 3 年ごとに、その割合に整える">
       {/* Phones only: the news card is far above, so say how many omens are waiting (f1 review). */}
       {pending.length > 0 ? (
         <p className={styles.omenSummary}>
           結果待ちの前兆 {pending.length}件・最短あと{Math.min(...pending.map((p) => p.yearsLeft))}年
         </p>
       ) : null}
-      <p className={styles.muted}>売買の手数料 {(tradeFeeRate(game) * 100).toFixed(1)}%（金融の能力が高いほど安い）</p>
+      <p className={styles.muted}>
+        運用に回す額 <strong className="num">{cr(money)}</strong>（株の評価額 {cr(stockValue(game))} と、現金のうち手元の備え {cr(reserve)}{' '}
+        を除いた分）。売買の手数料 {(tradeFeeRate(game) * 100).toFixed(1)}%
+      </p>
+      {money === 0 ? (
+        <p className={styles.note}>今は現金が手元の備えより少ないので、株は買わない。現金が増えれば、決めた割合で買い始める。</p>
+      ) : null}
+
       <div>
         {INDUSTRY_IDS.map((id) => (
-          // The key includes the age so the quantity resets every turn (intentional).
-          <MarketRow
-            key={`${id}-${game.age}`}
+          <PolicyRow
+            key={id}
             game={game}
             industryId={id}
-            dispatch={dispatch}
+            weight={draft[id]}
+            target={targets[id]}
+            canAdd={draft.cash >= STEP}
+            onStep={(d) => step(id, d)}
             omens={pending.filter((p) => p.industries.includes(id))}
           />
         ))}
+        <div className={styles.marketRow}>
+          <div>
+            <div className={styles.marketName}>現金</div>
+            <div className={styles.holding}>株に回さない分。手元の備え（生活費 3 年分）は、これとは別に残す</div>
+          </div>
+          <div className={styles.policyWeight}>
+            <span className={styles.policyValue}>{draft.cash}%</span>
+          </div>
+          <div className={styles.policyMeter}>
+            <Meter value={draft.cash / STEP} max={100 / STEP} label="現金の割合" />
+          </div>
+        </div>
+      </div>
+
+      <div className={styles.policyFoot}>
+        {changed ? (
+          <>
+            <ActButton game={game} action={{ type: 'SET_PORTFOLIO', weights: draft }} dispatch={dispatch} variant="primary" showReason>
+              この方針にする（今すぐ整える）
+            </ActButton>
+            <button type="button" className={styles.ghost} onClick={() => setDraft(current ?? ALL_CASH)}>
+              元に戻す
+            </button>
+          </>
+        ) : (
+          <p className={styles.note}>
+            {current ? '今の方針。3 年ごとに、この割合に自動で整える。前兆を見て、いつでも変えられる。' : 'まだ方針を決めていない（すべて現金）。＋で株の割合を決める。'}
+          </p>
+        )}
       </div>
     </Card>
   )
@@ -40,23 +118,42 @@ export function MarketPanel({ game, dispatch }: Props) {
 
 type Pending = ReturnType<typeof pendingEvents>[number]
 
-function MarketRow({ game, industryId, dispatch, omens }: Props & { industryId: IndustryId; omens: Pending[] }) {
-  const [qty, setQty] = useState(1)
+function PolicyRow({
+  game,
+  industryId,
+  weight,
+  target,
+  canAdd,
+  onStep,
+  omens,
+}: {
+  game: GameState
+  industryId: IndustryId
+  weight: number
+  target: number
+  canAdd: boolean
+  onStep: (delta: number) => void
+  omens: Pending[]
+}) {
   const price = game.world.prices[industryId]
   const held = game.player.holdings[industryId]
   const change = game.lastReport?.priceChanges[industryId]
   const params = industryParams(game.world.nationId, industryId)
-  const maxBuy = maxAffordable(game, industryId)
   const name = INDUSTRIES[industryId].name
+  const diff = target - held
 
   return (
     <div className={styles.marketRow}>
+      <div className={`${styles.marketName} ${styles.policyName}`}>
+        {name}
+        <Badge tone="neutral">配当 {pct(params.dividendYield)}/3年</Badge>
+      </div>
       <div>
-        <div className={styles.marketName}>
-          {name}
-          <Badge tone="neutral">配当 {pct(params.dividendYield)}/3年</Badge>
+        <div className={styles.policyPrice}>
+          <span className={styles.holding}>株価</span>
+          <span className={styles.price}>{num(price)}</span>
+          {change ? <Delta value={change.after - change.before} text={pctChange(change.before, change.after)} /> : null}
         </div>
-        {held > 0 ? <Holding game={game} industryId={industryId} /> : <div className={styles.holding}>保有なし</div>}
         {/* Omens that can move this industry, whatever the outcome (f1 review S5). Direction is not shown. */}
         {omens.map((o) => (
           <div key={o.eventId} className={styles.rowOmen}>
@@ -64,48 +161,27 @@ function MarketRow({ game, industryId, dispatch, omens }: Props & { industryId: 
           </div>
         ))}
       </div>
-      <div className={styles.marketPrice}>
-        <span className={styles.price}>{num(price)}</span>
-        {change ? <Delta value={change.after - change.before} text={pctChange(change.before, change.after)} /> : null}
-      </div>
-      <div className={styles.trade}>
-        <input
-          className={styles.qty}
-          type="number"
-          min={1}
-          step={1}
-          value={qty}
-          onChange={(e) => setQty(Math.max(1, Math.floor(Number(e.target.value) || 1)))}
-          aria-label={`${name}の数量`}
-        />
-        <button type="button" className={styles.ghost} disabled={maxBuy === 0} onClick={() => setQty(Math.max(1, maxBuy))}>
-          最大{maxBuy > 0 ? `${num(maxBuy)}` : ''}
+      <div className={styles.policyWeight}>
+        <button type="button" className={styles.ghost} disabled={weight === 0} aria-label={`${name}を${STEP}%減らす`} onClick={() => onStep(-STEP)}>
+          −
         </button>
-        <ActButton game={game} action={{ type: 'BUY_STOCK', industryId, quantity: qty }} dispatch={dispatch} showReason>
-          買う
-        </ActButton>
-        <ActButton game={game} action={{ type: 'SELL_STOCK', industryId, quantity: qty }} dispatch={dispatch} showReason={held > 0}>
-          売る
-        </ActButton>
+        <span className={styles.policyValue}>{weight}%</span>
+        <button type="button" className={styles.ghost} disabled={!canAdd} aria-label={`${name}を${STEP}%増やす`} onClick={() => onStep(STEP)}>
+          ＋
+        </button>
       </div>
-      {held > 0 ? (
-        // One-tap sells so that "when to sell" is a decision, not arithmetic (playtest #2).
-        <div className={styles.sellQuick}>
-          {held > 1 ? (
-            <ActButton game={game} action={{ type: 'SELL_STOCK', industryId, quantity: Math.floor(held / 2) }} dispatch={dispatch} variant="ghost">
-              半分売る（{num(Math.floor(held / 2))}株）
-            </ActButton>
-          ) : null}
-          <ActButton game={game} action={{ type: 'SELL_STOCK', industryId, quantity: held }} dispatch={dispatch} variant="ghost">
-            全部売る（{num(held)}株）
-          </ActButton>
-        </div>
-      ) : null}
+      <div className={styles.policyMeter}>
+        <Meter value={weight / STEP} max={100 / STEP} label={`${name}の割合`} />
+        <span className={styles.holding}>
+          この割合だと {num(target)}株{diff !== 0 ? `（今 ${num(held)}株から ${diff > 0 ? '+' : '−'}${num(Math.abs(diff))}）` : ''}
+        </span>
+      </div>
+      {held > 0 ? <Holding game={game} industryId={industryId} /> : null}
     </div>
   )
 }
 
-/** Holdings at a glance (playtest #2): shares, average cost, unrealized gain and dividends so far (rules §15.4). */
+/** Holdings at a glance (playtest #2, rules §18.3): shares, average cost, unrealized gain and dividends so far. */
 function Holding({ game, industryId }: { game: GameState; industryId: IndustryId }) {
   const held = game.player.holdings[industryId]
   const price = game.world.prices[industryId]
@@ -114,7 +190,7 @@ function Holding({ game, industryId }: { game: GameState; industryId: IndustryId
   const cost = game.player.costBasis[industryId]
   const dividends = game.player.dividendsReceived[industryId]
   return (
-    <div className={styles.holdBox}>
+    <div className={`${styles.holdBox} ${styles.policyHold}`}>
       <span className={styles.holdQty}>保有 {num(held)}株</span>
       <span className={styles.holding}>評価額 {cr(held * price)}</span>
       {avg !== null ? <span className={styles.holding}>平均 {num(Math.floor(avg))}で取得</span> : null}
