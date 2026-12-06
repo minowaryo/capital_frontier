@@ -250,6 +250,7 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
           <Badge tone="neutral">運用</Badge> 運用の整え：
           {report.portfolio.trades.map((t) => `${INDUSTRIES[t.industryId].name} ${t.quantity > 0 ? '+' : '−'}${num(Math.abs(t.quantity))}株`).join('、')}
           、手数料 {cr(report.portfolio.fee)}
+          {report.portfolio.refill > 0 ? `。うち手元の備えを埋めるために ${cr(report.portfolio.refill)} 分を売った` : ''}
         </p>
       ) : null}
       {report.town.tiles.map((t) => (

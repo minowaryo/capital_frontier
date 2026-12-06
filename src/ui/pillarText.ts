@@ -19,9 +19,13 @@ export { PILLAR_NAME } from '../data/pillarText.ts'
 
 /**
  * Why a pillar moved in a time advance (rules §17.2), in the player's words.
- * 'always' and 'devoted' are named here as well so this file builds before and after 74 adds them (353cd29).
+ * The partner reasons of rules §19.3 are named ahead of 74's commit so this file builds before and after it.
+ * They do not name the partner's type (rules §19: the type is not shown before choosing).
  */
-export const DRIFT_TEXT: Record<DriftWhen | 'always' | 'devoted', string> = {
+export const DRIFT_TEXT: Record<DriftWhen | 'partnerLocal' | 'partnerVenture' | 'partnerSteady', string> = {
+  partnerLocal: 'パートナーと町で過ごす',
+  partnerVenture: 'パートナーと夢を語る',
+  partnerSteady: 'パートナーとの穏やかな暮らし',
   always: '日々の慣れ',
   devoted: '打ち込むものがある',
   age40: '40歳を過ぎた',
