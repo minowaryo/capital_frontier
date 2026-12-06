@@ -51,8 +51,16 @@ function errorCode(state: GameState, action: Action): string | null {
 
 const advance = (s: GameState) => act(s, { type: 'ADVANCE_TIME' })
 
-/** Resolves a pending personal event: the passive choice keeps things simple, the active one takes risks. */
+/**
+ * Resolves pending personal decisions until none is left (a choice can bring another, e.g. burnout's offer):
+ * the passive choice keeps things simple, the active one takes risks.
+ */
 function decide(s: GameState, style: 'passive' | 'active'): GameState {
+  for (let i = 0; i < 3 && s.player.decision; i++) s = decideOnce(s, style)
+  return s
+}
+
+function decideOnce(s: GameState, style: 'passive' | 'active'): GameState {
   const d = s.player.decision
   if (!d) return s
   if (d.kind === 'event') {
