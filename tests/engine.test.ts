@@ -2842,6 +2842,17 @@ describe('株の運用方針（rules §18）', () => {
     expect(a.player.cash).toBe(b.player.cash + flow - fees)
   })
 
+  test('80歳になる最後の時間進行では整えない（手数料だけかかるため）', () => {
+    let s = createGame('portfolio-last')
+    while (s.age + 3 < 80) s = advance(decide(s, 'passive'))
+    s = setPortfolio(decide(s, 'passive'), { tech: 50, energy: 50 })
+    const held = s.player.holdings
+    const last = advance(s)
+    expect(last.finished).toBe(true)
+    expect(last.lastReport?.portfolio).toBeNull()
+    expect(last.player.holdings).toEqual(held)
+  })
+
   test('方針をどう決めても、世界の出来事と株価の系列は変わらない', () => {
     const start = createGame('portfolio-world')
     const techAll = (s: GameState) => (s.player.portfolio ? s : setPortfolio(s, { tech: 100 }))

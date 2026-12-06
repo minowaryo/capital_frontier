@@ -1863,8 +1863,9 @@ function advanceTime(state: GameState): GameState {
     next.lifeLog.push({ kind: 'self', age: toAge, text: '80歳で人生の幕を閉じた' })
   }
 
-  // Last of step 10: trade toward the portfolio policy at the new prices (rules §18.2).
-  const portfolioReport = player.portfolio ? rebalance(next) : null
+  // Last of step 10: trade toward the portfolio policy at the new prices; not on the final advance,
+  // where it would only cost fees (rules §18.2).
+  const portfolioReport = player.portfolio && !next.finished ? rebalance(next) : null
 
   next.worldRng = rng.state
   next.personalRng = personal.state
