@@ -5,10 +5,14 @@ import {
   HEALTH_WEAK,
   HEALTH_ILLNESS_WEIGHT,
   PURPOSE_HIGH,
+  PILLAR_MAX,
+  PILLAR_MIN,
   PURPOSE_LOW,
   type DriftWhen,
 } from '../data/pillars.ts'
-import type { PillarId, Pillars } from '../engine/types.ts'
+import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
+import { LIFE_EVENTS } from '../data/lifeEvents.ts'
+import type { GameState, PillarId, Pillars } from '../engine/types.ts'
 
 /** The pillar names are f1's wording (src/data/pillarText.ts); re-exported for the screens. */
 export { PILLAR_NAME } from '../data/pillarText.ts'
@@ -67,4 +71,32 @@ export function pillarEffects(id: PillarId, p: Pillars): PillarEffect[] {
       if (v < BONDS_LOW) return [{ text: '出会いが減る', tone: 'down' }]
       return []
   }
+}
+
+export interface PillarReason {
+  text: string
+  amount: number
+}
+
+/**
+ * Every reason a pillar moved since the last report, adding up to the shown change (f1 review of 989afe6):
+ * the time advance's steps, then the choices of the events met at this age (their option's pillar effect),
+ * then whatever is left, which is the 0–100 cut or another choice.
+ */
+export function pillarReasons(game: GameState, id: PillarId): PillarReason[] {
+  const report = game.lastReport
+  if (!report) return []
+  const out: PillarReason[] = report.pillars.steps.filter((s) => s.pillar === id).map((s) => ({ text: driftText(s.reason), amount: s.amount }))
+  for (const e of game.player.lifeEvents) {
+    if (e.age !== game.age || e.optionId === null) continue
+    const option = LIFE_EVENTS[e.eventId].options.find((o) => o.id === e.optionId)
+    const amount = (option?.effects ?? []).reduce((sum, ef) => (ef.kind === 'pillar' && ef.pillar === id ? sum + ef.amount : sum), 0)
+    if (amount === 0) continue
+    const text = LIFE_EVENT_TEXT[e.eventId]
+    out.push({ text: `${text.title}：${text.options[e.optionId]?.label ?? e.optionId}`, amount })
+  }
+  const now = game.player.pillars[id]
+  const rest = now - report.pillars.before[id] - out.reduce((sum, r) => sum + r.amount, 0)
+  if (rest !== 0) out.push({ text: rest < 0 && now === PILLAR_MAX ? '100が上限' : rest > 0 && now === PILLAR_MIN ? '0が下限' : 'ほかに選んだこと', amount: rest })
+  return out
 }

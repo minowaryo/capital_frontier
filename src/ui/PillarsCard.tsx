@@ -3,7 +3,7 @@ import { netWorth } from '../engine/game.ts'
 import type { GameState, PillarId } from '../engine/types.ts'
 import { cr, cssVar, signedCr } from './format.ts'
 import { Card, Delta } from './parts.tsx'
-import { driftText, PILLAR_NAME, pillarEffects } from './pillarText.ts'
+import { PILLAR_NAME, pillarEffects, pillarReasons } from './pillarText.ts'
 import styles from './ui.module.css'
 
 const signed = (d: number) => (d > 0 ? `+${d}` : `−${Math.abs(d)}`)
@@ -38,8 +38,8 @@ export function PillarsCard({ game }: { game: GameState }) {
 
 function PillarRow({ id, game, value }: { id: PillarId; game: GameState; value: number }) {
   const report = game.lastReport
-  const steps = report ? report.pillars.steps.filter((s) => s.pillar === id) : []
-  // The whole move since the last report: the turn's drift plus choices made since (events, actions).
+  const steps = pillarReasons(game, id)
+  // The whole move since the last report: the turn's drift plus choices made since; the reasons add up to it.
   const before = report ? report.pillars.before[id] : value
   const delta = value - before
   const effects = pillarEffects(id, game.player.pillars)
@@ -62,7 +62,7 @@ function PillarRow({ id, game, value }: { id: PillarId; game: GameState; value: 
         <span className={styles.pillarWhy}>
           {steps.map((s, i) => (
             <span key={i} className={styles.pillarStep}>
-              {driftText(s.reason)} {signed(s.amount)}
+              {s.text} {signed(s.amount)}
             </span>
           ))}
           {effects.map((e) => (
