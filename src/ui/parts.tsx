@@ -89,7 +89,6 @@ export function Meter({ value, max, label, pending = 0 }: { value: number; max: 
 /** Short reasons shown under disabled buttons; the full engine message goes to the tooltip. */
 const SHORT_REASON: Partial<Record<ErrorCode, string>> = {
   INSUFFICIENT_CASH: '現金不足',
-  INSUFFICIENT_HOLDINGS: '保有不足',
   JOB_REQUIREMENT_NOT_MET: '条件未達',
   ALREADY_CHANGED_JOB: '今ターンは済み',
   RETIRED: '定年後',

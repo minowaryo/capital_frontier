@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { INDUSTRIES, INDUSTRY_IDS, YEARS_PER_TURN } from '../data/rules.ts'
 import {
-  annualLivingCost,
   averageCost,
+  cashReserve,
   industryParams,
   investable,
   pendingEvents,
@@ -42,7 +42,7 @@ function PolicyEditor({ game, dispatch }: Props) {
   const [draft, setDraft] = useState<PortfolioWeights>(current ?? ALL_CASH)
   const pending = pendingEvents(game)
   const money = investable(game)
-  const reserve = annualLivingCost(game) * YEARS_PER_TURN
+  const reserve = cashReserve(game)
   const targets = portfolioTargets(game, draft)
   const changed = !same(draft, current ?? ALL_CASH)
 
