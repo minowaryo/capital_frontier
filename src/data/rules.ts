@@ -73,6 +73,12 @@ export const INDEPENDENT_SIDE_MULTIPLIER = 1.5
 
 // --- Trading (rules §7.1) ---
 export const FEE_BASE = 0.01
+
+// Portfolio policy (rules §18)
+/** Weights move in steps of this many percent. */
+export const PORTFOLIO_STEP = 10
+/** Cash kept out of the investable money: this many years of the current living cost (rules §18.1). */
+export const PORTFOLIO_RESERVE_YEARS = 1
 export const FEE_DISCOUNT_PER_FINANCE = 0.001
 /** Finance level needed to see the market view on pending omens. */
 export const MARKET_VIEW_MIN_FINANCE = 5

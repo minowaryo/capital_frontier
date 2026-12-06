@@ -9,6 +9,8 @@ import { TOWN_LAYOUT } from '../src/data/town.ts'
 import {
   annualLivingCost,
   annualSalary,
+  cashReserve,
+  investable,
   applyAction,
   averageCost,
   bigEventChance,
@@ -51,6 +53,8 @@ function errorCode(state: GameState, action: Action): string | null {
 }
 
 const advance = (s: GameState) => act(s, { type: 'ADVANCE_TIME' })
+/** Portfolio weights with everything in one key (an industry or cash), rules §18. */
+const allIn = (id: string): Record<string, number> => ({ tech: 0, energy: 0, construction: 0, consumer: 0, cash: 0, [id]: 100 })
 
 /**
  * Resolves pending personal decisions until none is left (a choice can bring another, e.g. burnout's offer):
@@ -125,9 +129,7 @@ function activeStrategy(s: GameState): GameState {
       break
     }
   }
-  const qty = Math.floor(next.player.cash / 2 / (next.world.prices.tech * 1.02))
-  if (qty > 0) next = act(next, { type: 'BUY_STOCK', industryId: 'tech', quantity: qty })
-  return next
+  return act(next, { type: 'SET_PORTFOLIO', weights: { tech: 50, energy: 0, construction: 0, consumer: 0, cash: 50 } })
 }
 
 const seeds = Array.from({ length: 40 }, (_, i) => `seed-${i}`)
@@ -217,7 +219,7 @@ describe('時間進行と収支（rules §5, §6, §8）', () => {
   test('終了後の行動はすべて拒否される', () => {
     const s = playToEnd(createGame('x'))
     expect(errorCode(s, { type: 'ADVANCE_TIME' })).toBe('GAME_FINISHED')
-    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1 })).toBe('GAME_FINISHED')
+    expect(errorCode(s, { type: 'SET_PORTFOLIO', weights: allIn('tech') })).toBe('GAME_FINISHED')
     expect(
       errorCode(s, { type: 'SET_PLAN', plan: { work: 10, study: 0, network: 0, side: 0, shop: 0, studyFocus: 'tech' } }),
     ).toBe('GAME_FINISHED')
@@ -459,61 +461,45 @@ describe('役職（rules §5.2）', () => {
 })
 
 describe('売買と手数料（rules §7.1）', () => {
-  const s = fixture('solania')
-
-  test('手数料 = floor(代金 × max(0, 1% − 0.1%×金融))', () => {
+  test('手数料 = floor(代金 × max(0, 1% − 0.1%×金融))：運用方針の売買にかかる', () => {
     const f0 = fixture('solania', (x) => {
       x.player.skills.finance = 0
       x.player.cash = 1000
+      x.player.holdings.consumer = 3
     })
-    const bought = act(f0, { type: 'BUY_STOCK', industryId: 'consumer', quantity: 3 })
-    expect(bought.player.cash).toBe(1000 - 300 - 3)
-    const sold = act(bought, { type: 'SELL_STOCK', industryId: 'consumer', quantity: 3 })
-    expect(sold.player.cash).toBe(1000 - 3 - 3)
+    const p = f0.world.prices.consumer
+    const sold = act(f0, { type: 'SET_PORTFOLIO', weights: allIn('cash') })
+    expect(sold.player.cash).toBe(1000 + 3 * p - Math.floor((3 * p) / 100))
     const f10 = fixture('solania', (x) => {
       x.player.skills.finance = 10
       x.player.cash = 1000
+      x.player.holdings.tech = 5
     })
-    const roundTrip = act(act(f10, { type: 'BUY_STOCK', industryId: 'tech', quantity: 5 }), {
-      type: 'SELL_STOCK',
-      industryId: 'tech',
-      quantity: 5,
-    })
-    expect(roundTrip.player.cash).toBe(1000)
+    expect(act(f10, { type: 'SET_PORTFOLIO', weights: allIn('cash') }).player.cash).toBe(1000 + 5 * f10.world.prices.tech)
   })
 
-  test('同じ価格で往復しても現金は増えない', () => {
+  test('同じ価格で買って売り戻しても現金は増えない', () => {
     for (let finance = 0; finance <= 10; finance++) {
-      for (const q of [1, 7, 33]) {
+      for (const cash of [3000, 5000, 7777]) {
         const x = fixture('solania', (y) => {
           y.player.skills.finance = finance
-          y.player.cash = 5000
+          y.player.cash = cash
         })
-        const back = act(act(x, { type: 'BUY_STOCK', industryId: 'energy', quantity: q }), {
-          type: 'SELL_STOCK',
-          industryId: 'energy',
-          quantity: q,
-        })
-        expect(back.player.cash).toBeLessThanOrEqual(5000)
+        const bought = act(x, { type: 'SET_PORTFOLIO', weights: allIn('energy') })
+        expect(bought.player.holdings.energy).toBeGreaterThan(0)
+        const back = act(bought, { type: 'SET_PORTFOLIO', weights: allIn('cash') })
+        expect(back.player.cash).toBeLessThanOrEqual(cash)
       }
     }
   })
 
-  test('業種・数量・現金・保有の不正は拒否される', () => {
-    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'gold', quantity: 1 })).toBe('UNKNOWN_INDUSTRY')
-    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 0 })).toBe('INVALID_QUANTITY')
-    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1.5 })).toBe('INVALID_QUANTITY')
-    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1_000_000 })).toBe('INSUFFICIENT_CASH')
-    expect(errorCode(s, { type: 'SELL_STOCK', industryId: 'tech', quantity: 1 })).toBe('INSUFFICIENT_HOLDINGS')
-  })
-
-  test('代金ちょうどでも手数料が払えなければ買えない', () => {
-    const x = fixture('solania', (y) => {
-      y.player.skills.finance = 0
-      y.player.cash = 500
+  test('1株ずつの売買（BUY_STOCK・SELL_STOCK）は廃止され DEPRECATED を返す（rules §18.3）', () => {
+    const s = fixture('solania', (x) => {
+      x.player.cash = 10000
+      x.player.holdings.tech = 5
     })
-    expect(errorCode(x, { type: 'BUY_STOCK', industryId: 'tech', quantity: 5 })).toBe('INSUFFICIENT_CASH')
-    expect(errorCode(x, { type: 'BUY_STOCK', industryId: 'tech', quantity: 4 })).toBeNull()
+    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1 })).toBe('DEPRECATED')
+    expect(errorCode(s, { type: 'SELL_STOCK', industryId: 'tech', quantity: 1 })).toBe('DEPRECATED')
   })
 })
 
@@ -538,7 +524,7 @@ describe('転職（rules §11）', () => {
   test('拒否された行動は状態を変えない', () => {
     const s = fixture('solania')
     const before = structuredClone(s)
-    applyAction(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1_000_000 })
+    applyAction(s, { type: 'SET_PORTFOLIO', weights: { ...allIn('tech'), cash: 10 } })
     applyAction(s, { type: 'CHANGE_JOB', jobId: 'rnd' })
     applyAction(s, { type: 'SET_PLAN', plan: { work: 1, study: 1, network: 1, side: 1, shop: 0, studyFocus: 'tech' } })
     expect(s).toEqual(before)
@@ -1120,8 +1106,10 @@ describe('丸めと記録の再発防止（Fable 0.02 レビュー）', () => {
     const fee = fixture('solania', (x) => {
       x.player.skills.finance = 7
       x.player.cash = 2000
+      x.player.holdings.tech = 10
+      x.world.prices.tech = 100
     })
-    expect(act(fee, { type: 'BUY_STOCK', industryId: 'tech', quantity: 10 }).player.cash).toBe(2000 - 1000 - 3)
+    expect(act(fee, { type: 'SET_PORTFOLIO', weights: allIn('cash') }).player.cash).toBe(2000 + 1000 - 3)
   })
 
   test('昇進と失業が同じ時間進行で起きても、昇進は中間目標と最高役職に残る', () => {
@@ -1361,7 +1349,7 @@ describe('お店（rules §15.3）', () => {
     s = act(s, { type: 'TOWN_ACTION', tileId: 1, op: 'buy' })
     s = act(s, { type: 'TOWN_ACTION', tileId: 5, op: 'buy' })
     s = act(s, { type: 'BUY_ASSET', assetId: 'diner' })
-    s = act(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 3 })
+    s.player.holdings.tech = 3
     // Damage 20 on the residential tile: value = price × 180/200; the vacant tile keeps its price
     const tiles = Math.floor((tilePrice(s, 1) * 180) / 200) + tilePrice(s, 5)
     expect(netWorth(s)).toBe(s.player.cash + stockValue(s) + tiles + 300)
@@ -1369,21 +1357,27 @@ describe('お店（rules §15.3）', () => {
 })
 
 describe('株の取得額（rules §15.4）', () => {
-  test('買うと代金を足し、売ると平均法で減らし、全部売ると0', () => {
-    let s = calm('novaria', (x) => (x.player.cash = 10000))
-    s = act(s, { type: 'BUY_STOCK', industryId: 'energy', quantity: 10 })
-    const p1 = s.world.prices.energy
-    s.world.prices.energy = 137
-    s = act(s, { type: 'BUY_STOCK', industryId: 'energy', quantity: 5 })
-    const basis = 10 * p1 + 5 * 137
-    expect(s.player.costBasis.energy).toBe(basis)
+  test('方針で買うと代金を足し、売ると平均法で減らし、全部売ると0', () => {
+    let s = calm('novaria', (x) => {
+      x.player.cash = 0 // below the reserve: only the stocks are invested
+      x.player.holdings.energy = 15
+      x.player.costBasis.energy = 15 * 120
+      x.world.prices.energy = 137
+    })
+    const basis = 15 * 120
     expect(averageCost(s, 'energy')).toBe(basis / 15)
     expect(unrealizedPnl(s, 'energy')).toBe(15 * 137 - basis)
-    s = act(s, { type: 'SELL_STOCK', industryId: 'energy', quantity: 4 })
-    expect(s.player.costBasis.energy).toBe(basis - Math.floor((basis * 4) / 15))
-    s = act(s, { type: 'SELL_STOCK', industryId: 'energy', quantity: 11 })
+    // Half in energy: floor(floor(15 × 137 / 2) / 137) = 7 shares kept, 8 sold
+    s = act(s, { type: 'SET_PORTFOLIO', weights: { ...allIn('energy'), energy: 50, cash: 50 } })
+    expect(s.player.holdings.energy).toBe(7)
+    expect(s.player.costBasis.energy).toBe(basis - Math.floor((basis * 8) / 15))
+    s = act(s, { type: 'SET_PORTFOLIO', weights: allIn('cash') })
     expect(s.player.costBasis.energy).toBe(0)
     expect(averageCost(s, 'energy')).toBeNull()
+    s.player.cash = 10000
+    const p = s.world.prices.tech
+    s = act(s, { type: 'SET_PORTFOLIO', weights: allIn('tech') })
+    expect(s.player.costBasis.tech).toBe(s.player.holdings.tech * p)
   })
 
   test('配当は業種ごとに累計される', () => {
@@ -1665,8 +1659,9 @@ describe('前兆の回数と記録の重複（rules §10 R-1、S10）', () => {
   test('「このとき保有」の同じ注記は、人生の記録に1回だけ出る', () => {
     for (const seed of seeds) {
       const start = structuredClone(createGame(seed))
-      start.player.cash = 5000
-      const s = playToEnd(act(start, { type: 'BUY_STOCK', industryId: 'tech', quantity: 24 }))
+      start.player.holdings.tech = 24
+      start.player.costBasis.tech = 24 * start.world.prices.tech
+      const s = playToEnd(start)
       const notes = s.lifeLog.map((e) => /（このとき保有：.*）$/.exec(e.text)?.[0]).filter((n) => n !== undefined)
       expect(new Set(notes).size).toBe(notes.length)
     }
@@ -2110,8 +2105,7 @@ describe('Fable §15 レビューの再発防止', () => {
             { type: 'BUY_ASSET', assetId: pick(assets) },
             { type: 'SELL_ASSET', assetId: pick(assets) },
             { type: 'BUY_LOTTERY', stake: pick([10, 30, 100]) },
-            { type: 'BUY_STOCK', industryId: pick(INDUSTRY_IDS), quantity: 1 + rng.int(20) },
-            { type: 'SELL_STOCK', industryId: pick(INDUSTRY_IDS), quantity: 1 + rng.int(20) },
+            { type: 'SET_PORTFOLIO', weights: { ...allIn(pick([...INDUSTRY_IDS, 'cash'])), cash: pick([0, 50, 100]) } },
             { type: 'SET_PLAN', plan: { work: hours[0], study: hours[1], network: hours[2], side: hours[3], shop: hours[4], studyFocus: pick(['finance', 'tech', 'social']) } },
             lifeAction(pick(['move', 'seek_partner', 'propose', 'checkup', 'exercise']), pick(['city', 'suburb', 'rural', 'start', 'stop'])),
             { type: 'CHANGE_JOB', jobId: pick(['engineer', 'analyst', 'sales', 'rnd', 'planning', 'clerk']) },
@@ -2721,8 +2715,19 @@ describe('株の運用方針（rules §18）', () => {
   const setPortfolio = (s: GameState, w: W) => act(s, { type: 'SET_PORTFOLIO', weights: weights(w) })
   /** Trading fee at finance 2: max(0, 1% − 0.1% × 2) = 0.8% of the amount, floored (rules §7.1). */
   const fee = (amount: number) => Math.floor((amount * 8) / 1000)
-  /** Investable money: stocks + max(0, cash − living cost × 3) (rules §18.1). */
-  const investableOf = (s: GameState) => stockValue(s) + Math.max(0, s.player.cash - annualLivingCost(s) * 3)
+  /** Investable money: stocks + max(0, cash − a year of living cost) (rules §18.1, R-12). */
+  const investableOf = (s: GameState) => stockValue(s) + Math.max(0, s.player.cash - annualLivingCost(s))
+
+  test('手元の備えは年の生活費1年分、運用に回す額は株＋備えを超えた現金（R-12）', () => {
+    const s = calm('novaria', (x) => {
+      x.player.cash = 5000
+      x.player.holdings.tech = 4
+    })
+    expect(cashReserve(s)).toBe(annualLivingCost(s))
+    expect(investable(s)).toBe(4 * s.world.prices.tech + 5000 - annualLivingCost(s))
+    const poor = calm('novaria', (x) => (x.player.cash = 10))
+    expect(investable(poor)).toBe(0)
+  })
 
   test('はじめは方針がなく（現金100%）、時間を進めても株は動かない', () => {
     const s = createGame('portfolio-0')
@@ -2755,7 +2760,7 @@ describe('株の運用方針（rules §18）', () => {
     expect(errorCode(s, { type: 'SET_PORTFOLIO', weights: weights({ tech: 100 }) })).toBe('DECISION_PENDING')
   })
 
-  test('方針を出したその場で、運用に回す額×割合の株数まで手数料込みで買う（生活費3年分は手元に残す）', () => {
+  test('方針を出したその場で、運用に回す額×割合の株数まで手数料込みで買う（生活費1年分は手元に残す）', () => {
     const s = calm('novaria', (x) => (x.player.cash = 10000))
     const money = investableOf(s)
     const p = s.world.prices
@@ -2765,7 +2770,7 @@ describe('株の運用方針（rules §18）', () => {
     expect(n.player.holdings).toEqual({ tech: qTech, energy: qEnergy, construction: 0, consumer: 0 })
     const spent = p.tech * qTech + fee(p.tech * qTech) + p.energy * qEnergy + fee(p.energy * qEnergy)
     expect(n.player.cash).toBe(10000 - spent)
-    expect(n.player.cash).toBeGreaterThanOrEqual(annualLivingCost(s) * 3)
+    expect(n.player.cash).toBeGreaterThanOrEqual(annualLivingCost(s))
     expect(n.player.costBasis.tech).toBe(p.tech * qTech)
     expect(n.player.portfolio).toEqual(weights({ tech: 50, energy: 30, cash: 20 }))
   })
@@ -2803,14 +2808,6 @@ describe('株の運用方針（rules §18）', () => {
     expect(n.player.holdings).toEqual({ tech: keep, energy: 0, construction: 0, consumer: 0 })
     const sold = (100 - keep) * p.tech
     expect(n.player.cash).toBe(-1000000 + sold - fee(sold))
-  })
-
-  test('方針を決めた後は1株ずつの売買（BUY_STOCK・SELL_STOCK）は DEPRECATED', () => {
-    const s = calm('novaria', (x) => (x.player.cash = 10000))
-    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1 })).toBeNull()
-    const n = setPortfolio(s, { cash: 100 })
-    expect(errorCode(n, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1 })).toBe('DEPRECATED')
-    expect(errorCode(n, { type: 'SELL_STOCK', industryId: 'tech', quantity: 1 })).toBe('DEPRECATED')
   })
 
   test('時間進行の最後に、その回の価格・収支の後の額で整え、ターン結果に売買と手数料を出す', () => {

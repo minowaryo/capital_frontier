@@ -10,6 +10,8 @@ import {
   EVENT_IDS,
   EVENTS,
   FEE_BASE,
+  PORTFOLIO_RESERVE_YEARS,
+  PORTFOLIO_STEP,
   FEE_DISCOUNT_PER_FINANCE,
   FULL_TIME_HOURS,
   INDEPENDENT_MIN_TECH,
@@ -557,15 +559,6 @@ export function tradeFee(state: GameState, industryId: IndustryId, quantity: num
   return floorAmount(state.world.prices[industryId] * quantity * tradeFeeRate(state))
 }
 
-/** Largest quantity whose price plus fee fits in the cash on hand. */
-export function maxAffordable(state: GameState, industryId: IndustryId): number {
-  if (state.player.cash <= 0) return 0
-  const price = state.world.prices[industryId]
-  let q = Math.floor(state.player.cash / (price * (1 + tradeFeeRate(state))))
-  while (q > 0 && price * q + tradeFee(state, industryId, q) > state.player.cash) q--
-  return q
-}
-
 /** @deprecated 0.01 training cost; TRAIN_SKILL is rejected since 0.02. */
 export function trainingCost(skills: Skills, skillId: SkillId): number {
   return TRAINING_COST_PER_LEVEL * Math.max(1, skills[skillId])
@@ -814,10 +807,8 @@ const fail = (code: ErrorCode, message: string): ActionResult => ({
   error: { code, message } satisfies ActionError,
 })
 
-const isIndustry = (id: string): id is IndustryId => Object.hasOwn(INDUSTRIES, id)
 const isSkill = (id: string): id is SkillId => Object.hasOwn(SKILLS, id)
 const isSelectableJob = (id: string): id is CompanyJobId => (JOB_IDS as readonly string[]).includes(id)
-const isValidQuantity = (q: number) => Number.isInteger(q) && q > 0
 const isHours = (h: number) => Number.isInteger(h) && h >= 0
 const num = (n: number) => n.toLocaleString('ja-JP')
 
@@ -826,11 +817,8 @@ export function applyAction(state: GameState, action: Action): ActionResult {
 
   switch (action.type) {
     case 'BUY_STOCK':
-      if (state.player.portfolio) return fail('DEPRECATED', '株は運用方針で整えます')
-      return buyStock(state, action.industryId, action.quantity)
     case 'SELL_STOCK':
-      if (state.player.portfolio) return fail('DEPRECATED', '株は運用方針で整えます')
-      return sellStock(state, action.industryId, action.quantity)
+      return fail('DEPRECATED', '株は運用方針で整えます')
     case 'SET_PORTFOLIO':
       return setPortfolio(state, action.weights)
     case 'SET_PLAN':
@@ -857,25 +845,9 @@ export function applyAction(state: GameState, action: Action): ActionResult {
   }
 }
 
-function buyStock(state: GameState, industryId: string, quantity: number): ActionResult {
-  if (!isIndustry(industryId)) return fail('UNKNOWN_INDUSTRY', '存在しない業種です')
-  if (!isValidQuantity(quantity)) return fail('INVALID_QUANTITY', '数量は1以上の整数で指定してください')
-  const cost = state.world.prices[industryId] * quantity + tradeFee(state, industryId, quantity)
-  if (cost > state.player.cash) {
-    return fail('INSUFFICIENT_CASH', `現金が足りません（あと${num(cost - Math.max(0, state.player.cash))}万Cr）`)
-  }
-  const next = structuredClone(state)
-  next.player.cash -= cost
-  next.player.holdings[industryId] += quantity
-  next.player.costBasis[industryId] += state.world.prices[industryId] * quantity
-  return { ok: true, state: next }
-}
-
 // --- portfolio (rules §18) ---
 
 const PORTFOLIO_KEYS: readonly PortfolioKey[] = [...INDUSTRY_IDS, 'cash']
-/** Weights step in percent (rules §18.1). */
-const PORTFOLIO_STEP = 10
 
 /** The weights if they are a valid portfolio: the five keys only, multiples of 10 from 0 to 100, summing to 100. */
 function parseWeights(raw: Record<string, number>): PortfolioWeights | null {
@@ -900,9 +872,14 @@ function setPortfolio(state: GameState, raw: Record<string, number>): ActionResu
   return { ok: true, state: next }
 }
 
-/** Money the policy works with: stocks + cash above three years of living cost (rules §18.1). */
+/** Cash the policy keeps on hand: a year of the current living cost (rules §18.1). */
+export function cashReserve(state: GameState): number {
+  return annualLivingCost(state) * PORTFOLIO_RESERVE_YEARS
+}
+
+/** Money the policy works with: stocks + cash above the reserve (rules §18.1). */
 export function investable(state: GameState): number {
-  return stockValue(state) + Math.max(0, state.player.cash - annualLivingCost(state) * YEARS_PER_TURN)
+  return stockValue(state) + Math.max(0, state.player.cash - cashReserve(state))
 }
 
 /** Shares per industry the policy aims at now: floor(floor(investable × weight) / price) (rules §18.2). */
@@ -948,21 +925,6 @@ function rebalance(state: GameState): RebalanceReport {
     report.fee += fee
   }
   return report
-}
-
-function sellStock(state: GameState, industryId: string, quantity: number): ActionResult {
-  if (!isIndustry(industryId)) return fail('UNKNOWN_INDUSTRY', '存在しない業種です')
-  if (!isValidQuantity(quantity)) return fail('INVALID_QUANTITY', '数量は1以上の整数で指定してください')
-  if (quantity > state.player.holdings[industryId]) {
-    return fail('INSUFFICIENT_HOLDINGS', `保有は${num(state.player.holdings[industryId])}株です`)
-  }
-  const next = structuredClone(state)
-  const held = state.player.holdings[industryId]
-  next.player.cash += state.world.prices[industryId] * quantity - tradeFee(state, industryId, quantity)
-  next.player.holdings[industryId] -= quantity
-  // Average-cost method; selling everything leaves 0 (rules §15.4).
-  next.player.costBasis[industryId] -= Math.floor((state.player.costBasis[industryId] * quantity) / held)
-  return { ok: true, state: next }
 }
 
 function setPlan(
