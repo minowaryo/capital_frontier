@@ -2235,6 +2235,7 @@ function pillarDrift(state: GameState, plan: Plan, age: number, promoted: boolea
   const p = state.player
   const home = livingTile(p)
   const district = home ? state.world.town.layout[home.tileId] : null
+  const near = home ? neighborTiles(home.tileId) : []
   const overwork = plan.work >= OVERWORK_HOURS
   const applies: Record<Exclude<DriftWhen, 'otherwise'>, boolean> = {
     always: true,
@@ -2245,6 +2246,8 @@ function pillarDrift(state: GameState, plan: Plan, age: number, promoted: boolea
     exercising: p.exercising,
     livesFactory: district === 'factory',
     livesQuiet: district === 'homes' || district === 'outskirts',
+    nearFactory: district !== null && district !== 'factory' && near.some((id) => state.world.town.layout[id] === 'factory'),
+    nearOwnShop: p.shop !== null && near.includes(p.shop.tileId),
     learning: plan.study + plan.side + plan.shop >= LEARNING_HOURS,
     promoted,
     unemployed: p.jobId === 'unemployed',

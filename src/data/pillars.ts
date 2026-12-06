@@ -20,6 +20,8 @@ export type DriftWhen =
   | 'exercising'
   | 'livesFactory'
   | 'livesQuiet'
+  | 'nearFactory'
+  | 'nearOwnShop'
   | 'learning'
   | 'promoted'
   | 'unemployed'
@@ -47,6 +49,8 @@ export const PILLAR_DRIFT: readonly DriftRow[] = [
   { pillar: 'health', when: 'exercising', amount: 3 },
   { pillar: 'health', when: 'livesFactory', amount: -2 },
   { pillar: 'health', when: 'livesQuiet', amount: 1 },
+  // Living next to a factory, when the home itself is not one (rules §16.5.3).
+  { pillar: 'health', when: 'nearFactory', amount: -1 },
   // Dating or living with a partner of each type (rules §19.3).
   { pillar: 'health', when: 'partnerSteady', amount: 2 },
   // Routine wears purpose down every turn (rules §17.2, v4).
@@ -62,6 +66,8 @@ export const PILLAR_DRIFT: readonly DriftRow[] = [
   { pillar: 'bonds', when: 'dating', amount: 2 },
   { pillar: 'bonds', when: 'networkTime', amount: 2 },
   { pillar: 'bonds', when: 'partnerLocal', amount: 2 },
+  // Living next to one's own shop: the neighbours know you (rules §16.5.3).
+  { pillar: 'bonds', when: 'nearOwnShop', amount: 1 },
   { pillar: 'bonds', when: 'overwork', amount: -4 },
   { pillar: 'bonds', when: 'otherwise', amount: -2 },
 ]

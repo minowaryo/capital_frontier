@@ -3298,3 +3298,28 @@ describe('人通りと隣のマス（rules §16.5.3）', () => {
     expect(tilePrice(moved, 2)).toBeLessThan(tilePrice(s, 2))
   })
 })
+
+describe('隣のマスの柱への効き（rules §16.5.3）', () => {
+  const home = (tileId: number, patch: (s: GameState) => void = () => {}) =>
+    calm('novaria', (x) => {
+      x.player.tiles = [{ tileId, boughtAge: 20, price: 1000, damage: 0, use: 'live' }]
+      patch(x)
+    })
+  const reasons = (s: GameState) => advance(s).lastReport!.pillars.steps.map((x) => x.reason)
+
+  test('住むマスの隣に工場があれば健康 −1（住むマスが工場なら −2 だけ）', () => {
+    // Tile 9 (station) is next to the factory at 10; tile 16 is a factory tile
+    const n = advance(home(9))
+    expect(n.lastReport!.pillars.steps).toContainEqual({ pillar: 'health', amount: -1, reason: 'nearFactory' })
+    expect(reasons(home(16))).toContain('livesFactory')
+    expect(reasons(home(16))).not.toContain('nearFactory')
+    expect(reasons(home(1))).not.toContain('nearFactory')
+  })
+
+  test('住むマスの隣に自分の店があれば、つながり +1', () => {
+    const s = openShop(home(SHOP_TILE + 1, (x) => (x.player.cash = 5000)), 'diner') // 27 (homes) next to 26
+    expect(advance(s).lastReport!.pillars.steps).toContainEqual({ pillar: 'bonds', amount: 1, reason: 'nearOwnShop' })
+    const far = openShop(home(1, (x) => (x.player.cash = 5000)), 'diner')
+    expect(reasons(far)).not.toContain('nearOwnShop')
+  })
+})
