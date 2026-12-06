@@ -2576,10 +2576,11 @@ describe('幸せの4本柱（rules §17）', () => {
     ])
   })
 
-  test('店の時間4以上か副業3以上で、打ち込むものがある やりがい +2', () => {
+  test('店の時間4以上か副業3以上で、打ち込むものがある やりがい +1', () => {
     const reasons = (n: GameState) => n.lastReport!.pillars.steps.filter((x) => x.pillar === 'purpose').map((x) => x.reason)
     const side = turn((x) => (x.player.skills.tech = 4), plan(7, 0, 0, 3))
     expect(reasons(side)).toEqual(['always', 'learning', 'devoted'])
+    expect(side.lastReport!.pillars.steps).toContainEqual({ pillar: 'purpose', amount: 1, reason: 'devoted' })
     const shop = act(calm('novaria', (x) => (x.player.cash = 5000)), { type: 'BUY_ASSET', assetId: 'diner' })
     const shopTurn = advance(act(shop, { type: 'SET_PLAN', plan: { ...plan(6, 0, 0), shop: 4 } }))
     expect(reasons(shopTurn)).toEqual(['always', 'learning', 'devoted'])

@@ -47,7 +47,7 @@ export const PILLAR_DRIFT: readonly DriftRow[] = [
   // Routine wears purpose down every turn (rules §17.2, v4).
   { pillar: 'purpose', when: 'always', amount: -2 },
   { pillar: 'purpose', when: 'learning', amount: 3 },
-  { pillar: 'purpose', when: 'devoted', amount: 2 },
+  { pillar: 'purpose', when: 'devoted', amount: 1 },
   { pillar: 'purpose', when: 'promoted', amount: 6 },
   { pillar: 'purpose', when: 'unemployed', amount: -6 },
   { pillar: 'purpose', when: 'overworkNoPromotion', amount: -3 },
