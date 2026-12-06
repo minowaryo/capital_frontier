@@ -877,9 +877,12 @@ export function cashReserve(state: GameState): number {
   return annualLivingCost(state) * PORTFOLIO_RESERVE_YEARS
 }
 
-/** Money the policy works with: stocks + cash above the reserve (rules §18.1). */
+/**
+ * Money the policy works with: stocks + cash − the reserve, at least 0 (rules §18.1). When the cash is below the
+ * reserve, the targets shrink and the policy sells to refill it.
+ */
 export function investable(state: GameState): number {
-  return stockValue(state) + Math.max(0, state.player.cash - cashReserve(state))
+  return Math.max(0, stockValue(state) + state.player.cash - cashReserve(state))
 }
 
 /** Shares per industry the policy aims at now: floor(floor(investable × weight) / price) (rules §18.2). */
@@ -891,7 +894,8 @@ export function portfolioTargets(state: GameState, weights: PortfolioWeights): H
 }
 
 /**
- * Trades toward the policy: sells first, then buys that fit the cash with the fee (none while in debt).
+ * Trades toward the policy: sells first (which also refills the cash reserve), then buys that fit the cash
+ * with the fee (none while in debt).
  * The cash never goes below 0 by buying. Mutates `state` (rules §18.2).
  */
 function rebalance(state: GameState): RebalanceReport {

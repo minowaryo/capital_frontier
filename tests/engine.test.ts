@@ -1367,10 +1367,11 @@ describe('株の取得額（rules §15.4）', () => {
     const basis = 15 * 120
     expect(averageCost(s, 'energy')).toBe(basis / 15)
     expect(unrealizedPnl(s, 'energy')).toBe(15 * 137 - basis)
-    // Half in energy: floor(floor(15 × 137 / 2) / 137) = 7 shares kept, 8 sold
+    // Half in energy: the policy works with 15 × 137 − a year of living cost (the cash is 0)
+    const kept = Math.floor(Math.floor((15 * 137 - annualLivingCost(s)) / 2) / 137)
     s = act(s, { type: 'SET_PORTFOLIO', weights: { ...allIn('energy'), energy: 50, cash: 50 } })
-    expect(s.player.holdings.energy).toBe(7)
-    expect(s.player.costBasis.energy).toBe(basis - Math.floor((basis * 8) / 15))
+    expect(s.player.holdings.energy).toBe(kept)
+    expect(s.player.costBasis.energy).toBe(basis - Math.floor((basis * (15 - kept)) / 15))
     s = act(s, { type: 'SET_PORTFOLIO', weights: allIn('cash') })
     expect(s.player.costBasis.energy).toBe(0)
     expect(averageCost(s, 'energy')).toBeNull()
@@ -2715,16 +2716,22 @@ describe('株の運用方針（rules §18）', () => {
   const setPortfolio = (s: GameState, w: W) => act(s, { type: 'SET_PORTFOLIO', weights: weights(w) })
   /** Trading fee at finance 2: max(0, 1% − 0.1% × 2) = 0.8% of the amount, floored (rules §7.1). */
   const fee = (amount: number) => Math.floor((amount * 8) / 1000)
-  /** Investable money: stocks + max(0, cash − a year of living cost) (rules §18.1, R-12). */
-  const investableOf = (s: GameState) => stockValue(s) + Math.max(0, s.player.cash - annualLivingCost(s))
+  /** Investable money: max(0, stocks + cash − a year of living cost) (rules §18.1, R-12). */
+  const investableOf = (s: GameState) => Math.max(0, stockValue(s) + s.player.cash - annualLivingCost(s))
 
-  test('手元の備えは年の生活費1年分、運用に回す額は株＋備えを超えた現金（R-12）', () => {
+  test('手元の備えは年の生活費1年分、運用に回す額は max(0, 株＋現金−備え)（R-12）', () => {
     const s = calm('novaria', (x) => {
       x.player.cash = 5000
       x.player.holdings.tech = 4
     })
     expect(cashReserve(s)).toBe(annualLivingCost(s))
     expect(investable(s)).toBe(4 * s.world.prices.tech + 5000 - annualLivingCost(s))
+    // Cash below the reserve counts against the stocks: the policy will sell to refill it.
+    const short = calm('novaria', (x) => {
+      x.player.cash = 10
+      x.player.holdings.tech = 40
+    })
+    expect(investable(short)).toBe(40 * short.world.prices.tech + 10 - annualLivingCost(short))
     const poor = calm('novaria', (x) => (x.player.cash = 10))
     expect(investable(poor)).toBe(0)
   })
@@ -2775,15 +2782,15 @@ describe('株の運用方針（rules §18）', () => {
     expect(n.player.portfolio).toEqual(weights({ tech: 50, energy: 30, cash: 20 }))
   })
 
-  test('売りを先に行い、その代金で買う：備えしか現金がなくても乗り換えられる', () => {
+  test('売りを先に行い、その代金で買う：現金がなくても乗り換えられ、備えの分は現金に残る', () => {
     const s = calm('novaria', (x) => {
       x.player.holdings.tech = 100
       x.player.costBasis.tech = 100 * x.world.prices.tech
       x.player.cash = 0
     })
     const p = s.world.prices
-    const money = investableOf(s) // stocks only: cash is below the reserve
-    expect(money).toBe(100 * p.tech)
+    const money = investableOf(s)
+    expect(money).toBe(100 * p.tech - annualLivingCost(s))
     const n = setPortfolio(s, { energy: 100 })
     expect(n.player.holdings.tech).toBe(0)
     expect(n.player.costBasis.tech).toBe(0)
@@ -2796,7 +2803,23 @@ describe('株の運用方針（rules §18）', () => {
     expect(n.player.cash).toBeGreaterThanOrEqual(0)
   })
 
-  test('現金がマイナスのときは、方針で減らす分だけ売り、買わない', () => {
+  test('現金が備えを下回ると、その分を方針の割合に沿って売って埋める', () => {
+    const s = calm('novaria', (x) => {
+      x.player.holdings.tech = 60
+      x.player.holdings.energy = 60
+      x.player.cash = 0
+    })
+    const p = s.world.prices
+    const money = 60 * p.tech + 60 * p.energy - annualLivingCost(s)
+    const n = setPortfolio(s, { tech: 50, energy: 50 })
+    const keep = { tech: Math.floor(Math.floor(money / 2) / p.tech), energy: Math.floor(Math.floor(money / 2) / p.energy) }
+    expect(n.player.holdings).toEqual({ ...keep, construction: 0, consumer: 0 })
+    const sold = (60 - keep.tech) * p.tech
+    const soldEnergy = (60 - keep.energy) * p.energy
+    expect(n.player.cash).toBe(sold - fee(sold) + soldEnergy - fee(soldEnergy))
+  })
+
+  test('現金がマイナスで株を売っても埋まらないときは、全部売り、買わない', () => {
     const s = calm('novaria', (x) => {
       x.player.holdings.tech = 100
       x.player.costBasis.tech = 100 * x.world.prices.tech
@@ -2804,9 +2827,8 @@ describe('株の運用方針（rules §18）', () => {
     })
     const p = s.world.prices
     const n = setPortfolio(s, { tech: 50, energy: 50 })
-    const keep = Math.floor(Math.floor((100 * p.tech * 50) / 100) / p.tech)
-    expect(n.player.holdings).toEqual({ tech: keep, energy: 0, construction: 0, consumer: 0 })
-    const sold = (100 - keep) * p.tech
+    expect(n.player.holdings).toEqual({ tech: 0, energy: 0, construction: 0, consumer: 0 })
+    const sold = 100 * p.tech
     expect(n.player.cash).toBe(-1000000 + sold - fee(sold))
   })
 

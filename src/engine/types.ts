@@ -597,9 +597,7 @@ export type Action =
 export type ErrorCode =
   | 'GAME_FINISHED'
   | 'UNKNOWN_INDUSTRY'
-  | 'INVALID_QUANTITY'
   | 'INSUFFICIENT_CASH'
-  | 'INSUFFICIENT_HOLDINGS'
   | 'UNKNOWN_SKILL'
   | 'INVALID_PLAN'
   | 'SIDE_LOCKED'
