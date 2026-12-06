@@ -86,6 +86,7 @@ function PolicyEditor({ game, dispatch }: Props) {
             target={targets[id]}
             canAdd={draft.cash >= STEP}
             investing={money > 0}
+            budget={Math.floor((money * draft[id]) / 100)}
             onStep={(d) => step(id, d)}
             omens={pending.filter((p) => p.industries.includes(id))}
           />
@@ -133,6 +134,7 @@ function PolicyRow({
   target,
   canAdd,
   investing,
+  budget,
   onStep,
   omens,
 }: {
@@ -143,6 +145,8 @@ function PolicyRow({
   canAdd: boolean
   /** False while nothing can be invested: the target shares would all read 0 (f1 review). */
   investing: boolean
+  /** The money this weight aims at, to say when it does not reach one share (f1 review). */
+  budget: number
   onStep: (delta: number) => void
   omens: Pending[]
 }) {
@@ -183,7 +187,11 @@ function PolicyRow({
       </div>
       <div className={styles.policyMeter}>
         <Meter value={weight / STEP} max={100 / STEP} label={`${name}の割合`} />
-        {investing ? (
+        {investing && weight > 0 && target === 0 ? (
+          <span className={styles.holding}>
+            この割合だと {cr(budget)}。1株 {cr(price)} に届かない
+          </span>
+        ) : investing ? (
           <span className={styles.holding}>
             この割合だと {num(target)}株{diff !== 0 ? `（今 ${num(held)}株から ${diff > 0 ? '+' : '−'}${num(Math.abs(diff))}）` : ''}
           </span>

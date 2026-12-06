@@ -66,7 +66,7 @@ export function ResultScreen({ game, onRestart }: Props) {
         </div>
 
         <LifeRecord game={game} />
-        <div className={styles.grid2}>
+        <div className={`${styles.grid2} ${styles.gridTop}`}>
           <Card title="純資産の推移" aside="万Cr">
             <details className={styles.howto}>
               <summary>3年ごとの純資産を見る（{cr(finalWorth)} で終わった）</summary>

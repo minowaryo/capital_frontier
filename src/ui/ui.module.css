@@ -739,6 +739,11 @@
   font-weight: var(--fw-bold);
 }
 
+/* Cards side by side that keep their own height (a folded card stays one line, f1 review). */
+.gridTop {
+  align-items: start;
+}
+
 .grid2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
