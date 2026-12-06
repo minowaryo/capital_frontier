@@ -18,6 +18,18 @@ export function townChangeLine(report: TownEventReport): string {
   return TOWN_CHANGE[report.eventId]?.[report.outcomeIndex] ?? ''
 }
 
+/** The outcome as the start of a sentence, for a tile's note: 「{lead}、空き地から駅前になった」. */
+const LEAD: Partial<Record<EventId, Record<number, string>>> = {
+  new_station: { 0: '新しい駅が開業し' },
+  big_store: { 0: '駅前に大型店ができ', 1: '大型店の計画が撤回され' },
+  lumistone: { 0: '灯石が見つかり' },
+}
+
+/** The outcome as a clause ending in the continuative form; '' when the outcome changed nothing. */
+export function townEventLead(report: TownEventReport): string {
+  return LEAD[report.eventId]?.[report.outcomeIndex] ?? ''
+}
+
 type MyTile = TownEventReport['myTiles'][number]
 
 /** One clause per group of the player's tiles that moved the same way: same district before and after. */

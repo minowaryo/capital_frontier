@@ -61,3 +61,11 @@ describe('町の出来事の人生の記録の1行（rules §16.6）', () => {
     expect(townChangeLine({ eventId: 'new_station', outcomeIndex: 1, changedTiles: [], myTiles: [] })).toBe('')
   })
 })
+
+test('マスの説明に使う出来事の書き出しは連用形で、変化のない結果は空になる', async () => {
+  const { townEventLead } = await import('../src/data/townEventText.ts')
+  const report = (eventId: TownEventReport['eventId'], outcomeIndex: number): TownEventReport => ({ eventId, outcomeIndex, changedTiles: [], myTiles: [] })
+  expect(townEventLead(report('new_station', 0))).toBe('新しい駅が開業し')
+  expect(townEventLead(report('big_store', 1))).toBe('大型店の計画が撤回され')
+  expect(townEventLead(report('lumistone', 1))).toBe('')
+})
