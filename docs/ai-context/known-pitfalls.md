@@ -66,3 +66,9 @@
 - 現象（2026-12-05、74 が報告）: PowerShell で `$msg | git commit -F -` とすると、件名の先頭に見えない BOM（U+FEFF）が付いた。`git log --oneline` では気づきにくい。
 - 原因: Windows PowerShell 5.1 は、外部コマンドへパイプで渡す文字列に UTF-8 の BOM を付けることがある（`$OutputEncoding` の既定）。
 - 対処: コミットメッセージは、Bash のヒアドキュメントで一時ファイルに書いて `git commit -F <ファイル>` で渡す。短いものは `git commit -m` でもよい。PowerShell から渡すときは、ヒアストリングを `-m` に直接書く（`-m @'...'@`）。パイプで渡さない。
+
+### Windows + Docker / WSL + Vite — 5173 番の dev サーバーが応答しない
+
+- 現象（2026-12-06、77 が報告）: `http://localhost:5173/` を開いても、前に起動した Vite が応答しなかった。
+- 原因: Docker と WSL が、同じ 5173 番を IPv4 で使っていた。ブラウザが `localhost` を IPv4 で引くと、Vite ではなくそちらにつながる。
+- 対処: 別の番号で起動する（例: `node node_modules/vite/bin/vite.js --port 5180`）。使っているプロセスは `Get-NetTCPConnection -LocalPort 5173` で確かめる。Mac では `lsof -i :5173`。
