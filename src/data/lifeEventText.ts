@@ -138,7 +138,7 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
     title: '店を継がないか',
     body: () => '引退する食堂の店主から、店を継がないかと言われた。常連もついている。',
     options: {
-      take_over: { label: '継ぐ', description: (x) => `現金 −${cr(x)} で、商店街のマスごと食堂を持つ。常連つきで、評判 1.3 から始まる` },
+      take_over: { label: '継ぐ', description: (x) => `店主の味と常連ごと、商店街のマスを引き継ぐ。現金 −${cr(x)}、評判 1.3 から始まる` },
       decline: { label: '断る', description: () => '今の暮らしのまま' },
     },
   },
