@@ -25,7 +25,7 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
   },
   meet: {
     title: '出会い',
-    body: () => '友人の集まりで、気の合う人と出会った。話が尽きない。',
+    body: () => '友人の集まりに顔を出すと、新しい出会いがあった。もう一度会ってみたい人はいるだろうか。',
     options: {
       date: { label: '交際を始める', description: () => '交際中になる。いずれ一緒に暮らす話が出るかもしれない' },
       friends: { label: '友人のままでいる', description: () => '人脈 +3' },
