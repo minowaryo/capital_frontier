@@ -2819,6 +2819,29 @@ describe('株の運用方針（rules §18）', () => {
     expect(n.player.cash).toBe(sold - fee(sold) + soldEnergy - fee(soldEnergy))
   })
 
+  test('ターン結果の refill は、備えを埋めるために現金に戻した額：min(整えた後の現金, 備え) − 整える前の現金', () => {
+    // Retired at 71 with no cash: the pension does not cover the living cost, so the policy sells to refill.
+    const old = setPortfolio(
+      calm('novaria', (x) => {
+        x.age = 71
+        x.player.jobId = 'unemployed'
+        x.player.holdings.tech = 200
+        x.player.cash = 0
+      }),
+      { tech: 100 },
+    )
+    const n = advance(old)
+    const r = n.lastReport!.portfolio!
+    const p = n.world.prices
+    const cashBeforeTrades = n.player.cash + r.trades.reduce((sum, t) => sum + t.quantity * p[t.industryId] + t.fee, 0)
+    expect(cashBeforeTrades).toBeLessThan(annualLivingCost(n))
+    expect(r.refill).toBeGreaterThan(0)
+    expect(r.refill).toBe(Math.min(n.player.cash, annualLivingCost(n)) - cashBeforeTrades)
+    // With the reserve already there, nothing is a refill.
+    const rich = setPortfolio(calm('novaria', (x) => (x.player.cash = 20000)), { tech: 50, cash: 50 })
+    expect(advance(rich).lastReport!.portfolio!.refill).toBe(0)
+  })
+
   test('現金がマイナスで株を売っても埋まらないときは、全部売り、買わない', () => {
     const s = calm('novaria', (x) => {
       x.player.holdings.tech = 100

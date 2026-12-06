@@ -900,8 +900,10 @@ export function portfolioTargets(state: GameState, weights: PortfolioWeights): H
  */
 function rebalance(state: GameState): RebalanceReport {
   const p = state.player
-  const report: RebalanceReport = { trades: [], fee: 0 }
+  const report: RebalanceReport = { trades: [], fee: 0, refill: 0 }
   if (!p.portfolio) return report
+  const cashBefore = p.cash
+  const reserve = cashReserve(state)
   const targets = portfolioTargets(state, p.portfolio)
   const prices = state.world.prices
   for (const id of INDUSTRY_IDS) {
@@ -928,6 +930,7 @@ function rebalance(state: GameState): RebalanceReport {
     report.trades.push({ industryId: id, quantity, fee })
     report.fee += fee
   }
+  report.refill = Math.max(0, Math.min(p.cash, reserve) - cashBefore)
   return report
 }
 

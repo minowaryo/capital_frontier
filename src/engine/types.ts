@@ -85,6 +85,11 @@ export type PortfolioWeights = Record<PortfolioKey, number>
 export interface RebalanceReport {
   trades: { industryId: IndustryId; quantity: number; fee: number }[]
   fee: number
+  /**
+   * Cash the trades brought back toward the reserve when the cash was below it: min(cash after, reserve) − cash
+   * before, or 0 (rules §18.2). The rest of the sales follow the policy.
+   */
+  refill: number
 }
 /** The three pillars kept as values; money is the fourth (rules §17). */
 export type PillarId = 'health' | 'purpose' | 'bonds'
