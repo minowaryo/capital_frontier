@@ -1061,6 +1061,12 @@
 }
 
 /* Money spans the bar, value and change columns: its numbers are wider than 0–100. */
+/* 「町」 row: the town event in one sentence, across the bar columns (rules §16.6). */
+.pillarTown {
+  grid-column: 2 / -1;
+  font-size: var(--fs-sm);
+}
+
 .pillarMoney {
   grid-column: 2 / -1;
   display: flex;
@@ -1155,8 +1161,8 @@
   }
 }
 
-/* Omen rows carry a small field picture first (art-direction §8.1). */
-.newsOmen {
+/* Omen rows carry a small field picture first (art-direction §8.1); rows without one keep the plain layout. */
+.newsPic {
   grid-template-columns: 72px auto minmax(0, 1fr) auto;
 }
 
@@ -1171,27 +1177,27 @@
 }
 
 @media (max-width: 640px) {
-  .newsOmen {
+  .newsPic {
     grid-template-columns: 56px minmax(0, 1fr) auto;
   }
 
-  .newsOmen .thumb {
+  .newsPic .thumb {
     width: 56px;
     grid-row: span 2;
   }
 
-  .newsOmen .badge_omen {
+  .newsPic .badge_omen {
     grid-column: 2;
     grid-row: 1;
     justify-self: start;
   }
 
-  .newsOmen .countdown {
+  .newsPic .countdown {
     grid-column: 3;
     grid-row: 1;
   }
 
-  .newsOmen .newsText {
+  .newsPic .newsText {
     grid-column: 2 / -1;
   }
 }
@@ -1753,6 +1759,50 @@
 
 .townOwn {
   border: 2px solid var(--c-accent);
+}
+
+/* Changed by a town event in the last three years (rules §16.6): a warm glow around the tile. */
+.townLit {
+  box-shadow: 0 0 0 3px var(--c-omen), 0 0 10px 2px var(--c-omen-soft);
+}
+
+/* The new station's planned site while the omen is out (rules §16.6): dashed omen border and a tag. */
+.townSite {
+  border: 2px dashed var(--c-omen);
+  box-shadow: 0 0 10px 2px var(--c-omen-soft);
+}
+
+.townSiteMark {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  padding: 0 3px;
+  border-radius: var(--radius-sm);
+  background: var(--c-omen);
+  color: var(--c-on-accent);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.townSwatchSite {
+  border: 2px dashed var(--c-omen);
+}
+
+.townSwatchLit {
+  box-shadow: 0 0 0 2px var(--c-omen);
+}
+
+.townHint {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.townMoved {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--c-omen);
 }
 
 .townSel {

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { SHOP_IDS, SHOPS } from '../data/possessions.ts'
-import { SKILLS } from '../data/rules.ts'
+import { EVENTS, SKILLS } from '../data/rules.ts'
 import { DISTRICTS, MAX_TILES, TOWN_WIDTH } from '../data/town.ts'
-import { districtPrice, repairCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileTraffic, tileValue } from '../engine/game.ts'
-import type { Action, DistrictId, GameState, OwnedTile, TownOp, TrafficBreakdown } from '../engine/types.ts'
+import { districtPrice, pendingEvents, repairCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileTraffic, tileValue } from '../engine/game.ts'
+import type { Action, DistrictId, GameState, OwnedTile, TownOp, TownState, TrafficBreakdown } from '../engine/types.ts'
 import { cr, cssVar } from './format.ts'
 import { ActButton, Badge, Card, Meter } from './parts.tsx'
 import { regionName } from './regions.ts'
@@ -32,6 +32,14 @@ function trafficText(t: TrafficBreakdown): string {
   return `人通り ${t.total}（${parts.join('、')}）`
 }
 
+/**
+ * The planned site of the new station while its omen is out (rules §16.6), or null. Read through a widened
+ * type so the screen builds both before and after the engine adds `stationSite` to TownState.
+ */
+function stationSite(game: GameState): number | null {
+  return (game.world.town as TownState & { stationSite?: number | null }).stationSite ?? null
+}
+
 /** Column after which the river runs (between the shopping street and the station, rules §16.1). */
 const RIVER_AFTER_COLUMN = 2
 
@@ -45,6 +53,10 @@ export function TownPanel({ game, dispatch }: Props) {
   const layout = game.world.town.layout
   const [selected, setSelected] = useState<number>(() => tiles.find((t) => t.use === 'live')?.tileId ?? tiles[0]?.tileId ?? layout.indexOf('homes'))
   const own = (id: number) => tiles.find((t) => t.tileId === id) ?? null
+  // Tiles a town event changed in the last three years glow, so the news reads on the map (rules §16.6).
+  const townEvents = game.lastReport?.town.events ?? []
+  const site = stationSite(game)
+  const lit = new Set(townEvents.flatMap((e) => [...e.changedTiles, ...e.myTiles.map((t) => t.tileId)]))
 
   return (
     <Card title="町" aside={`${regionName(game.player.region)}の町。マスは${MAX_TILES}つまで持てる（今 ${tiles.length}）`}>
@@ -59,13 +71,14 @@ export function TownPanel({ game, dispatch }: Props) {
               type="button"
               role="gridcell"
               aria-selected={selected === id}
-              aria-label={`${DISTRICTS[district].name} ${row + 1}行${col + 1}列${t ? `・${USE[t.use]}` : ''}`}
-              className={`${styles.townCell} ${styles[`d_${district}`]} ${t ? styles.townOwn : ''} ${selected === id ? styles.townSel : ''}`}
+              aria-label={`${DISTRICTS[district].name} ${row + 1}行${col + 1}列${t ? `・${USE[t.use]}` : ''}${lit.has(id) ? '・この3年で変わった' : ''}${site === id ? '・新駅の予定地' : ''}`}
+              className={`${styles.townCell} ${styles[`d_${district}`]} ${t ? styles.townOwn : ''} ${lit.has(id) ? styles.townLit : ''} ${site === id ? styles.townSite : ''} ${selected === id ? styles.townSel : ''}`}
               style={cssVar('--cell', `${row + 1} / ${col + 1 + (col > RIVER_AFTER_COLUMN ? 1 : 0)}`)}
               onClick={() => setSelected(id)}
             >
               <span className={styles.townShort}>{SHORT[district]}</span>
               {t ? <span className={styles.townMark}>{MARK[t.use]}</span> : null}
+              {site === id ? <span className={styles.townSiteMark}>予定</span> : null}
             </button>
           )
         })}
@@ -79,6 +92,18 @@ export function TownPanel({ game, dispatch }: Props) {
             {DISTRICTS[d].name}
           </li>
         ))}
+        {site !== null ? (
+          <li>
+            <span className={`${styles.townSwatch} ${styles.townSwatchSite}`} aria-hidden="true" />
+            新駅の予定地（前兆の間）
+          </li>
+        ) : null}
+        {lit.size > 0 ? (
+          <li>
+            <span className={`${styles.townSwatch} ${styles.townSwatchLit}`} aria-hidden="true" />
+            この3年の町の出来事で変わったマス
+          </li>
+        ) : null}
       </ul>
 
       <TileDetail game={game} tileId={selected} tile={own(selected)} dispatch={dispatch} />
@@ -112,6 +137,7 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
   const act = (op: TownOp): Action => ({ type: 'TOWN_ACTION', tileId, op })
   const traffic = trafficText(tileTraffic(game, tileId))
   const shop = game.player.shop
+  const siteOmen = stationSite(game) === tileId ? pendingEvents(game).find((p) => p.eventId === 'new_station') : undefined
   return (
     <div className={styles.townDetail}>
       <div className={styles.townDetailHead}>
@@ -120,12 +146,19 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
         </span>
         {tile ? <Badge tone="accent">{USE[tile.use]}</Badge> : null}
       </div>
+      {stationSite(game) === tileId ? (
+        <p className={styles.townMoved}>
+          新駅の予定地。前兆「{EVENTS.new_station.omen}」の結末で、ここが駅前になるかもしれない
+          {siteOmen ? `（あと${siteOmen.yearsLeft}年）` : ''}
+        </p>
+      ) : null}
       {tile ? (
         <>
           <p className={styles.jobReq}>
             {tile.boughtAge}歳で {cr(tile.price)} で買った。今の値段 {cr(tilePrice(game, tileId))}・評価額 {cr(tileValue(game, tile))}（売ると{' '}
             {cr(tileSellValue(game, tile))}）。{traffic}
           </p>
+          <TileMoved game={game} tileId={tileId} />
           {tile.use === 'shop' && shop ? (
             <p className={styles.jobReq}>
               {SHOPS[shop.shopId].name}（{shop.openedAge}歳で開店、評判 {shop.reputation.toFixed(1)}）。人通りが客足に効く。傷みが進むと評判の上限が下がる。売るとマスごと手放し、店も閉める
@@ -221,5 +254,23 @@ function ShopChoices({ game, tileId, dispatch }: { game: GameState; tileId: numb
         )
       })}
     </details>
+  )
+}
+
+/** What the last three years' town events did to this tile of mine (rules §16.6), before and after. */
+function TileMoved({ game, tileId }: { game: GameState; tileId: number }) {
+  const moves = (game.lastReport?.town.events ?? []).flatMap((e) => e.myTiles.filter((t) => t.tileId === tileId).map((t) => ({ e, t })))
+  if (moves.length === 0) return null
+  return (
+    <>
+      {moves.map(({ e, t }) => (
+        <p key={e.eventId} className={styles.townMoved}>
+          町の出来事「{EVENTS[e.eventId].outcomes[e.outcomeIndex].text}」で
+          {t.districtBefore !== t.districtAfter ? `、${DISTRICTS[t.districtBefore].name}から${DISTRICTS[t.districtAfter].name}に` : ''}
+          {t.priceBefore !== t.priceAfter ? `、値段 ${cr(t.priceBefore)} → ${cr(t.priceAfter)}` : ''}
+          {t.trafficBefore !== t.trafficAfter ? `、人通り ${t.trafficBefore} → ${t.trafficAfter}` : ''}
+        </p>
+      ))}
+    </>
   )
 }

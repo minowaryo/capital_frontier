@@ -31,6 +31,12 @@ function newSeed(): string {
   return Array.from(bytes, (b) => b.toString(36)).join('')
 }
 
+/** `?seed=abc` starts the first life from a fixed seed, so a life can be replayed and screenshots are repeatable. */
+function firstSeed(): string {
+  const fixed = new URLSearchParams(window.location.search).get('seed')
+  return fixed && fixed.length <= 64 ? fixed : newSeed()
+}
+
 function reducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case 'NEW_LIFE':
@@ -67,7 +73,7 @@ function reducer(state: AppState, action: AppAction): AppState {
 
 function App() {
   const [state, dispatch] = useReducer(reducer, undefined, () => ({
-    game: createGame(newSeed()),
+    game: createGame(firstSeed()),
     phase: 'intro' as Phase,
     error: null,
     changes: { id: 0, list: [] },

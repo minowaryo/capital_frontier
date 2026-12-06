@@ -1,4 +1,5 @@
 import { PILLAR_IDS } from '../data/pillars.ts'
+import { townChangeLine } from '../data/townEventText.ts'
 import { netWorth } from '../engine/game.ts'
 import type { GameState, PillarId } from '../engine/types.ts'
 import { cr, cssVar, signedCr } from './format.ts'
@@ -17,6 +18,9 @@ export function PillarsCard({ game }: { game: GameState }) {
   const now = game.player.pillars
   const worth = netWorth(game)
   const worthDelta = report ? report.netWorthAfter - report.netWorthBefore : 0
+  const townEvents = report?.town.events ?? []
+  const townLines = townEvents.map(townChangeLine).filter((line) => line !== '')
+  const townLit = townEvents.some((e) => e.changedTiles.length > 0 || e.myTiles.length > 0)
 
   return (
     <Card title={report ? 'この3年のあなた' : '今のあなた'} aside={report ? `${report.fromAge}→${report.toAge}歳` : `${game.age}歳`}>
@@ -31,6 +35,16 @@ export function PillarsCard({ game }: { game: GameState }) {
         {PILLAR_IDS.map((id) => (
           <PillarRow key={id} id={id} game={game} value={now[id]} />
         ))}
+        {/* What the world did to the home town in these three years (rules §16.6); the tiles glow in the 町 tab. */}
+        {townLines.length > 0 ? (
+          <div className={styles.pillarRow}>
+            <span className={styles.pillarName}>町</span>
+            <span className={styles.pillarTown}>
+              {townLines.join('')}
+              {townLit ? <span className={styles.townHint}>変わったマスは「町」で光っている</span> : null}
+            </span>
+          </div>
+        ) : null}
       </div>
     </Card>
   )

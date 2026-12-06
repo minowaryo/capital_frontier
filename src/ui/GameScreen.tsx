@@ -159,7 +159,7 @@ function NewsCard({ game }: { game: GameState }) {
           <h3 className={styles.subTitle}>ほかに結果待ちの前兆</h3>
           <ul className={styles.newsList}>
             {pending.map((p) => (
-              <li key={p.eventId} className={`${styles.newsItem} ${styles.newsOmen}`}>
+              <li key={p.eventId} className={`${styles.newsItem} ${styles.newsOmen} ${omenImage(p.eventId) ? styles.newsPic : ''}`}>
                 <OmenThumb image={omenImage(p.eventId)} />
                 <Badge tone="omen">前兆</Badge>
                 <span className={styles.newsText}>

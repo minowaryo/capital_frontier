@@ -26,7 +26,10 @@ export function NewsList({ news, yearsLeft = {} }: { news: NewsItem[]; yearsLeft
   return (
     <ul className={styles.newsList}>
       {news.map((item, i) => (
-        <li key={i} className={`${styles.newsItem} ${item.kind === 'omen' ? styles.newsOmen : ''}`}>
+        <li
+          key={i}
+          className={`${styles.newsItem} ${item.kind === 'omen' ? styles.newsOmen : ''} ${item.kind === 'omen' && omenImage(item.eventId) ? styles.newsPic : ''}`}
+        >
           {item.kind === 'omen' ? <OmenThumb image={omenImage(item.eventId)} /> : null}
           <Badge tone={(TAG[item.kind] ?? FALLBACK).tone}>{(TAG[item.kind] ?? FALLBACK).label}</Badge>
           <span className={styles.newsText}>

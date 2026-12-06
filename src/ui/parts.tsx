@@ -174,6 +174,8 @@ export function SceneImage({
  */
 export function OmenThumb({ image }: { image: { src: string; alt: string } | null }) {
   const [failed, setFailed] = useState(false)
-  if (!image || failed) return <span className={styles.thumb} aria-hidden="true" />
+  // No picture, no frame (f1 review): the row then lays out like any other news row.
+  if (!image) return null
+  if (failed) return <span className={styles.thumb} aria-hidden="true" />
   return <img className={styles.thumb} src={image.src} alt={image.alt} loading="lazy" onError={() => setFailed(true)} />
 }

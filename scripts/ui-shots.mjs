@@ -4,6 +4,8 @@
 // Usage: node scripts/ui-shots.mjs [url] [label]
 //   url   defaults to http://localhost:5173/ (start `npm run dev` first)
 //   label output folder name under logs/ui-shots/ (default: timestamp)
+//   A fixed life: add ?seed=<seed> to the url (e.g. http://127.0.0.1:4193/?seed=shot17 opens with a
+//   new-station omen, so the planned site and the opening are shot).
 //
 // Drives a headless Chrome / Edge through the DevTools protocol with Node's built-in
 // WebSocket, so it adds no dependencies. Works on Windows and macOS.
@@ -307,8 +309,33 @@ async function run(cdp, vp) {
   // Open a shop as soon as one is affordable, so the shop line shows in later reports.
   let shopOpen = false
   let tileBought = false
+  let townEventShot = false
+  let siteShot = false
   for (let i = 0; i < 9; i++) {
     await advance(cdp, vp)
+    // The first turn a town event changed tiles: the whole page, with the glowing tiles and the 「町」 row (rules §16.6).
+    if (!siteShot) {
+      await clickTab(cdp, '町')
+      siteShot = await evaluate(cdp, `!!document.querySelector('[aria-label*="新駅の予定地"]')`)
+      if (siteShot) {
+        await scrollToTabs(cdp)
+        await wait(300)
+        await viewShot(cdp, vp, '3-station-site')
+      }
+      await clickTab(cdp, '蓄え')
+    }
+    if (!townEventShot) {
+      await clickTab(cdp, '町')
+      townEventShot = await evaluate(
+        cdp,
+        `[...document.querySelectorAll('[class*="pillarName"]')].some((x) => x.textContent === '町')`,
+      )
+      if (townEventShot) {
+        await evaluate(cdp, 'window.scrollTo(0, 0)')
+        await shot(cdp, vp, '3-town-event')
+      }
+      await clickTab(cdp, '蓄え')
+    }
     if (!shopOpen) {
       shopOpen = await openShop(cdp)
       if (shopOpen) {
