@@ -22,7 +22,7 @@
     "protagonist": "The protagonist appears only from behind, as a distant silhouette, or as hands; never the face. Do not reveal gender, ethnicity or body type; hair hidden or not visible. Neutral plain navy or charcoal clothing, and always one small mustard-ochre cloth accessory (scarf, stole or a cord on the wrist) as the recurring marker. Show age through the setting, not the body.",
     "omen": "Mid-distance view of a district that stands for a whole field of the economy (several different news stories in this field will reuse this picture). It is an omen whose outcome is still unknown: late afternoon or overcast, hazy light; do not suggest success or disaster, boom or decline. People only as small distant figures. No main character.",
     "town": "One and the same town seen in different eras of its history, always with the same composition: viewed from a hillside, a river crosses the foreground under a single bridge, the town fills the middle, and a range of mountains stands behind. Keep the river, the bridge position and the mountain shapes the same; only buildings, vehicles, lights and colours change with the era. Not any real country or city. No war damage. People only as tiny distant figures. No main character. The time of day given below sets the mood of the era and overrides the omen lighting rules.",
-    "person": "Portrait of one supporting character (never the protagonist). For this kind the face is the subject: this overrides the earlier rule about showing atmosphere rather than facial expressions. Chest-up, body turned slightly (three-quarter view), looking gently toward the viewer or a little aside, with a calm, warm, natural expression; not posed like a photo shoot. Believable proportions painted in the same soft brushwork as the rest of the game: no big anime eyes, no glamour retouching, no photorealism, no 3D. Plain everyday clothing true to the person's work and life. The background is the person's everyday place, softly blurred, with one warm amber light. No text, names, logos or badges. Alternative present-day Earth: appearance specific and varied, not tied to any one real country."
+    "person": "Portrait of one supporting character (never the protagonist). For this kind the face is the subject: this overrides the earlier rule about showing atmosphere rather than facial expressions. Style leans toward a gouache picture-book illustration rather than a realistic painting: simplified shapes and flatter planes of colour, gently simplified facial features (still believable, not cartoonish), soft rounded contours without hard edges or outlines, dry brush texture left visible, little fine detail in hair, skin and cloth, a limited palette of about five muted colours from the game palette plus the one amber light. Chest-up, body turned slightly (three-quarter view). Each person has their own expression and a small natural gesture of their own (as written in the prompt), caught in a candid everyday moment, never posed like a photo shoot; the mood stays calm and gentle. Believable proportions: no big anime eyes, no glamour retouching, no photorealism, no 3D. Plain everyday clothing true to the person's work and life. The background is the person's everyday place, softly blurred, with one warm amber light. No text, names, logos or badges. Alternative present-day Earth: appearance specific and varied, not tied to any one real country."
   },
   "images": [
     {
@@ -306,7 +306,7 @@
       "file": "person-sou.webp",
       "alt": "ソウ（29、食堂の跡取り）",
       "size": "1024x1024",
-      "prompt": "A man of 29 who will take over his family's small diner on the shopping street: warm brown skin, short curly black hair, a canvas apron over a shirt with rolled sleeves, a towel on one shoulder. Bright, kind half-smile, the look of someone who likes looking after people. Background: the diner counter with steam from pots, softly blurred."
+      "prompt": "A man of 29 who will take over his family's small diner on the shopping street: East Asian features, a round friendly face, a stocky build, short black hair under a folded bandana, a canvas apron with rolled shirt sleeves. Caught mid-laugh with his eyes creased, wiping his hands on a towel. Background: the diner counter with steam rising from pots, softly blurred."
     },
     {
       "id": "person-towa",
@@ -314,7 +314,7 @@
       "file": "person-towa.webp",
       "alt": "トワ（30、工務店の大工）",
       "size": "1024x1024",
-      "prompt": "A woman of 30 who works as a carpenter at a local builder: light olive skin, dark hair tied back with a few loose strands, a sturdy work jacket, a carpenter's pencil behind one ear, a little sawdust on the shoulder. Quiet, steady, reserved expression. Background: a timber workshop with planks and window light, softly blurred."
+      "prompt": "A woman of 30 who works as a carpenter at a local builder: deep brown skin, tall with broad shoulders, natural coily hair tied up in a wrap, a sturdy work jacket with sawdust on the sleeve. Quietly concentrating, eyes lowered as she runs her thumb along the edge of a plank she is holding. Background: a timber workshop with planks and window light, softly blurred."
     },
     {
       "id": "person-rena",
@@ -322,7 +322,7 @@
       "file": "person-rena.webp",
       "alt": "レナ（31、エンジニア）",
       "size": "1024x1024",
-      "prompt": "A woman of 31 who is a software and hardware engineer: pale skin with a few freckles, dark straight bob, thin-framed glasses, a knitted cardigan over a T-shirt. Lively, eager look, as if about to explain a big idea. Background: a small lab or office in the evening with screens and a circuit board on the desk, softly blurred."
+      "prompt": "A woman of 31 who is an engineer: warm brown skin with South Asian features, long wavy black hair loosely clipped, round glasses, a knitted cardigan over a T-shirt. Talking eagerly with one hand raised mid-gesture, as if sketching a big idea in the air, eyes bright. Background: a small lab in the evening with screens and a circuit board on the desk, softly blurred."
     },
     {
       "id": "person-yuuri",
@@ -330,7 +330,7 @@
       "file": "person-yuuri.webp",
       "alt": "ユウリ（29、記者）",
       "size": "1024x1024",
-      "prompt": "A man of 29 who is a newspaper reporter: light-brown skin, tousled wavy hair, a light coat with a notebook in the pocket and a small camera strap across the chest. Curious, alert glance, slightly amused. Background: a busy street corner by a tram stop in soft afternoon light, softly blurred."
+      "prompt": "A man of 29 who is a newspaper reporter: pale freckled skin, untidy red-brown hair, a lanky frame in a light coat, a small camera strap across the chest. Glancing sideways at something that caught his curiosity, a pencil paused over an open notebook, a faint amused smile. Background: a street corner by a tram stop in soft afternoon light, softly blurred."
     },
     {
       "id": "person-saku",
@@ -338,7 +338,7 @@
       "file": "person-saku.webp",
       "alt": "サク（27、看護師）",
       "size": "1024x1024",
-      "prompt": "A man of 27 who works as a nurse: deep brown skin, close-cropped hair, a muted teal scrub top with a plain cardigan over it. Calm, attentive expression of a good listener. Background: a quiet hospital corridor at dusk with a window and a warm lamp, softly blurred."
+      "prompt": "A man of 27 who works as a nurse: light-brown skin with Southeast Asian features, a slim build, neat short black hair, a muted teal scrub top with a plain cardigan over it. Listening attentively with his head tilted a little and his hands loosely folded, a soft reassuring look. Background: a quiet hospital corridor at dusk with a window and a warm lamp, softly blurred."
     },
     {
       "id": "person-kanae",
@@ -346,7 +346,7 @@
       "file": "person-kanae.webp",
       "alt": "カナエ（33、役所勤め）",
       "size": "1024x1024",
-      "prompt": "A woman of 33 who works at the city office: warm tan skin, long black hair in a neat low bun, a tidy blouse and cardigan, a pen clipped to the pocket. Composed, gentle smile; orderly and kind. Background: a city office counter with stacked files and a potted plant, softly blurred."
+      "prompt": "A woman of 33 who works at the city office: fair skin with rosy cheeks, a soft rounded figure, light blond hair in a neat low bun, a tidy blouse and cardigan. A shy, slightly embarrassed smile with her eyes lowered, holding a warm mug in both hands. Background: a city office counter with stacked files and a potted plant, softly blurred."
     },
     {
       "id": "person-parent",
@@ -354,7 +354,7 @@
       "file": "person-parent.webp",
       "alt": "親（50代）",
       "size": "1024x1024",
-      "prompt": "A parent in their late fifties: a woman with greying hair pinned up, light-brown weathered skin, reading glasses pushed up on the head, a simple sweater with sleeves pushed up. Watchful, quietly proud expression. Background: a modest family kitchen with a kettle and a window, softly blurred."
+      "prompt": "A father in his late fifties: olive skin weathered by work, a heavy-set frame, a salt-and-pepper beard and thinning grey hair, reading glasses hanging from his shirt collar, a simple sweater. Arms folded, a quiet proud smile, watching someone just out of frame. Background: a modest family kitchen with a kettle and a window, softly blurred."
     },
     {
       "id": "person-haru",
@@ -362,7 +362,7 @@
       "file": "person-haru.webp",
       "alt": "ハル（20、幼なじみ）",
       "size": "1024x1024",
-      "prompt": "A young man of 20, a childhood friend who stayed in the hometown: sun-tanned skin, short messy hair, a faded hoodie, a bicycle handlebar just visible. Easy, friendly grin, someone you can rely on. Background: the riverbank of a small town near an old bridge, softly blurred."
+      "prompt": "A young man of 20, a childhood friend who stayed in the hometown: tan skin with Latin American features, a wiry build, short messy dark hair, a faded hoodie. A big easy grin, leaning his forearms on the handlebar of an old bicycle. Background: the riverbank of a small town near an old bridge, softly blurred."
     },
     {
       "id": "person-minato",
@@ -370,7 +370,7 @@
       "file": "person-minato.webp",
       "alt": "ミナト（22、同期）",
       "size": "1024x1024",
-      "prompt": "A young woman of 22, a colleague who joined the company in the same year: medium-brown skin, sharp eyebrows, hair in a high ponytail, a plain dark suit jacket over a light shirt. Determined, competitive half-smile. Background: an open-plan office floor with desks and morning light, softly blurred."
+      "prompt": "A young woman of 22, a colleague who joined the company in the same year: East Asian features, a slim build, a straight black bob cut sharply at the jaw, a plain dark suit jacket over a light shirt. Determined and a little competitive, thinking hard with a pen tapped against her chin. Background: an open-plan office floor with desks and morning light, softly blurred."
     },
     {
       "id": "person-seki",
@@ -378,7 +378,55 @@
       "file": "person-seki.webp",
       "alt": "セキ（60代、師）",
       "size": "1024x1024",
-      "prompt": "A craftsperson and researcher in their sixties who becomes a mentor: an older woman with short silver hair, deep lines around the eyes, reading glasses on a cord, a work apron over a collared shirt. Strict but warm look. Background: a workshop with hand tools, drawings pinned to the wall and a warm lamp, softly blurred."
+      "prompt": "A craftsperson and researcher in her sixties who becomes a mentor: dark brown skin with deep lines around the eyes, close-cropped white hair, a sturdy frame, a work apron over a collared shirt. Examining a small hand tool closely, one eyebrow raised, strict yet warm. Background: a workshop with hand tools, drawings pinned to the wall and a warm lamp, softly blurred."
+    },
+    {
+      "id": "person-gen",
+      "kind": "person",
+      "file": "person-gen.webp",
+      "alt": "ゲン（農家の三代目）",
+      "size": "1024x1024",
+      "prompt": "A man in his mid-thirties, the third generation on a family farm: sun-weathered copper skin with Andean features, a broad build, black hair under a wide straw hat pushed back, a work shirt with rolled sleeves. Laughing with his eyes, holding a basket of freshly picked vegetables against his hip. Background: terraced fields at the edge of town in late afternoon, softly blurred."
+    },
+    {
+      "id": "person-ayame",
+      "kind": "person",
+      "file": "person-ayame.webp",
+      "alt": "アヤメ（花屋）",
+      "size": "1024x1024",
+      "prompt": "A woman in her late twenties who runs a flower shop: East Asian features, a soft plump figure, wavy shoulder-length brown hair, a linen apron over a striped shirt. A gentle, contented smile as her hands tie a small bouquet with string. Background: a flower shop full of buckets of flowers by a shop window, softly blurred."
+    },
+    {
+      "id": "person-kaito",
+      "kind": "person",
+      "file": "person-kaito.webp",
+      "alt": "カイト（料理人）",
+      "size": "1024x1024",
+      "prompt": "A man in his early thirties who is a cook: dark skin with West African features, tall and lean, a shaved head, a short neat beard, a white cook's jacket with sleeves pushed up. Tasting a sauce from a wooden spoon, eyes half-closed, thinking about the flavour. Background: a busy restaurant kitchen with copper pans and a warm lamp, softly blurred."
+    },
+    {
+      "id": "person-sena",
+      "kind": "person",
+      "file": "person-sena.webp",
+      "alt": "セナ（研究者）",
+      "size": "1024x1024",
+      "prompt": "A woman of about thirty who is a researcher: light tan freckled skin with mixed heritage, curly auburn hair pinned up with a pencil, a knitted vest over a shirt. Lost in thought, her chin resting on one hand, looking aside at a notebook of diagrams. Background: a university lab with shelves of samples and a window, softly blurred."
+    },
+    {
+      "id": "person-nobu",
+      "kind": "person",
+      "file": "person-nobu.webp",
+      "alt": "ノブ（学校の先生）",
+      "size": "1024x1024",
+      "prompt": "A man in his late thirties who teaches at a school: East Asian features, a solid medium build, short hair thinning a little at the crown, a plain shirt and knitted tie. A sheepish laugh, scratching the back of his head as if he has just been teased by his pupils. Background: an empty classroom after school with a chalkboard and a window, softly blurred."
+    },
+    {
+      "id": "person-mio",
+      "kind": "person",
+      "file": "person-mio.webp",
+      "alt": "ミオ（バスの運転手）",
+      "size": "1024x1024",
+      "prompt": "A woman in her late twenties who drives a city bus: light-brown skin with Pacific Islander features, a strong build, long wavy dark hair in a thick braid, a uniform jacket over a polo shirt. A relaxed, confident smile, one hand resting on the large steering wheel. Background: the inside of a city bus at the end of the line with evening light through the windows, softly blurred."
     }
   ]
 }
