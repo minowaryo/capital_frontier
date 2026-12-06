@@ -1,5 +1,6 @@
 // Static game data for Prototype 0.02. Values mirror docs/rules.md; change the doc first.
 import type {
+  TownEffect,
   CompanyJobId,
   EconomyState,
   EventId,
@@ -579,6 +580,8 @@ export interface EventOutcome {
   shift?: ShiftId
   /** Follow-up headline that hints at this outcome (shown during the lead, rules §10). */
   clue: string
+  /** Lasting changes to the home town (rules §16.6). */
+  town?: TownEffect[]
 }
 
 export interface EventDef {
@@ -857,6 +860,72 @@ export const EVENTS: Record<EventId, EventDef> = {
         probability: 0.3,
         modifiers: { consumer: 0.05 },
         clue: '子育て世帯向けの支援策に予算がつきそうだ',
+      },
+    ],
+  },
+  // --- Town events (rules §16.6). Wording: f1. ---
+  new_station: {
+    lead: 2,
+    omen: '町の外れに新しい駅をつくる計画が持ち上がった',
+    outcomes: [
+      {
+        text: '新しい駅が開業した',
+        probability: 0.65,
+        modifiers: { construction: 0.1 },
+        clue: '予定地で測量が始まり、仮囲いが立った',
+        town: [{ kind: 'newStation' }],
+      },
+      {
+        text: '新駅の計画が白紙に戻った',
+        probability: 0.35,
+        modifiers: { construction: -0.05 },
+        clue: '鉄道会社が「採算を見直す」と発表した',
+      },
+    ],
+  },
+  big_store: {
+    lead: 1,
+    omen: '駅前に大型商業施設の出店計画',
+    outcomes: [
+      {
+        text: '駅前に大型店が開業した',
+        probability: 0.6,
+        modifiers: { consumer: 0.05 },
+        clue: '出店の届け出が受理され、工事の日程が決まった',
+        town: [
+          { kind: 'traffic', district: 'station', amount: 10 },
+          { kind: 'traffic', district: 'shops', amount: -15 },
+        ],
+      },
+      {
+        text: '地元の反対で、大型店の計画が撤回された',
+        probability: 0.4,
+        modifiers: {},
+        clue: '商店街の反対の署名が、町の人口の半分を超えた',
+        town: [{ kind: 'traffic', district: 'shops', amount: 5 }],
+      },
+    ],
+  },
+  lumistone: {
+    lead: 2,
+    omen: '町の地下の古い坑道で、淡く光る鉱石が見つかったという噂',
+    outcomes: [
+      {
+        text: '新しい鉱物「灯石（ともしいし）」と確認された',
+        probability: 0.5,
+        modifiers: { energy: 0.25, tech: 0.05 },
+        clue: '調査団が坑道に入った。昼に日を浴びた石が、夜じゅう光り続けたという',
+        town: [
+          { kind: 'traffic', district: 'factory', amount: 20 },
+          { kind: 'nearTraffic', district: 'factory', amount: 10 },
+          { kind: 'price', district: 'factory', multiplier: 1.3 },
+        ],
+      },
+      {
+        text: 'ただの石英だった',
+        probability: 0.5,
+        modifiers: { energy: -0.05 },
+        clue: '「光って見えたのは、坑道の明かりの照り返しでは」との声が出ている',
       },
     ],
   },

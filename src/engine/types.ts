@@ -25,6 +25,9 @@ export type EventId =
   | 'trade_dispute'
   | 'pandemic'
   | 'aging_society'
+  | 'new_station'
+  | 'big_store'
+  | 'lumistone'
 export type TrendId =
   | 'ai_winter'
   | 'financial_slump'
@@ -260,8 +263,8 @@ export interface TurnReport {
   /** Partner's income (or partner pension) for these 3 years. */
   partnerIncome: number
   shop: ShopReport | null
-  /** Rent received and each owned tile's change (rules §16.4.2). */
-  town: { rent: number; tiles: TileReport[] }
+  /** Rent received, each owned tile's change (rules §16.4.2) and the town events resolved (rules §16.6). */
+  town: { rent: number; tiles: TileReport[]; events: TownEventReport[] }
   /** The rebalance at the end of the turn, or null without a portfolio policy (rules §18.2). */
   portfolio: RebalanceReport | null
   /** The pillars before and after the turn's drift, with each step and its reason (rules §17.2). */
@@ -492,6 +495,38 @@ export interface WorldState {
   omenHistory: { eventId: EventId; age: number }[]
   /** The home town, changed by town events (rules §16.5–16.6). */
   town: TownState
+}
+
+/** How a town event's outcome changes the town; it lasts for the rest of the life (rules §16.6). */
+export type TownEffect =
+  /** The first vacant tile in layout order becomes a station tile (an owner keeps it). */
+  | { kind: 'newStation' }
+  /** Foot traffic of every tile of a district. */
+  | { kind: 'traffic'; district: DistrictId; amount: number }
+  /** Foot traffic of the tiles next to a tile of a district. */
+  | { kind: 'nearTraffic'; district: DistrictId; amount: number }
+  /** A district's base price. */
+  | { kind: 'price'; district: DistrictId; multiplier: number }
+
+/** A town event resolved in a time advance and what it did to the player's tiles (rules §16.6). */
+export interface TownEventReport {
+  eventId: EventId
+  outcomeIndex: number
+  /** Tiles whose district changed (the new station), whoever owns them. */
+  changedTiles: number[]
+  /**
+   * The player's tiles whose district, price or traffic the outcome moved, compared at the moment it resolved
+   * (before this turn's stock prices move).
+   */
+  myTiles: {
+    tileId: number
+    districtBefore: DistrictId
+    districtAfter: DistrictId
+    priceBefore: number
+    priceAfter: number
+    trafficBefore: number
+    trafficAfter: number
+  }[]
 }
 
 /** What the world has done to the home town (rules §16.6). */

@@ -196,6 +196,8 @@ import type {
   LinkOrigin,
   MilestoneId,
   OwnedTile,
+  TownEffect,
+  TownEventReport,
   TrafficBreakdown,
   PartnerPreference,
   PartnerType,
@@ -356,6 +358,57 @@ export function neighborTiles(tileId: number): number[] {
   if (col > 0) out.push(tileId - 1)
   if (col < TOWN_WIDTH - 1) out.push(tileId + 1)
   return out
+}
+
+/**
+ * Applies a town event's outcome to the world's town (mutates `state`) and reports what it did to the player's
+ * tiles, priced at this moment (rules §16.6).
+ */
+function applyTownEffects(state: GameState, eventId: EventId, outcomeIndex: number, effects: TownEffect[]): TownEventReport {
+  const town = state.world.town
+  const look = (tileId: number) => ({
+    district: town.layout[tileId],
+    price: tilePrice(state, tileId),
+    traffic: tileTraffic(state, tileId).total,
+  })
+  const before = state.player.tiles.map((t) => ({ tileId: t.tileId, ...look(t.tileId) }))
+  const changedTiles: number[] = []
+  for (const e of effects) {
+    switch (e.kind) {
+      case 'newStation': {
+        const tileId = town.layout.indexOf('vacant')
+        if (tileId >= 0) {
+          town.layout[tileId] = 'station'
+          changedTiles.push(tileId)
+        }
+        break
+      }
+      case 'traffic':
+        town.traffic[e.district] = (town.traffic[e.district] ?? 0) + e.amount
+        break
+      case 'nearTraffic':
+        town.nearTraffic[e.district] = (town.nearTraffic[e.district] ?? 0) + e.amount
+        break
+      case 'price':
+        town.priceMultiplier[e.district] = (town.priceMultiplier[e.district] ?? 1) * e.multiplier
+        break
+    }
+  }
+  const myTiles = before
+    .map((b) => {
+      const a = look(b.tileId)
+      return {
+        tileId: b.tileId,
+        districtBefore: b.district,
+        districtAfter: a.district,
+        priceBefore: b.price,
+        priceAfter: a.price,
+        trafficBefore: b.traffic,
+        trafficAfter: a.traffic,
+      }
+    })
+    .filter((t) => t.districtBefore !== t.districtAfter || t.priceBefore !== t.priceAfter || t.trafficBefore !== t.trafficAfter)
+  return { eventId, outcomeIndex, changedTiles, myTiles }
 }
 
 /** The first shopping-street tile not owned, which shop_offer hands over (rules §16.5.1), or null. */
@@ -1741,6 +1794,7 @@ function advanceTime(state: GameState): GameState {
 
   // 6. Event disclosure: resolve leads reaching 0 and start eras; follow-ups for the rest.
   const eventMods: Record<IndustryId, number> = { tech: 0, energy: 0, construction: 0, consumer: 0 }
+  const townEvents: TownEventReport[] = []
   const stillActive: ActiveEvent[] = []
   for (const active of world.activeEvents) {
     const def = EVENTS[active.eventId]
@@ -1781,6 +1835,7 @@ function advanceTime(state: GameState): GameState {
     })
     if (outcome.trend) startTrend(next, outcome.trend, toAge, news)
     if (outcome.shift) startShift(next, outcome.shift, toAge, news)
+    if (outcome.town) townEvents.push(applyTownEffects(next, active.eventId, active.outcomeIndex, outcome.town))
   }
   world.activeEvents = stillActive
   player.clues = player.clues.filter((c) => stillActive.some((a) => a.eventId === c.eventId && a.omenAge === c.omenAge))
@@ -2000,7 +2055,7 @@ function advanceTime(state: GameState): GameState {
     networkAfter: player.network,
     partnerIncome,
     shop: shopReport,
-    town: { rent, tiles: tileReports },
+    town: { rent, tiles: tileReports, events: townEvents },
     portfolio: portfolioReport,
     pillars: { before: pillarsBefore, after: { ...player.pillars }, steps: pillarSteps },
     lottery,

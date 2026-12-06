@@ -961,14 +961,14 @@ describe('不変条件（rules §13）', () => {
     }
   })
 
-  test('全イベントの結果確率の合計は1で、14種すべてが実際に出現する', () => {
+  test('全イベントの結果確率の合計は1で、17種（町の出来事3つを含む）すべてが実際に出現する', () => {
     for (const def of Object.values(EVENTS)) {
       expect(def.outcomes.reduce((t, o) => t + o.probability, 0)).toBeCloseTo(1, 10)
     }
     const seen = new Set<string>()
     for (let i = 0; i < 300; i++) for (const h of playToEnd(createGame(`all-${i}`)).world.omenHistory) seen.add(h.eventId)
     expect(seen.size).toBe(Object.keys(EVENTS).length)
-    expect(seen.size).toBe(14)
+    expect(seen.size).toBe(17)
   })
 
   test('結果の出現率は表の確率どおり（手掛かりの導入で偏らない）', () => {
@@ -3321,5 +3321,69 @@ describe('隣のマスの柱への効き（rules §16.5.3）', () => {
     expect(advance(s).lastReport!.pillars.steps).toContainEqual({ pillar: 'bonds', amount: 1, reason: 'nearOwnShop' })
     const far = openShop(home(1, (x) => (x.player.cash = 5000)), 'diner')
     expect(reasons(far)).not.toContain('nearOwnShop')
+  })
+})
+
+describe('町の出来事（rules §16.6）', () => {
+  /** A calm state whose next advance resolves the given town event outcome. */
+  const resolving = (eventId: 'new_station' | 'big_store' | 'lumistone', outcomeIndex: number, patch: (s: GameState) => void = () => {}) =>
+    calm('novaria', (x) => {
+      x.world.activeEvents = [{ eventId, omenAge: x.age - 3, leadRemaining: 1, outcomeIndex, clueRoll: 0.5 }]
+      patch(x)
+    })
+
+  test('新駅の開業：並びで最初の空き地が駅前になり、持っている空き地は持ち主のまま値段が上がる', () => {
+    const s = resolving('new_station', 0, (x) => {
+      x.player.tiles = [{ tileId: 5, boughtAge: 20, price: 400, damage: 0, use: 'none' }]
+    })
+    const before = tilePrice(s, 5)
+    const n = advance(s)
+    expect(n.world.town.layout[5]).toBe('station')
+    expect(n.world.town.layout.filter((d) => d === 'vacant')).toHaveLength(3)
+    expect(n.player.tiles[0]).toMatchObject({ tileId: 5, use: 'none' })
+    const r = n.lastReport!.town.events
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ eventId: 'new_station', outcomeIndex: 0, changedTiles: [5] })
+    expect(r[0].myTiles).toEqual([
+      expect.objectContaining({ tileId: 5, districtBefore: 'vacant', districtAfter: 'station', priceBefore: before }),
+    ])
+    expect(r[0].myTiles[0].priceAfter).toBeGreaterThan(5 * before)
+    // A station now has a building: it can be lived in
+    expect(errorCode(n, { type: 'TOWN_ACTION', tileId: 5, op: 'live' })).toBeNull()
+  })
+
+  test('新駅が白紙なら町は変わらず、報告にも出ない', () => {
+    const n = advance(resolving('new_station', 1))
+    expect(n.world.town.layout).toEqual([...TOWN_LAYOUT])
+    expect(n.lastReport!.town.events).toEqual([])
+  })
+
+  test('大型店：開業で駅前 +10・商店街 −15、撤回で商店街 +5。自分のマスの人通りの前後が出る', () => {
+    const mine = (x: GameState) => (x.player.tiles = [{ tileId: SHOP_TILE, boughtAge: 20, price: 1500, damage: 0, use: 'none' }])
+    const open = advance(resolving('big_store', 0, mine))
+    expect(open.world.town.traffic).toEqual({ station: 10, shops: -15 })
+    expect(tileTraffic(open, SHOP_TILE).total).toBe(45)
+    expect(open.lastReport!.town.events[0].myTiles).toEqual([
+      expect.objectContaining({ tileId: SHOP_TILE, trafficBefore: 60, trafficAfter: 45 }),
+    ])
+    const withdrawn = advance(resolving('big_store', 1, mine))
+    expect(withdrawn.world.town.traffic).toEqual({ shops: 5 })
+    expect(withdrawn.lastReport!.town.events[0].myTiles[0]).toMatchObject({ trafficBefore: 60, trafficAfter: 65 })
+  })
+
+  test('灯石：工場 +20、工場の隣 +10、工場の基準の値段 ×1.3', () => {
+    const n = advance(resolving('lumistone', 0))
+    expect(n.world.town).toMatchObject({ traffic: { factory: 20 }, nearTraffic: { factory: 10 }, priceMultiplier: { factory: 1.3 } })
+    expect(tileTraffic(n, 16).event).toBe(30) // a factory next to factories
+    expect(tileTraffic(n, 1).event).toBe(0)
+    const quartz = advance(resolving('lumistone', 1))
+    expect(quartz.world.town).toEqual({ layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {} })
+  })
+
+  test('感染症の流れの間だけ駅前・商店街の人通りが下がり、流れが終われば戻る', () => {
+    const s = calm('novaria', (x) => (x.world.trends = [{ trendId: 'pandemic_wave', turnsLeft: 1, startAge: 20 }]))
+    expect(tileTraffic(s, SHOP_TILE).total).toBe(42)
+    const after = advance(s)
+    if (!after.world.trends.some((t) => t.trendId === 'pandemic_wave')) expect(tileTraffic(after, SHOP_TILE).total).toBe(60)
   })
 })
