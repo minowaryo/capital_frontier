@@ -4,6 +4,7 @@ import type { Gender, LifeEventId, PartnerType, PersonId } from '../engine/types
 
 export interface PersonDef {
   name: string
+  /** Age drawn in the picture; the shown age follows the player (see `personAge` in the engine). */
   age: number
   gender: Gender
   type: PartnerType
@@ -30,6 +31,10 @@ export const PEOPLE: Record<PersonId, PersonDef> = {
 }
 
 export const PERSON_IDS = Object.keys(PEOPLE) as PersonId[]
+
+/** Shown age = the player's age + (the age in the picture − PERSON_AGE_BASE), at least PERSON_AGE_MIN (rules §19.3). */
+export const PERSON_AGE_BASE = 29
+export const PERSON_AGE_MIN = 20
 
 /** Candidates are offered one per type, in this order (rules §19.2). */
 export const PARTNER_TYPE_IDS: readonly PartnerType[] = ['local', 'venture', 'steady']

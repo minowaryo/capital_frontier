@@ -27,6 +27,7 @@ import {
   investmentView,
   lifeEventDecision,
   meetCandidates,
+  personAge,
   lifeLinks,
   moveCost,
   offerChance,
@@ -3040,6 +3041,14 @@ describe('出会いを「人を選ぶ」形にする（rules §19）', () => {
     }
     expect(seek(['towa', 'ayame'])).toBeGreaterThan(0)
     expect(seek(['towa', 'ayame', 'rena', 'sena', 'kanae', 'mio'])).toBe(0)
+  })
+
+  test('見せる年齢は 主人公の年齢 ＋（絵の年齢 − 29）、20歳未満にはしない', () => {
+    const at = (age: number) => calm('novaria', (x) => (x.age = age))
+    expect(personAge(at(26), 'sou')).toBe(26) // drawn at 29
+    expect(personAge(at(26), 'nobu')).toBe(35) // drawn at 38
+    expect(personAge(at(53), 'kanae')).toBe(57) // drawn at 33
+    expect(personAge(at(20), 'saku')).toBe(20) // drawn at 27: 18 → 20
   })
 
   test('候補は「金額」の乱数1つで決まる：同じ乱数なら同じ3人', () => {

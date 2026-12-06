@@ -159,7 +159,7 @@ import {
   STARTUP_OUTCOMES,
   STARTUP_TURNS,
 } from '../data/possessions.ts'
-import { PARTNER_TYPE_IDS, PARTNER_TYPES, PEOPLE, PERSON_IDS } from '../data/people.ts'
+import { PARTNER_TYPE_IDS, PARTNER_TYPES, PEOPLE, PERSON_AGE_BASE, PERSON_AGE_MIN, PERSON_IDS } from '../data/people.ts'
 import { hashSeed, Rng } from './rng.ts'
 import type {
   Action,
@@ -2260,6 +2260,11 @@ export function lifeEventDecision(
     ...(costs !== 1 ? { costMultiplier: costs } : {}),
     links: eventLinks(state, eventId),
   }
+}
+
+/** A person's age as shown now: they are about as old as the player, never under 20 (rules §19.3). */
+export function personAge(state: GameState, personId: PersonId): number {
+  return Math.max(PERSON_AGE_MIN, state.age + PEOPLE[personId].age - PERSON_AGE_BASE)
 }
 
 /** People of a partner type the player could meet: the preferred gender, never dated before (rules §19.2). */
