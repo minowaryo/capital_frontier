@@ -3,7 +3,7 @@ import { SHOP_IDS, SHOPS } from '../data/possessions.ts'
 import { EVENTS, SKILLS } from '../data/rules.ts'
 import { DISTRICTS, MAX_TILES, TOWN_WIDTH } from '../data/town.ts'
 import { townEventLead } from '../data/townEventText.ts'
-import { districtPrice, pendingEvents, repairCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileTraffic, tileValue } from '../engine/game.ts'
+import { districtPrice, pendingEvents, repairCost, shopFixedCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileTraffic, tileValue } from '../engine/game.ts'
 import type { Action, DistrictId, GameState, OwnedTile, TownOp, TrafficBreakdown } from '../engine/types.ts'
 import { cr, cssVar } from './format.ts'
 import { ActButton, Badge, Card, Meter } from './parts.tsx'
@@ -240,7 +240,7 @@ function ShopChoices({ game, tileId, dispatch }: { game: GameState; tileId: numb
             <span>
               <span className={styles.jobName}>{def.name}</span>
               <span className={styles.jobReq}>
-                {SHOP_PITCH[id]}。{SKILLS[def.skill].name}が効く。年の固定費 {cr(def.fixedCostPerYear)}
+                {SHOP_PITCH[id]}。{SKILLS[def.skill].name}が効く。年の固定費 {cr(shopFixedCost(game, id))}
               </span>
               <span className={`${styles.jobReq} ${styles[fit.tone]}`}>今の時代：{fit.text}</span>
             </span>
