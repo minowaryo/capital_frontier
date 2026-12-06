@@ -61,6 +61,30 @@ import {
 import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from '../data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import {
+  BONDS_HIGH,
+  BONDS_HIGH_EVENTS,
+  BONDS_HIGH_WEIGHT,
+  BONDS_LOW,
+  BONDS_LOW_MEET_WEIGHT,
+  HEALTH_GOOD,
+  HEALTH_GOOD_ILLNESS_WEIGHT,
+  HEALTH_ILLNESS_WEIGHT,
+  HEALTH_WEAK,
+  LEARNING_HOURS,
+  NETWORK_TIME_HOURS,
+  OVERWORK_HOURS,
+  PILLAR_DRIFT,
+  PILLAR_IDS,
+  PILLAR_MAX,
+  PILLAR_MIN,
+  PILLAR_START,
+  PILLAR_TITLE_MINS,
+  PURPOSE_HIGH,
+  PURPOSE_HIGH_CAREER,
+  WEAK_WORK_MULTIPLIER,
+  type DriftWhen,
+} from '../data/pillars.ts'
+import {
   BOUGHT_DAMAGE,
   DAMAGE_MAX,
   DAMAGE_PER_TURN,
@@ -157,6 +181,8 @@ import type {
   LinkOrigin,
   MilestoneId,
   OwnedTile,
+  PillarId,
+  PillarStep,
   ModifierTarget,
   NewsItem,
   OwnedShop,
@@ -495,7 +521,8 @@ function yearlyFlows(state: GameState, plan: Plan, fx: EraEffects) {
   const p = state.player
   const retired = isRetired(state.age)
   const independent = p.jobId === 'independent' && !retired
-  const workMod = modifierMultiplier(p, 'work')
+  // Poor health slows the work down (rules §17.3).
+  const workMod = modifierMultiplier(p, 'work') * (p.pillars.health < HEALTH_WEAK ? WEAK_WORK_MULTIPLIER : 1)
   const sideMod = modifierMultiplier(p, 'side')
   const salary = retired
     ? 0
@@ -662,6 +689,13 @@ export function lifeScores(state: GameState) {
       fireAge: fire ? fire.age : null,
       title: fire ? LIFE_TITLES.freedom.find((t) => fire.age <= t.maxAge)!.title : LIFE_TITLES.freedomNone,
     },
+    /** Health, purpose and bonds: the life average and its title (rules §17.5). Money is `assets`. */
+    pillars: Object.fromEntries(
+      PILLAR_IDS.map((id) => {
+        const { average, band } = pillarAverage(state, id)
+        return [id, { average, title: LIFE_TITLES[id][band] }]
+      }),
+    ) as Record<PillarId, { average: number; title: string }>,
   }
 }
 
@@ -732,6 +766,8 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
       dividendsReceived: { tech: 0, energy: 0, construction: 0, consumer: 0 },
       home: null,
       tiles: [],
+      pillars: { ...PILLAR_START },
+      pillarHistory: [{ ...PILLAR_START }],
       pcTurnsLeft: 0,
       shop: null,
       partner: null,
@@ -1217,6 +1253,7 @@ function eventContext(state: GameState): EventContext {
     homePrice: homePrice(state),
     annualSalary: isCompanyJob(p.jobId) && !isRetired(state.age) ? salaryAt(state, p.jobId, p.rank) : 0,
     sideAnnual: sideAnnualIncome(state),
+    pillars: p.pillars,
   }
 }
 
@@ -1266,6 +1303,8 @@ function resolveLifeEvent(state: GameState, decision: PendingDecision, optionId:
   }
   p.decision = null
   p.eventRoll = null
+  // burnout: thinking of a change brings one offer (rules §17.3).
+  if (effects.some((e) => e.kind === 'offerJob')) p.decision = otherJobOffer(next)
   checkLifeMilestones(next)
   return { ok: true, state: next }
 }
@@ -1339,6 +1378,12 @@ function applyEventEffect(
       p.rank = 0
       p.careerPoints = 0
       p.changedJobThisTurn = true
+      break
+    case 'pillar':
+      addPillar(p, e.pillar, e.amount)
+      break
+    case 'offerJob':
+      // Made into an offer once the choice is settled (resolveLifeEvent).
       break
     case 'gamble': {
       // The event's hidden roll decides it (rules §15.7.1); nothing about it is shown before choosing.
@@ -1463,7 +1508,7 @@ function advanceTime(state: GameState): GameState {
   if (!retired && isCompanyJob(player.jobId)) {
     player.careerPoints += plan.work
     const r = RANKS[player.rank + 1]
-    if (r && player.careerPoints >= r.careerPoints && player.skills.social >= r.minSocial) {
+    if (r && player.careerPoints >= careerPointsNeeded(player, r.careerPoints) && player.skills.social >= r.minSocial) {
       player.rank += 1
       promotedTo = player.rank
       if (player.rank > player.peakRank) {
@@ -1473,6 +1518,11 @@ function advanceTime(state: GameState): GameState {
       next.lifeLog.push({ kind: 'self', age: toAge, text: `${JOBS[player.jobId].name}で${r.name}に昇進した` })
     }
   }
+  // Pillars drift after growth (rules §17.2).
+  const pillarsBefore = { ...player.pillars }
+  const pillarSteps = pillarDrift(next, plan, fromAge, promotedTo !== null)
+  for (const step of pillarSteps) addPillar(player, step.pillar, step.amount)
+
   const reputationBefore = player.shop?.reputation ?? 0
   if (player.shop) {
     const r = SHOPS[player.shop.shopId].reputation
@@ -1709,6 +1759,7 @@ function advanceTime(state: GameState): GameState {
   player.regionTurns += 1
   player.sharpEyeTurnsLeft = Math.max(0, player.sharpEyeTurnsLeft - 1)
   player.fitTurnsLeft = Math.max(0, player.fitTurnsLeft - 1)
+  player.pillarHistory.push({ ...player.pillars })
   // Town: prices follow the updated construction price; buildings wear (rules §16.4.1).
   const tileReports: TileReport[] = player.tiles.map((t) => {
     const damageBefore = t.damage
@@ -1771,6 +1822,7 @@ function advanceTime(state: GameState): GameState {
     partnerIncome,
     shop: shopReport,
     town: { rent, tiles: tileReports },
+    pillars: { before: pillarsBefore, after: { ...player.pillars }, steps: pillarSteps },
     lottery,
     investment,
     lifeEvent,
@@ -1973,7 +2025,81 @@ export function lifeEventWeight(state: GameState, eventId: LifeEventId): number 
   if (eventId === 'illness' && p.checkupTurnsLeft > 0) w *= CHECKUP_ILLNESS_WEIGHT
   if ((eventId === 'illness' || eventId === 'accident') && p.exercising) w *= EXERCISE_WEIGHT
   if (eventId === 'illness' && !p.exercising && p.fitTurnsLeft > 0) w *= FIT_ILLNESS_WEIGHT
+  // Pillars (rules §17.3).
+  if (eventId === 'illness') {
+    const band = HEALTH_ILLNESS_WEIGHT.find((b) => p.pillars.health < b.below)
+    if (band) w *= band.multiplier
+    else if (p.pillars.health >= HEALTH_GOOD) w *= HEALTH_GOOD_ILLNESS_WEIGHT
+  }
+  if (p.pillars.bonds >= BONDS_HIGH && BONDS_HIGH_EVENTS.includes(eventId)) w *= BONDS_HIGH_WEIGHT
+  if (p.pillars.bonds < BONDS_LOW && eventId === 'meet') w *= BONDS_LOW_MEET_WEIGHT
   return w
+}
+
+// --- pillars (rules §17) ---
+
+/** Adds to a pillar and clamps it to 0–100 (mutates). */
+function addPillar(player: PlayerState, pillar: PillarId, amount: number) {
+  player.pillars[pillar] = Math.min(PILLAR_MAX, Math.max(PILLAR_MIN, player.pillars[pillar] + amount))
+}
+
+/** Career points a promotion needs: 10% fewer (floored) with high purpose (rules §17.3). */
+function careerPointsNeeded(player: PlayerState, points: number): number {
+  return player.pillars.purpose >= PURPOSE_HIGH ? Math.floor(points * PURPOSE_HIGH_CAREER) : points
+}
+
+/** The drift rows that apply this time advance, in table order (rules §17.2). `age` is the age at its start. */
+function pillarDrift(state: GameState, plan: Plan, age: number, promoted: boolean): PillarStep[] {
+  const p = state.player
+  const home = livingTile(p)
+  const district = home ? TOWN_LAYOUT[home.tileId] : null
+  const overwork = plan.work >= OVERWORK_HOURS
+  const applies: Record<Exclude<DriftWhen, 'otherwise'>, boolean> = {
+    age40: age >= 40,
+    age60: age >= 60,
+    overwork,
+    exercising: p.exercising,
+    livesFactory: district === 'factory',
+    livesQuiet: district === 'homes' || district === 'outskirts',
+    learning: plan.study + plan.side + plan.shop >= LEARNING_HOURS,
+    promoted,
+    unemployed: p.jobId === 'unemployed',
+    overworkNoPromotion: overwork && !promoted,
+    retiredIdle: isRetired(age) && plan.study + plan.network + plan.side + plan.shop === 0,
+    livingTogether: p.partner?.status === 'living',
+    dating: p.partner?.status === 'dating',
+    networkTime: plan.network >= NETWORK_TIME_HOURS,
+  }
+  const steps: PillarStep[] = []
+  for (const row of PILLAR_DRIFT) {
+    const hit =
+      row.when === 'otherwise' ? !steps.some((x) => x.pillar === row.pillar) : applies[row.when]
+    if (hit) steps.push({ pillar: row.pillar, amount: row.amount, reason: row.when })
+  }
+  return steps
+}
+
+/** An offer for the best-paying company job other than the current one the player qualifies for, or null. */
+function otherJobOffer(state: GameState): PendingDecision | null {
+  const p = state.player
+  const jobs = JOB_IDS.filter((id) => isCompanyJob(id) && id !== p.jobId && meetsJobRequirement(id, p.skills))
+  if (jobs.length === 0) return null
+  const best = jobs.reduce((a, b) => (salaryAt(state, b, rankFor(state, b)) > salaryAt(state, a, rankFor(state, a)) ? b : a))
+  return {
+    kind: 'offer',
+    jobId: best,
+    options: [
+      { id: 'accept', available: true, jobId: best },
+      { id: 'decline', available: true },
+    ],
+  }
+}
+
+/** Average of a pillar over the life so far (floored), and its title band 0–3 (rules §17.5). */
+export function pillarAverage(state: GameState, pillar: PillarId): { average: number; band: number } {
+  const h = state.player.pillarHistory
+  const average = Math.floor(h.reduce((sum, x) => sum + x[pillar], 0) / h.length)
+  return { average, band: PILLAR_TITLE_MINS.findIndex((min) => average >= min) }
 }
 
 /** False once an event happened twice, or within the cooldown after it happened (rules §15.7.1, R-3). */

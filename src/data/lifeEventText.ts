@@ -176,4 +176,13 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
       keep: { label: '持ち続ける', description: () => '次の9年は副業の稼ぎが 6 倍' },
     },
   },
+  burnout: {
+    title: '燃え尽き',
+    body: () => '朝、体が動かない日が増えた。好きだったはずの仕事が、重たく感じる。',
+    options: {
+      rest: { label: '休む', description: () => '少し仕事を離れ、自分を取り戻す。次の3年は仕事の稼ぎが 0.7 倍、やりがい +15、健康 +5' },
+      endure: { label: 'このまま続ける', description: () => '気持ちを押し込めて働く。健康 −10' },
+      change: { label: '転職を考える', description: () => '知り合いに相談し、別の道を探す。やりがい +10、今と違う職の誘いが 1 つ届く' },
+    },
+  },
 }

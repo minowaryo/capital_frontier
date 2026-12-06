@@ -75,7 +75,18 @@ export type LifeEventId =
   | 'startup_invite'
   | 'big_inherit'
   | 'mega_hit'
+  | 'burnout'
 export type LifeEventSize = 'small' | 'big' | 'mega'
+/** The three pillars kept as values; money is the fourth (rules §17). */
+export type PillarId = 'health' | 'purpose' | 'bonds'
+/** Each pillar 0–100, an integer. */
+export type Pillars = Record<PillarId, number>
+/** One step of a pillar in a time advance and why (rules §17.2). `reason` is a DriftWhen of src/data/pillars.ts. */
+export interface PillarStep {
+  pillar: PillarId
+  amount: number
+  reason: string
+}
 /** Where the player lives (rules §15.11). */
 export type RegionId = 'city' | 'suburb' | 'rural'
 /** Districts of the home town's grid (rules §16.1). */
@@ -237,6 +248,8 @@ export interface TurnReport {
   shop: ShopReport | null
   /** Rent received and each owned tile's change (rules §16.4.2). */
   town: { rent: number; tiles: TileReport[] }
+  /** The pillars before and after the turn's drift, with each step and its reason (rules §17.2). */
+  pillars: { before: Pillars; after: Pillars; steps: PillarStep[] }
   lottery: { stake: number; payout: number; prize: string | null } | null
   investment: { amount: number; payout: number; multiplier: number } | null
   /** Result of proposing this turn, or null when nobody proposed. */
@@ -477,6 +490,10 @@ export interface PlayerState {
   home: OwnedHome | null
   /** Tiles owned, at most MAX_TILES (rules §16.3). */
   tiles: OwnedTile[]
+  /** Health, purpose and bonds now (rules §17). */
+  pillars: Pillars
+  /** The pillars at 20 and after each time advance, for the life averages (rules §17.5). */
+  pillarHistory: Pillars[]
   /** Turns of PC use left (0 = none usable). */
   pcTurnsLeft: number
   shop: OwnedShop | null

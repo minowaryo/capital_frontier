@@ -1,7 +1,8 @@
 // Life event mechanics (possessions spec §7.5). Wording lives in lifeEventText.ts.
 import { PARTNER_INCOME_MAX, PARTNER_INCOME_MIN } from './possessions.ts'
 import { HOME_DEAL_RATE, MAX_TILES } from './town.ts'
-import type { LifeEventId, LifeEventSize, ModifierTarget, Partner, Plan, ShopId, Skills } from '../engine/types.ts'
+import { PURPOSE_LOW } from './pillars.ts'
+import type { LifeEventId, LifeEventSize, ModifierTarget, Partner, PillarId, Pillars, Plan, ShopId, Skills } from '../engine/types.ts'
 
 /** Plain facts about the player the engine passes to conditions and amounts. */
 export interface EventContext {
@@ -27,6 +28,8 @@ export interface EventContext {
   annualSalary: number
   /** Annual side-business income under the current plan. */
   sideAnnual: number
+  /** Health, purpose and bonds (rules §17). */
+  pillars: Pillars
 }
 
 export type EventEffect =
@@ -51,6 +54,10 @@ export type EventEffect =
   | { kind: 'invest' }
   /** Pay X; with `chance` (decided by the event's hidden roll) X × multiplier comes back at once. */
   | { kind: 'gamble'; chance: number; multiplier: number }
+  /** Moves a pillar (rules §17.2). */
+  | { kind: 'pillar'; pillar: PillarId; amount: number }
+  /** An offer for the best-paying other job the player qualifies for, right after the choice (rules §17.3 burnout). */
+  | { kind: 'offerJob' }
 
 export interface LifeOptionDef {
   id: string
@@ -91,7 +98,7 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     tone: 'good',
     condition: (c) => c.partner === null && c.age < 60,
     options: [
-      { id: 'date', effects: [{ kind: 'partner', status: 'dating' }] },
+      { id: 'date', effects: [{ kind: 'partner', status: 'dating' }, { kind: 'pillar', pillar: 'bonds', amount: 5 }] },
       { id: 'friends', effects: [{ kind: 'network', amount: 3 }] },
     ],
   },
@@ -100,8 +107,11 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     tone: 'bad',
     condition: (c) => c.isCompany && under65(c),
     options: [
-      { id: 'endure', effects: [{ kind: 'careerPoints', amount: -8 }] },
-      { id: 'transfer', effects: [{ kind: 'modifier', target: 'work', multiplier: 0.9, turns: 1 }] },
+      { id: 'endure', effects: [{ kind: 'careerPoints', amount: -8 }, { kind: 'pillar', pillar: 'purpose', amount: -5 }] },
+      {
+        id: 'transfer',
+        effects: [{ kind: 'modifier', target: 'work', multiplier: 0.9, turns: 1 }, { kind: 'pillar', pillar: 'purpose', amount: 3 }],
+      },
       { id: 'talk', requires: (c) => c.skills.social >= 5, effects: [{ kind: 'network', amount: 3 }] },
     ],
   },
@@ -110,7 +120,10 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     tone: 'good',
     condition: (c) => c.hasShop,
     options: [
-      { id: 'cherish', effects: [{ kind: 'cash', amount: -50 }, { kind: 'reputation', amount: 0.3 }] },
+      {
+        id: 'cherish',
+        effects: [{ kind: 'cash', amount: -50 }, { kind: 'reputation', amount: 0.3 }, { kind: 'pillar', pillar: 'bonds', amount: 5 }],
+      },
       { id: 'usual', effects: [{ kind: 'reputation', amount: 0.1 }] },
     ],
   },
@@ -130,8 +143,15 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     tone: 'bad',
     condition: () => true,
     options: [
-      { id: 'rest', effects: [{ kind: 'cash', amount: -400 }, { kind: 'modifier', target: 'work', multiplier: 0.5, turns: 1 }] },
-      { id: 'work', effects: [{ kind: 'cash', amount: -700 }] },
+      {
+        id: 'rest',
+        effects: [
+          { kind: 'cash', amount: -400 },
+          { kind: 'modifier', target: 'work', multiplier: 0.5, turns: 1 },
+          { kind: 'pillar', pillar: 'health', amount: -10 },
+        ],
+      },
+      { id: 'work', effects: [{ kind: 'cash', amount: -700 }, { kind: 'pillar', pillar: 'health', amount: -10 }] },
     ],
   },
   accident: {
@@ -139,8 +159,22 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     tone: 'bad',
     condition: () => true,
     options: [
-      { id: 'heal', effects: [{ kind: 'cash', amount: -300 }, { kind: 'modifier', target: 'work', multiplier: 0.5, turns: 1 }] },
-      { id: 'rush', effects: [{ kind: 'cash', amount: -150 }, { kind: 'modifier', target: 'study', multiplier: 0, turns: 2 }] },
+      {
+        id: 'heal',
+        effects: [
+          { kind: 'cash', amount: -300 },
+          { kind: 'modifier', target: 'work', multiplier: 0.5, turns: 1 },
+          { kind: 'pillar', pillar: 'health', amount: -8 },
+        ],
+      },
+      {
+        id: 'rush',
+        effects: [
+          { kind: 'cash', amount: -150 },
+          { kind: 'modifier', target: 'study', multiplier: 0, turns: 2 },
+          { kind: 'pillar', pillar: 'health', amount: -8 },
+        ],
+      },
     ],
   },
   scam: {
@@ -159,8 +193,15 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     tone: 'bad',
     condition: (c) => c.age >= 44 && c.age <= 62,
     options: [
-      { id: 'self', effects: [{ kind: 'modifier', target: 'work', multiplier: 0.7, turns: 2 }] },
-      { id: 'facility', effects: [{ kind: 'cash', amount: -800 }] },
+      {
+        id: 'self',
+        effects: [
+          { kind: 'modifier', target: 'work', multiplier: 0.7, turns: 2 },
+          { kind: 'pillar', pillar: 'bonds', amount: 8 },
+          { kind: 'pillar', pillar: 'health', amount: -5 },
+        ],
+      },
+      { id: 'facility', effects: [{ kind: 'cash', amount: -800 }, { kind: 'pillar', pillar: 'bonds', amount: -3 }] },
       {
         id: 'share',
         // Living with a partner lets you share the care without the social condition (rules §15.12).
@@ -186,7 +227,10 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     // X = 4 years of side income, fixed when the event happens (changing the plan before choosing does not move it).
     amount: (c) => Math.floor(c.sideAnnual * 4),
     options: [
-      { id: 'continue', effects: [{ kind: 'modifier', target: 'side', multiplier: 3, turns: 2 }] },
+      {
+        id: 'continue',
+        effects: [{ kind: 'modifier', target: 'side', multiplier: 3, turns: 2 }, { kind: 'pillar', pillar: 'purpose', amount: 8 }],
+      },
       { id: 'sell', effects: [{ kind: 'cashX', factor: 1 }] },
       {
         id: 'independent',
@@ -200,7 +244,14 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     tone: 'good',
     condition: (c) => under65(c) && (c.plan.study >= 2 || c.network >= 30),
     options: [
-      { id: 'change', effects: [{ kind: 'skillUp', amount: 2 }, { kind: 'modifier', target: 'work', multiplier: 0.6, turns: 2 }] },
+      {
+        id: 'change',
+        effects: [
+          { kind: 'skillUp', amount: 2 },
+          { kind: 'modifier', target: 'work', multiplier: 0.6, turns: 2 },
+          { kind: 'pillar', pillar: 'purpose', amount: 10 },
+        ],
+      },
       { id: 'decline', effects: [] },
     ],
   },
@@ -230,9 +281,9 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     condition: (c) => c.partner?.status === 'dating' && c.partnerTurns >= 1,
     amount: range(PARTNER_INCOME_MIN, PARTNER_INCOME_MAX),
     options: [
-      { id: 'live', effects: [{ kind: 'partner', status: 'living' }] },
+      { id: 'live', effects: [{ kind: 'partner', status: 'living' }, { kind: 'pillar', pillar: 'bonds', amount: 10 }] },
       { id: 'stay', effects: [] },
-      { id: 'part', effects: [{ kind: 'partner', status: 'none' }] },
+      { id: 'part', effects: [{ kind: 'partner', status: 'none' }, { kind: 'pillar', pillar: 'bonds', amount: -10 }] },
     ],
   },
   startup_invite: {
@@ -264,6 +315,28 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     options: [
       { id: 'sell', effects: [{ kind: 'cashX', factor: 1 }] },
       { id: 'keep', effects: [{ kind: 'modifier', target: 'side', multiplier: 6, turns: 3 }] },
+    ],
+  },
+  // Low purpose (rules §17.3). Kept last so the other events keep their order among candidates.
+  burnout: {
+    size: 'small',
+    tone: 'bad',
+    condition: (c) => c.pillars.purpose < PURPOSE_LOW && c.isCompany && under65(c),
+    options: [
+      {
+        id: 'rest',
+        effects: [
+          { kind: 'modifier', target: 'work', multiplier: 0.7, turns: 1 },
+          { kind: 'pillar', pillar: 'purpose', amount: 15 },
+          { kind: 'pillar', pillar: 'health', amount: 5 },
+        ],
+      },
+      { id: 'endure', effects: [{ kind: 'pillar', pillar: 'health', amount: -10 }] },
+      {
+        id: 'change',
+        requires: (c) => c.network >= 20,
+        effects: [{ kind: 'pillar', pillar: 'purpose', amount: 10 }, { kind: 'offerJob' }],
+      },
     ],
   },
 }

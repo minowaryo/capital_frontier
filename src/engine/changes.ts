@@ -9,6 +9,7 @@ import type {
   ShopId,
   SkillId,
   GameState,
+  PillarId,
   TileUse,
 } from './types.ts'
 
@@ -91,4 +92,22 @@ export function townChanges(before: GameState, after: GameState): TownChange[] {
     if (x && y && x.damage !== y.damage) out.push({ kind: 'tileDamage', tileId, delta: y.damage - x.damage })
   }
   return out
+}
+
+/** A pillar that moved (rules §17). The reason is the action itself; a time advance lists its steps in the report. */
+export interface PillarChange {
+  kind: 'pillar'
+  pillar: PillarId
+  delta: number
+}
+
+const PILLARS: readonly PillarId[] = ['health', 'purpose', 'bonds']
+
+/** How health, purpose and bonds moved from `before` to `after`. */
+export function pillarChanges(before: GameState, after: GameState): PillarChange[] {
+  return PILLARS.filter((id) => after.player.pillars[id] !== before.player.pillars[id]).map((id) => ({
+    kind: 'pillar',
+    pillar: id,
+    delta: after.player.pillars[id] - before.player.pillars[id],
+  }))
 }

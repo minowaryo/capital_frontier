@@ -559,6 +559,10 @@ export const LIFE_TITLES = {
     { maxAge: 80, title: '自由を手にした' },
   ],
   freedomNone: '最後まで働いた',
+  // Pillar averages, by the bands of PILLAR_TITLE_MINS: 75+, 55+, 35+, below (rules §17.5). Wording: f1.
+  health: ['生涯すこやか', '元気に歩いた', '体と相談しながら', '無理を重ねた'],
+  purpose: ['打ち込める道を見つけた', '手応えのある日々', '淡々と務めた', '探し続けた人生'],
+  bonds: ['人に囲まれて', '温かい縁に恵まれた', '少ない縁を大切に', 'ひとりの時間が長かった'],
 } as const
 
 export interface EventOutcome {

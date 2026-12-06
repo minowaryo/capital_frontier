@@ -134,6 +134,7 @@ function fixture(nation: NationId, patch: (s: GameState) => void = () => {}): Ga
   s.world.shifts = []
   s.player.skills = { finance: 2, tech: 2, social: 2 }
   s.player.region = 'suburb' // all region multipliers 1
+  s.player.pillars = { health: 50, purpose: 50, bonds: 40 } // no pillar effect on weights, work or promotion
   patch(s)
   return s
 }
@@ -2510,6 +2511,180 @@ describe('町のマス目（rules §16.1〜16.4）', () => {
         busy = advance(decide(busy, 'passive'))
         expect(busy.world).toEqual(plain.world)
         expect(busy.personalRng).toBe(plain.personalRng)
+      }
+    }
+  })
+})
+
+describe('幸せの4本柱（rules §17）', () => {
+  const plan = (work: number, study: number, network: number, side = 0) => ({ work, study, network, side, shop: 0, studyFocus: 'tech' })
+  /** One advance from a calm state with the given plan; decisions are cleared so nothing else moves the pillars. */
+  const turn = (patch: (s: GameState) => void, p = plan(8, 2, 0)) => {
+    const s = act(calm('novaria', patch), { type: 'SET_PLAN', plan: p })
+    return advance(s)
+  }
+
+  test('健康70・やりがい50・つながり40から始まり、20歳の値が記録の最初に入る', () => {
+    const s = createGame('pillars-1')
+    expect(s.player.pillars).toEqual({ health: 70, purpose: 50, bonds: 40 })
+    expect(s.player.pillarHistory).toEqual([{ health: 70, purpose: 50, bonds: 40 }])
+  })
+
+  test('40歳以上・働きすぎ・運動・住宅地に住む：健康 −2 −4 +6 +1、やりがい −3、つながり −4', () => {
+    const n = turn(
+      (x) => {
+        x.age = 44
+        x.player.exercising = true
+        x.player.cash = 9000
+        x.player.tiles = [{ tileId: 1, boughtAge: 40, price: 1200, damage: 20, use: 'live' }]
+      },
+      plan(9, 1, 0),
+    )
+    const r = n.lastReport!.pillars
+    expect(r.steps).toEqual([
+      { pillar: 'health', amount: -2, reason: 'age40' },
+      { pillar: 'health', amount: -4, reason: 'overwork' },
+      { pillar: 'health', amount: 6, reason: 'exercising' },
+      { pillar: 'health', amount: 1, reason: 'livesQuiet' },
+      { pillar: 'purpose', amount: -3, reason: 'overworkNoPromotion' },
+      { pillar: 'bonds', amount: -4, reason: 'overwork' },
+    ])
+    expect(r.after).toEqual({ health: 51, purpose: 47, bonds: 36 })
+    expect(n.player.pillarHistory.at(-1)).toEqual(r.after)
+  })
+
+  test('学び・交際・人と過ごす時間：やりがい +3、つながり +2 +3。何もなければ つながり −1', () => {
+    const n = turn((x) => (x.player.partner = { status: 'dating', since: 20, income: 0 }), plan(6, 2, 2))
+    expect(n.lastReport!.pillars.steps).toEqual([
+      { pillar: 'purpose', amount: 3, reason: 'learning' },
+      { pillar: 'bonds', amount: 2, reason: 'dating' },
+      { pillar: 'bonds', amount: 3, reason: 'networkTime' },
+    ])
+    expect(turn(() => {}, plan(8, 1, 1)).lastReport!.pillars.steps).toEqual([{ pillar: 'bonds', amount: -1, reason: 'otherwise' }])
+  })
+
+  test('昇進 +8、失業中 −6、65歳以降で仕事以外の時間がすべて0なら やりがい −3', () => {
+    const promoted = turn((x) => (x.player.careerPoints = 19), plan(8, 0, 2))
+    expect(promoted.lastReport!.promotedTo).toBe(1)
+    expect(promoted.lastReport!.pillars.steps).toContainEqual({ pillar: 'purpose', amount: 8, reason: 'promoted' })
+    const jobless = turn((x) => (x.player.jobId = 'unemployed'), plan(8, 0, 2))
+    expect(jobless.lastReport!.pillars.steps).toContainEqual({ pillar: 'purpose', amount: -6, reason: 'unemployed' })
+    const idle = turn((x) => (x.age = 68), plan(10, 0, 0))
+    expect(idle.lastReport!.pillars.steps).toContainEqual({ pillar: 'purpose', amount: -3, reason: 'retiredIdle' })
+  })
+
+  test('柱は 0〜100 で切られる', () => {
+    const low = turn((x) => ((x.age = 62), (x.player.pillars = { health: 3, purpose: 1, bonds: 2 })), plan(10, 0, 0))
+    expect(low.player.pillars).toEqual({ health: 0, purpose: 0, bonds: 0 })
+    const high = turn((x) => ((x.player.careerPoints = 19), (x.player.pillars = { health: 99, purpose: 97, bonds: 99 })), plan(6, 2, 2))
+    expect(high.player.pillars.purpose).toBe(100)
+  })
+
+  test('出来事の選択肢で柱が動く（rules §17.2 の注）', () => {
+    const cases: [LifeEventId, string, Partial<Record<'health' | 'purpose' | 'bonds', number>>][] = [
+      ['illness', 'rest', { health: -10 }],
+      ['illness', 'work', { health: -10 }],
+      ['accident', 'heal', { health: -8 }],
+      ['accident', 'rush', { health: -8 }],
+      ['care', 'self', { bonds: 8, health: -5 }],
+      ['care', 'facility', { bonds: -3 }],
+      ['meet', 'date', { bonds: 5 }],
+      ['move_in', 'live', { bonds: 10 }],
+      ['move_in', 'part', { bonds: -10 }],
+      ['workplace', 'endure', { purpose: -5 }],
+      ['workplace', 'transfer', { purpose: 3 }],
+      ['mentor', 'change', { purpose: 10 }],
+      ['side_hit', 'continue', { purpose: 8 }],
+      ['regulars', 'cherish', { bonds: 5 }],
+      ['mentor', 'decline', {}],
+    ]
+    for (const [eventId, optionId, moved] of cases) {
+      const s = withEvent(
+        calm('novaria', (x) => {
+          x.player.cash = 5000
+          x.player.partner = { status: 'dating', since: 14, income: 0 }
+          x.player.shop = { shopId: 'diner', openedAge: 20, reputation: 1 }
+        }),
+        eventId,
+      )
+      const after = choose(s, optionId).player.pillars
+      for (const id of ['health', 'purpose', 'bonds'] as const) {
+        expect(after[id] - s.player.pillars[id], `${eventId}:${optionId} ${id}`).toBe(moved[id] ?? 0)
+      }
+    }
+  })
+
+  test('健康で入院の重みが変わる：20未満 ×2.5、40未満 ×1.5、70以上 ×0.8', () => {
+    const at = (health: number) => lifeEventWeight(calm('novaria', (x) => (x.player.pillars.health = health)), 'illness')
+    expect([at(19), at(20), at(39), at(40), at(69), at(70)]).toEqual([2.5, 1.5, 1.5, 1, 1, 0.8])
+  })
+
+  test('健康30未満では仕事の稼ぎが0.9倍', () => {
+    const weak = turn((x) => (x.player.pillars.health = 29), plan(8, 2, 0))
+    const fine = turn((x) => (x.player.pillars.health = 30), plan(8, 2, 0))
+    expect(weak.lastReport!.salary).toBe(Math.floor((fine.lastReport!.salary / 3) * 0.9 + 1e-9) * 3)
+  })
+
+  test('つながり60以上で出会い・師・起業の誘い・店の話が ×1.5、25未満で出会いが ×0.5', () => {
+    const at = (bonds: number, id: LifeEventId) => lifeEventWeight(calm('novaria', (x) => (x.player.pillars.bonds = bonds)), id)
+    for (const id of ['meet', 'mentor', 'startup_invite', 'shop_offer'] as const) expect(at(60, id)).toBe(1.5)
+    expect([at(59, 'meet'), at(24, 'meet'), at(25, 'meet'), at(60, 'illness')]).toEqual([1, 0.5, 1, 1])
+  })
+
+  test('やりがい75以上は、昇進に要る仕事時間が1割少ない（切り捨て）', () => {
+    // 主任 needs 20; with purpose 75 it needs 18: 10 + 8 hours reach it
+    expect(turn((x) => ((x.player.careerPoints = 10), (x.player.pillars.purpose = 75)), plan(8, 2, 0)).lastReport!.promotedTo).toBe(1)
+    expect(turn((x) => ((x.player.careerPoints = 10), (x.player.pillars.purpose = 74)), plan(8, 2, 0)).lastReport!.promotedTo).toBeNull()
+  })
+
+  test('燃え尽きは、やりがい25未満・65歳未満・会社員のときだけ候補になる', () => {
+    const ctx = (patch: (s: GameState) => void) => {
+      const s = calm('novaria', patch)
+      return LIFE_EVENTS.burnout.condition({
+        ...{ age: s.age, isCompany: s.player.jobId !== 'unemployed', pillars: s.player.pillars },
+      } as Parameters<(typeof LIFE_EVENTS)['burnout']['condition']>[0])
+    }
+    expect(ctx((x) => (x.player.pillars.purpose = 24))).toBe(true)
+    expect(ctx((x) => (x.player.pillars.purpose = 25))).toBe(false)
+    expect(ctx((x) => ((x.player.pillars.purpose = 10), (x.age = 65)))).toBe(false)
+    expect(ctx((x) => ((x.player.pillars.purpose = 10), (x.player.jobId = 'unemployed')))).toBe(false)
+  })
+
+  test('燃え尽き：休むと 0.7倍・やりがい+15・健康+5、続けると健康−10、転職を考えると誘いが1つ届く（人脈20以上）', () => {
+    const s = withEvent(calm('novaria', (x) => ((x.player.pillars.purpose = 20), (x.player.skills.tech = 5))), 'burnout')
+    const rest = choose(s, 'rest')
+    expect(rest.player.pillars).toMatchObject({ purpose: 35, health: 55 })
+    expect(rest.player.modifiers).toContainEqual({ target: 'work', multiplier: 0.7, turnsLeft: 1 })
+    expect(choose(s, 'endure').player.pillars.health).toBe(40)
+    expect(s.player.decision!.options.find((o) => o.id === 'change')!.available).toBe(false)
+    const known = withEvent(calm('novaria', (x) => ((x.player.pillars.purpose = 20), (x.player.skills.tech = 5), (x.player.network = 20))), 'burnout')
+    const changed = choose(known, 'change')
+    expect(changed.player.pillars.purpose).toBe(30)
+    expect(changed.player.decision).toMatchObject({ kind: 'offer', jobId: 'engineer' })
+    expect(act(changed, { type: 'RESOLVE_DECISION', optionId: 'accept', jobId: 'engineer' }).player.jobId).toBe('engineer')
+  })
+
+  test('結果画面：健康・やりがい・つながりは一生の平均（切り捨て）と、75／55／35 の区切りの称号', () => {
+    const s = calm('novaria')
+    s.player.pillarHistory = [
+      { health: 80, purpose: 55, bonds: 35 },
+      { health: 71, purpose: 54, bonds: 34 },
+    ]
+    expect(lifeScores(s).pillars).toEqual({
+      health: { average: 75, title: '生涯すこやか' },
+      purpose: { average: 54, title: '淡々と務めた' },
+      bonds: { average: 34, title: 'ひとりの時間が長かった' },
+    })
+  })
+
+  test('どの遊び方でも、柱は常に 0〜100 の整数で、記録は 20〜80 歳の21個', () => {
+    for (const seed of seeds.slice(0, 20)) {
+      for (const style of ['passive', 'active'] as const) {
+        const end = playToEnd(createGame(seed), (x) => decide(x, style))
+        expect(end.player.pillarHistory).toHaveLength(21)
+        for (const p of end.player.pillarHistory) {
+          for (const v of Object.values(p)) expect(Number.isInteger(v) && v >= 0 && v <= 100).toBe(true)
+        }
       }
     }
   })

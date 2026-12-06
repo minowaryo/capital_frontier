@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { applyAction, createGame, lifeEventDecision, tilePrice } from '../src/engine/game.ts'
-import { stateChanges, townChanges } from '../src/engine/changes.ts'
+import { pillarChanges, stateChanges, townChanges } from '../src/engine/changes.ts'
 import type { Action, GameState, LifeEventId } from '../src/engine/types.ts'
 
 function act(state: GameState, action: Action): GameState {
@@ -83,5 +83,16 @@ describe('選んだ結果の差分（P3-6）', () => {
   test('何も変えない選択の差分は空', () => {
     const before = withEvent(base(), 'mentor')
     expect(stateChanges(before, choose(before, 'decline'))).toEqual([])
+  })
+})
+
+describe('柱の差分（rules §17）', () => {
+  test('親を自分で看ると、つながり +8・健康 −5 が柱の差分になる', () => {
+    const before = withEvent(base(), 'care')
+    expect(pillarChanges(before, choose(before, 'self'))).toEqual([
+      { kind: 'pillar', pillar: 'health', delta: -5 },
+      { kind: 'pillar', pillar: 'bonds', delta: 8 },
+    ])
+    expect(pillarChanges(before, choose(before, 'facility'))).toEqual([{ kind: 'pillar', pillar: 'bonds', delta: -3 }])
   })
 })
