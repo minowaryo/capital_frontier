@@ -1,7 +1,8 @@
 import { FLAG_TEXT } from '../data/linkText.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { INDUSTRIES, JOBS, MILESTONES, SKILLS } from '../data/rules.ts'
-import type { Change } from '../engine/changes.ts'
+import type { Change, TownChange } from '../engine/changes.ts'
+import { DISTRICTS, TOWN_LAYOUT, TOWN_WIDTH } from '../data/town.ts'
 import type { ModifierTarget } from '../engine/types.ts'
 import { signedCr } from './format.ts'
 
@@ -19,35 +20,55 @@ const signed = (d: number) => (d > 0 ? `+${d}` : `−${Math.abs(d)}`)
 
 /** What a choice changed, in the player's words (backlog P3-6). Order follows `stateChanges`. */
 export function changeChips(changes: Change[]): ChangeChip[] {
+  return changes.map(chipOf).filter((c) => c.text !== '')
+}
+
+function chipOf(c: Change): ChangeChip {
+  switch (c.kind) {
+    case 'cash':
+      return { text: `現金 ${signedCr(c.delta)}`, tone: tone(c.delta) }
+    case 'skill':
+      return { text: `${SKILLS[c.skill].name} ${signed(c.delta)}`, tone: tone(c.delta) }
+    case 'network':
+      return { text: `人脈 ${signed(c.delta)}`, tone: tone(c.delta) }
+    case 'careerPoints':
+      return { text: `昇進の経験 ${signed(c.delta)}`, tone: tone(c.delta) }
+    case 'job':
+      return { text: `${JOBS[c.from].name} → ${JOBS[c.to].name}`, tone: 'flat' }
+    case 'holding':
+      return { text: `${INDUSTRIES[c.industryId].name}株 ${signed(c.delta)}株`, tone: 'flat' }
+    case 'home':
+      // The home is now a tile lived in (rules §16.4): told by the town chips instead.
+      return { text: '', tone: 'flat' }
+    case 'shop':
+      return { text: c.to ? `${SHOPS[c.to].name}を開いた` : `${c.from ? SHOPS[c.from].name : '店'}を閉めた`, tone: 'flat' }
+    case 'partner':
+      return { text: c.to ? `パートナー：${PARTNER[c.to]}` : 'パートナーと別れた', tone: c.to ? 'up' : 'down' }
+    case 'modifier':
+      return {
+        text: `${TARGET[c.target]} ×${c.multiplier}（${c.turns * 3}年）`,
+        tone: c.multiplier > 1 ? 'up' : c.multiplier < 1 ? 'down' : 'flat',
+      }
+    case 'flag':
+      return { text: `印：${FLAG_TEXT[c.flag].name}`, tone: 'up' }
+    case 'milestone':
+      return { text: `達成：${MILESTONES[c.id].name}`, tone: 'up' }
+  }
+}
+
+const USE_TEXT: Record<'none' | 'live' | 'rent', string> = { none: '持つだけ', live: '住む', rent: '貸す' }
+
+/** 「駅前（1行4列）」 */
+export function tileName(tileId: number): string {
+  return `${DISTRICTS[TOWN_LAYOUT[tileId]].name}（${Math.floor(tileId / TOWN_WIDTH) + 1}行${(tileId % TOWN_WIDTH) + 1}列）`
+}
+
+/** Town changes of a single action (rules §16): bought, sold, put to another use, repaired. */
+export function townChips(changes: TownChange[]): ChangeChip[] {
   return changes.map((c): ChangeChip => {
-    switch (c.kind) {
-      case 'cash':
-        return { text: `現金 ${signedCr(c.delta)}`, tone: tone(c.delta) }
-      case 'skill':
-        return { text: `${SKILLS[c.skill].name} ${signed(c.delta)}`, tone: tone(c.delta) }
-      case 'network':
-        return { text: `人脈 ${signed(c.delta)}`, tone: tone(c.delta) }
-      case 'careerPoints':
-        return { text: `昇進の経験 ${signed(c.delta)}`, tone: tone(c.delta) }
-      case 'job':
-        return { text: `${JOBS[c.from].name} → ${JOBS[c.to].name}`, tone: 'flat' }
-      case 'holding':
-        return { text: `${INDUSTRIES[c.industryId].name}株 ${signed(c.delta)}株`, tone: 'flat' }
-      case 'home':
-        return { text: c.owned ? '持ち家を買った' : '持ち家を売った', tone: 'flat' }
-      case 'shop':
-        return { text: c.to ? `${SHOPS[c.to].name}を開いた` : `${c.from ? SHOPS[c.from].name : '店'}を閉めた`, tone: 'flat' }
-      case 'partner':
-        return { text: c.to ? `パートナー：${PARTNER[c.to]}` : 'パートナーと別れた', tone: c.to ? 'up' : 'down' }
-      case 'modifier':
-        return {
-          text: `${TARGET[c.target]} ×${c.multiplier}（${c.turns * 3}年）`,
-          tone: c.multiplier > 1 ? 'up' : c.multiplier < 1 ? 'down' : 'flat',
-        }
-      case 'flag':
-        return { text: `印：${FLAG_TEXT[c.flag].name}`, tone: 'up' }
-      case 'milestone':
-        return { text: `達成：${MILESTONES[c.id].name}`, tone: 'up' }
-    }
+    if (c.kind === 'tileDamage') return { text: `${tileName(c.tileId)} 傷み ${signed(c.delta)}`, tone: c.delta < 0 ? 'up' : 'down' }
+    if (c.from === null) return { text: `${tileName(c.tileId)}を買った`, tone: 'flat' }
+    if (c.to === null) return { text: `${tileName(c.tileId)}を売った`, tone: 'flat' }
+    return { text: `${tileName(c.tileId)}：${USE_TEXT[c.to]}`, tone: 'flat' }
   })
 }

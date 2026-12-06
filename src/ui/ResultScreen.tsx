@@ -130,7 +130,7 @@ function LifeRecord({ game }: { game: GameState }) {
 function lifeSummary(game: GameState): string {
   const p = game.player
   const withWhom = p.partner?.status === 'living' ? 'パートナーと暮らし' : p.partner ? '交際相手がいて' : 'ひとりで暮らし'
-  const owned = [p.home ? '持ち家' : '', p.shop ? SHOPS[p.shop.shopId].name : ''].filter(Boolean)
+  const owned = [p.tiles.some((t) => t.use === 'live') ? '持ち家' : '', p.tiles.some((t) => t.use !== 'live') ? `町のマス${p.tiles.filter((t) => t.use !== 'live').length}つ` : '', p.shop ? SHOPS[p.shop.shopId].name : ''].filter(Boolean)
   return `${regionName(p.region)}で、${withWhom}、${owned.length ? `${owned.join('と')}を持って` : ''}${END_AGE}歳を迎えた。`
 }
 

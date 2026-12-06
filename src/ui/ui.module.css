@@ -1200,7 +1200,7 @@
 /* Acting column tabs (Fable review F-1): label and a one-line state. */
 .actTabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--sp-1);
   padding: var(--sp-1);
   background: var(--c-surface);
@@ -1361,4 +1361,132 @@
 .changeDown {
   background: var(--c-down-soft);
   color: var(--c-down);
+}
+
+/* ---------- Town (rules §16) ---------- */
+
+/* 6 columns of tiles with a narrow river between the 3rd and 4th (shopping street | station). */
+.townGrid {
+  /* Small enough that the tile detail stays in view under the grid. */
+  max-width: 440px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 14px repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(6, auto);
+  gap: 4px;
+  margin-bottom: var(--sp-3);
+}
+
+.townRiver {
+  grid-column: 4;
+  grid-row: 1 / span 6;
+  border-radius: 7px;
+  background: linear-gradient(180deg, var(--c-river-a), var(--c-river-b));
+  opacity: 0.8;
+}
+
+.townCell {
+  /* --cell: "row / column" set per tile (the river takes the 4th column). */
+  grid-area: var(--cell);
+  position: relative;
+  aspect-ratio: 1;
+  min-height: var(--tap);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--c-ink);
+  transition: transform var(--motion), box-shadow var(--motion);
+}
+
+.townCell:hover {
+  box-shadow: var(--shadow-1);
+}
+
+.townShort {
+  font-size: var(--fs-sm);
+  opacity: 0.75;
+}
+
+/* District colours: muted tones of the art direction (ochre, red earth, olive, slate). */
+.d_station {
+  background: color-mix(in srgb, var(--c-d-station) 45%, var(--c-surface));
+}
+.d_shops {
+  background: color-mix(in srgb, var(--c-d-shops) 38%, var(--c-surface));
+}
+.d_homes {
+  background: color-mix(in srgb, var(--c-d-homes) 38%, var(--c-surface));
+}
+.d_factory {
+  background: color-mix(in srgb, var(--c-d-factory) 40%, var(--c-surface));
+}
+.d_outskirts {
+  background: color-mix(in srgb, var(--c-d-outskirts) 30%, var(--c-surface));
+}
+.d_vacant {
+  background: var(--c-surface-2);
+  border: 1px dashed var(--c-line-strong);
+}
+
+.townOwn {
+  border: 2px solid var(--c-accent);
+}
+
+.townSel {
+  outline: 3px solid var(--c-ink);
+  outline-offset: 1px;
+}
+
+.townMark {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--c-accent);
+  color: var(--c-on-accent);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+}
+
+.townSwatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 3px;
+  vertical-align: -0.1em;
+}
+
+.townDetail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface-2);
+  margin-bottom: var(--sp-3);
+}
+
+.townDetailHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.townDamage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.townOps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
 }

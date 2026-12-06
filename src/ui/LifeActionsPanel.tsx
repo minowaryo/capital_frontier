@@ -9,7 +9,7 @@ import {
   SEEK_PARTNER_COST,
   SEEK_PARTNER_MAX_AGE,
 } from '../data/lifeActions.ts'
-import { homePrice, moveCost, proposeChance } from '../engine/game.ts'
+import { districtPrice, moveCost, proposeChance } from '../engine/game.ts'
 import type { Action, GameState, RegionId } from '../engine/types.ts'
 import { cr, signedCr } from './format.ts'
 import { ActButton, Badge, Card } from './parts.tsx'
@@ -45,7 +45,7 @@ export function LifeActionsPanel({ game, dispatch }: Props) {
             <span className={styles.jobName}>{REGIONS[id].name}に引っ越す</span>
             <span className={styles.jobReq}>
               {REGIONS[id].description}
-              {regionLine(p.region, id)}。そこで家を買うなら {cr(homePrice(game, id))}
+              {regionLine(p.region, id)}。そこの住宅地のマスは {cr(districtPrice(game, 'homes', id))}
             </span>
             <MoveEstimate game={game} to={id} />
           </span>
@@ -56,7 +56,7 @@ export function LifeActionsPanel({ game, dispatch }: Props) {
         </div>
       ))}
       <p className={styles.note}>
-        引っ越すと人脈が{Math.round(MOVE_NETWORK_LOSS * 100)}%減る。持ち家があると引っ越せない（先に売る）。効き目は次の3年から。
+        引っ越すと人脈が{Math.round(MOVE_NETWORK_LOSS * 100)}%減る。町のマスを持っていると、町の外へは引っ越せない（先に売る）。効き目は次の3年から。
       </p>
 
       <h3 className={styles.subTitle}>パートナー</h3>

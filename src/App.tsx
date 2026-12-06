@@ -1,7 +1,8 @@
 import { useReducer } from 'react'
-import { stateChanges, type Change } from './engine/changes.ts'
+import { stateChanges, townChanges } from './engine/changes.ts'
 import { applyAction, createGame } from './engine/game.ts'
 import type { Action, GameState } from './engine/types.ts'
+import { changeChips, townChips, type ChangeChip } from './ui/changeText.ts'
 import { GameScreen } from './ui/GameScreen.tsx'
 import { IntroScreen } from './ui/IntroScreen.tsx'
 import { ResultScreen } from './ui/ResultScreen.tsx'
@@ -13,7 +14,7 @@ interface AppState {
   phase: Phase
   error: string | null
   /** What the last single action changed, for the 「ポン」 popup (P3-6). `id` restarts the popup. */
-  changes: { id: number; list: Change[] }
+  changes: { id: number; list: ChangeChip[] }
 }
 
 type AppAction =
@@ -40,7 +41,7 @@ function reducer(state: AppState, action: AppAction): AppState {
       if (!result.ok) return { ...state, error: result.error.message }
       // A time advance has its own report; plan edits change nothing worth a popup.
       const single = action.action.type !== 'ADVANCE_TIME' && action.action.type !== 'SET_PLAN'
-      const list = single ? stateChanges(state.game, result.state) : []
+      const list = single ? [...changeChips(stateChanges(state.game, result.state)), ...townChips(townChanges(state.game, result.state))] : []
       return { ...state, game: result.state, error: null, changes: { id: state.changes.id + 1, list } }
     }
     case 'DISMISS_ERROR':

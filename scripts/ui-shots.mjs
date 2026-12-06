@@ -239,7 +239,7 @@ async function run(cdp, vp) {
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '2-play-early')
   // The other tabs as the player sees them after a click.
-  for (const [name, scene] of [['持ちもの', '2-tab-assets'], ['人生の行動', '2-tab-life'], ['時間と仕事', '2-tab-time']]) {
+  for (const [name, scene] of [['町', '2-tab-town'], ['持ちもの', '2-tab-assets'], ['人生の行動', '2-tab-life'], ['時間と仕事', '2-tab-time']]) {
     await clickTab(cdp, name)
     // On one column the tabs sit below the news and the result: bring them under the status bar.
     await evaluate(
@@ -257,9 +257,22 @@ async function run(cdp, vp) {
 
   // Open a shop as soon as one is affordable, so the shop line shows in later reports.
   let shopOpen = false
+  let tileBought = false
   for (let i = 0; i < 9; i++) {
     await advance(cdp, vp)
     if (!shopOpen) shopOpen = await openShop(cdp)
+    // Buy a residential tile in town as soon as one is affordable, and live there (rules §16).
+    if (!tileBought) {
+      await clickTab(cdp, '町')
+      tileBought = await click(cdp, 'で買う')
+      if (tileBought) {
+        await wait(200)
+        await click(cdp, '住む')
+        await wait(200)
+        await viewShot(cdp, vp, '3-town')
+      }
+      await clickTab(cdp, '株')
+    }
     await clickTab(cdp, '人生の行動')
     await click(cdp, '言う')
     await clickTab(cdp, '株')

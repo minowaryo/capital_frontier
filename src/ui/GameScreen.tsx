@@ -1,10 +1,10 @@
 import { useRef } from 'react'
 import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SKILLS, START_AGE, YEARS_PER_TURN } from '../data/rules.ts'
 import { currentEras, isCompanyJob, isRetired, netWorth, pendingEvents, stockValue } from '../engine/game.ts'
-import type { Change } from '../engine/changes.ts'
 import type { Action, EconomyState, GameState, TurnReport } from '../engine/types.ts'
 import { ActTabs } from './ActTabs.tsx'
 import { ChangeToast } from './ChangeToast.tsx'
+import { tileName, type ChangeChip } from './changeText.ts'
 import { DecisionDialog } from './DecisionDialog.tsx'
 import { cr, num, pctChange, signedCr, tone } from './format.ts'
 import { SHOPS } from '../data/possessions.ts'
@@ -19,7 +19,7 @@ import styles from './ui.module.css'
 interface Props {
   game: GameState
   error: string | null
-  changes: { id: number; list: Change[] }
+  changes: { id: number; list: ChangeChip[] }
   dispatch: (action: Action) => void
   onDismissError: () => void
 }
@@ -61,7 +61,7 @@ export function GameScreen({ game, error, changes, dispatch, onDismissError }: P
         </div>
       ) : null}
 
-      {!error && !decision ? <ChangeToast changes={changes.list} id={changes.id} /> : null}
+      {!error && !decision ? <ChangeToast chips={changes.list} id={changes.id} /> : null}
 
       {decision ? <DecisionDialog game={game} decision={decision} dispatch={dispatch} /> : null}
 
@@ -226,6 +226,7 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
             <Row label={`宝くじ（${report.lottery.prize ?? 'はずれ'}）`} value={report.lottery.payout} />
           ) : null}
           {report.investment ? <Row label="出資の結果" value={report.investment.payout} /> : null}
+          {report.town.rent > 0 ? <Row label="家賃" value={report.town.rent} /> : null}
           <Row label="配当" value={report.dividends} />
           <Row label="生活費" value={-report.livingCost} />
           {report.exerciseCost > 0 ? <Row label="運動の習慣" value={-report.exerciseCost} /> : null}
@@ -245,6 +246,13 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
           {report.propose.success ? '「一緒に暮らそう」に、うなずいてくれた。これからは二人で暮らす。' : '「まだ早い」と言われた。交際は続く。1ターンたてば、もう一度言える。'}
         </p>
       ) : null}
+      {report.town.tiles.map((t) => (
+        <p key={t.tileId} className={styles.note}>
+          <Badge tone="neutral">町</Badge> {tileName(t.tileId)}：値段 {cr(t.priceBefore)} → {cr(t.priceAfter)}
+          {t.damageAfter !== t.damageBefore ? `・傷み ${t.damageBefore} → ${t.damageAfter}` : ''}
+          {t.rent > 0 ? `・家賃 ${cr(t.rent)}` : ''}
+        </p>
+      ))}
       {report.eraImpact.total !== 0 ? (
         <p className={styles.note}>
           <Badge tone="neutral">時代の影響</Badge> 上の収入と生活費のうち、時代の流れによる差{' '}

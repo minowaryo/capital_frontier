@@ -1,6 +1,6 @@
 import { LOTTERY_INSIGHT_MIN_FINANCE, LOTTERY_STAKES, PC_PRICE, SHOP_IDS, SHOPS } from '../data/possessions.ts'
 import { SKILLS } from '../data/rules.ts'
-import { homePrice, homeSellValue, shopValue } from '../engine/game.ts'
+import { shopValue } from '../engine/game.ts'
 import type { Action, GameState } from '../engine/types.ts'
 import { cr } from './format.ts'
 import { SHOP_PITCH, shopFitNow } from './shops.ts'
@@ -21,28 +21,7 @@ export function AssetsPanel({ game, dispatch }: Props) {
   const shop = p.shop
 
   return (
-    <Card title="持ちもの" aside="株のほかにお金を使う先。時間を進める前ならいつでも">
-      <div className={styles.assetRow}>
-        <span>
-          <span className={styles.jobName}>持ち家</span>
-          <span className={styles.jobReq}>
-            {p.home
-              ? `${p.home.boughtAge}歳で ${cr(p.home.price)} で購入。今の評価額 ${cr(homePrice(game))}（売ると ${cr(homeSellValue(game) ?? 0)}）`
-              : '家賃が浮き、生活費が4分の3になる。値段は建設・不動産の株価で動く'}
-          </span>
-        </span>
-        <span className={styles.salary}>{p.home ? <Badge tone="accent">住んでいる</Badge> : cr(homePrice(game))}</span>
-        {p.home ? (
-          <ActButton game={game} action={{ type: 'SELL_ASSET', assetId: 'home' }} dispatch={dispatch} variant="ghost" showReason>
-            売る
-          </ActButton>
-        ) : (
-          <ActButton game={game} action={{ type: 'BUY_ASSET', assetId: 'home' }} dispatch={dispatch} variant="ghost" showReason>
-            買う
-          </ActButton>
-        )}
-      </div>
-
+    <Card title="持ちもの" aside="家は「町」のタブで。時間を進める前ならいつでも">
       <div className={styles.assetRow}>
         <span>
           <span className={styles.jobName}>仕事用PC</span>

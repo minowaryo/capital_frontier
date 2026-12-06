@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { SHOPS } from '../data/possessions.ts'
+import { MAX_TILES } from '../data/town.ts'
 import { INDUSTRY_IDS } from '../data/rules.ts'
 import type { Action, GameState } from '../engine/types.ts'
 import { AssetsPanel } from './AssetsPanel.tsx'
@@ -8,9 +9,10 @@ import { LifeActionsPanel } from './LifeActionsPanel.tsx'
 import { MarketPanel } from './MarketPanel.tsx'
 import { PlanCard } from './PlanCard.tsx'
 import { regionName } from './regions.ts'
+import { TownPanel } from './TownPanel.tsx'
 import styles from './ui.module.css'
 
-type TabId = 'market' | 'assets' | 'life' | 'time'
+type TabId = 'town' | 'market' | 'assets' | 'life' | 'time'
 
 interface Props {
   game: GameState
@@ -22,13 +24,14 @@ interface Props {
  * so possessions and life actions get the same weight as the market. Each tab shows a one-line state.
  */
 export function ActTabs({ game, dispatch }: Props) {
-  const [tab, setTab] = useState<TabId>('market')
+  const [tab, setTab] = useState<TabId>('town')
   const p = game.player
   const held = INDUSTRY_IDS.filter((id) => p.holdings[id] > 0).length
-  const owned = [p.home ? '家' : '', p.shop ? SHOPS[p.shop.shopId].name : '', p.pcTurnsLeft > 0 ? 'PC' : ''].filter(Boolean)
+  const owned = [p.shop ? SHOPS[p.shop.shopId].name : '', p.pcTurnsLeft > 0 ? 'PC' : ''].filter(Boolean)
   const tabs: { id: TabId; label: string; state: string }[] = [
+    { id: 'town', label: '町', state: `マス ${p.tiles.length}/${MAX_TILES}` },
     { id: 'market', label: '株', state: held > 0 ? `${held}業種を保有` : '保有なし' },
-    { id: 'assets', label: '持ちもの', state: owned.length > 0 ? owned.join('・') : '家・店・宝くじ' },
+    { id: 'assets', label: '持ちもの', state: owned.length > 0 ? owned.join('・') : '店・PC・宝くじ' },
     {
       id: 'life',
       label: '人生の行動',
@@ -39,6 +42,9 @@ export function ActTabs({ game, dispatch }: Props) {
 
   let panel: ReactNode
   switch (tab) {
+    case 'town':
+      panel = <TownPanel game={game} dispatch={dispatch} />
+      break
     case 'market':
       panel = <MarketPanel game={game} dispatch={dispatch} />
       break

@@ -28,6 +28,14 @@
   --c-nation-novaria: #2f5d8a;
   --c-nation-solania: #a0612a;
   --c-nation-verdia: #3e6b4f;
+  /* Town districts (rules §16) and the river: muted tones of the art direction */
+  --c-d-station: #b08a4a;
+  --c-d-shops: #c07a55;
+  --c-d-homes: #8a9a63;
+  --c-d-factory: #6f7c86;
+  --c-d-outskirts: #a7a77a;
+  --c-river-a: #8fa6b3;
+  --c-river-b: #6f8b9b;
 
   /* Typography */
   --font-sans:
