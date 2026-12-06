@@ -9,6 +9,7 @@ import { DecisionDialog } from './DecisionDialog.tsx'
 import { cr, num, pctChange, signedCr, tone } from './format.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { NewsList } from './NewsList.tsx'
+import { PillarsCard } from './PillarsCard.tsx'
 import { regionName } from './regions.ts'
 import { shopFlowText } from './shops.ts'
 import { historyEra, stageAt } from './history.ts'
@@ -44,6 +45,7 @@ export function GameScreen({ game, error, changes, dispatch, onDismissError }: P
         <div className={styles.columns}>
           <div className={styles.readColumn}>
             <NewsCard game={game} />
+            <PillarsCard game={game} />
             {report ? <ReportCard game={game} report={report} /> : <FirstTurnHint />}
           </div>
           <div ref={actRef} className={styles.actColumn}>

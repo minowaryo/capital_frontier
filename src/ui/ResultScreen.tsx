@@ -5,6 +5,8 @@ import type { ShiftId, TrendId } from '../engine/types.ts'
 import type { GameState } from '../engine/types.ts'
 import { cr, cssVar, num, signedCr } from './format.ts'
 import { LifeLinesCard } from './LifeLinesCard.tsx'
+import { PILLAR_NAME } from './pillarText.ts'
+import { PILLAR_IDS } from '../data/pillars.ts'
 import { regionName } from './regions.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { Badge, Card, SceneImage, type BadgeTone } from './parts.tsx'
@@ -134,12 +136,16 @@ function lifeSummary(game: GameState): string {
   return `${regionName(p.region)}で、${withWhom}、${owned.length ? `${owned.join('と')}を持って` : ''}${END_AGE}歳を迎えた。`
 }
 
-/** Four axes of a life (rules §12.4): net worth is not the only measure. */
+/**
+ * The four pillars of a life (rules §17.5, replacing the four axes of §12.4): money, health, purpose, bonds,
+ * each with its title. Health, purpose and bonds show their course from 20 to 80. Career, prediction and
+ * freedom stay below as other measures.
+ */
 function LifeScores({ game }: { game: GameState }) {
   const s = lifeScores(game)
-  const axes = [
-    { label: '資産', title: s.assets.title, detail: cr(s.assets.value) },
-    { label: 'キャリア', title: s.career.title, detail: `${JOBS[s.career.jobId].name}で${RANKS[s.career.bestRank].name}` },
+  const history = game.player.pillarHistory
+  const others = [
+    { label: '仕事', title: s.career.title, detail: `${JOBS[s.career.jobId].name}で${RANKS[s.career.bestRank].name}` },
     {
       label: '予測',
       title: s.prediction.title,
@@ -148,12 +154,31 @@ function LifeScores({ game }: { game: GameState }) {
     { label: '自由', title: s.freedom.title, detail: s.freedom.fireAge === null ? '配当と副業で暮らせる日は来なかった' : `${s.freedom.fireAge}歳で配当と副業が生活費を上回った` },
   ]
   return (
-    <Card title="この人生の4つの軸">
+    <Card title="この人生の4本柱">
       <div className={styles.axes}>
-        {axes.map((a) => (
-          <div key={a.label} className={styles.axis}>
+        <div className={styles.axis}>
+          <span className={styles.statLabel}>お金</span>
+          <strong className={styles.axisTitle}>{s.assets.title}</strong>
+          <span className={styles.jobReq}>80歳の純資産 {cr(s.assets.value)}</span>
+        </div>
+        {PILLAR_IDS.map((id) => (
+          <div key={id} className={styles.axis}>
+            <span className={styles.statLabel}>{PILLAR_NAME[id]}</span>
+            <strong className={styles.axisTitle}>{s.pillars[id].title}</strong>
+            <span className={styles.jobReq}>一生の平均 {s.pillars[id].average}</span>
+            <span className={styles.spark} role="img" aria-label={`${PILLAR_NAME[id]}の移り変わり：20歳 ${history[0][id]}、80歳 ${history[history.length - 1][id]}`}>
+              {history.map((h, i) => (
+                <span key={i} className={styles.sparkBar} style={cssVar('--h', `${Math.max(4, h[id])}%`)} />
+              ))}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className={styles.axesMinor}>
+        {others.map((a) => (
+          <div key={a.label} className={styles.axisMinor}>
             <span className={styles.statLabel}>{a.label}</span>
-            <strong className={styles.axisTitle}>{a.title}</strong>
+            <strong>{a.title}</strong>
             <span className={styles.jobReq}>{a.detail}</span>
           </div>
         ))}

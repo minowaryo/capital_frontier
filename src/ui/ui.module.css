@@ -996,6 +996,119 @@
   background: var(--c-surface-2);
 }
 
+/* Result: health, purpose and bonds from 20 to 80, one bar per three years. */
+.spark {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 28px;
+  margin-top: var(--sp-1);
+}
+
+.sparkBar {
+  flex: 1;
+  height: var(--h);
+  border-radius: 1px;
+  background: var(--c-accent);
+  opacity: 0.7;
+}
+
+/* Result: career, prediction and freedom under the pillars, quieter. */
+.axesMinor {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--c-line);
+}
+
+.axisMinor {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 640px) {
+  .axesMinor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Game: 「この3年のあなた」 (rules §17). Name | bar | value | change, then the reasons on a second line. */
+.pillars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.pillarRow {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr) 2.5em 4.5em;
+  align-items: center;
+  column-gap: var(--sp-2);
+  row-gap: 2px;
+}
+
+.pillarName {
+  font-weight: var(--fw-bold);
+}
+
+/* Money spans the bar, value and change columns: its numbers are wider than 0–100. */
+.pillarMoney {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--sp-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.pillarBar {
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--c-accent) var(--w), var(--c-surface-2) var(--w));
+  border: 1px solid var(--c-line);
+}
+
+.pillarBarLow {
+  background: linear-gradient(90deg, var(--c-down) var(--w), var(--c-surface-2) var(--w));
+}
+
+.pillarValue {
+  text-align: right;
+  font-weight: var(--fw-bold);
+}
+
+.pillarDelta {
+  text-align: right;
+  font-size: var(--fs-sm);
+}
+
+.pillarWhy {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+.pillarStep {
+  white-space: nowrap;
+}
+
+.pillarEffectUp {
+  color: var(--c-up);
+  white-space: nowrap;
+}
+
+.pillarEffectDown {
+  color: var(--c-down);
+  white-space: nowrap;
+}
+
 .axisTitle {
   font-size: var(--fs-lg);
   line-height: 1.3;

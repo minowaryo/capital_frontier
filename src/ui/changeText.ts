@@ -1,10 +1,11 @@
 import { FLAG_TEXT } from '../data/linkText.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { INDUSTRIES, JOBS, MILESTONES, SKILLS } from '../data/rules.ts'
-import type { Change, TownChange } from '../engine/changes.ts'
+import type { Change, PillarChange, TownChange } from '../engine/changes.ts'
 import { DISTRICTS, TOWN_LAYOUT } from '../data/town.ts'
 import type { ModifierTarget } from '../engine/types.ts'
 import { signedCr } from './format.ts'
+import { PILLAR_NAME } from './pillarText.ts'
 
 /** One chip of the 「ポン」 popup: the words, and whether it is good, bad or neither for the player. */
 export interface ChangeChip {
@@ -79,4 +80,9 @@ export function townChips(changes: TownChange[]): ChangeChip[] {
     if (c.to === null) return { text: `${name}を売った`, tone: 'flat' }
     return { text: useText(name, c.from, c.to), tone: 'flat' }
   })
+}
+
+/** 「健康 +5」: the pillars a single action moved (rules §17), first in the pop-up. */
+export function pillarChips(changes: PillarChange[]): ChangeChip[] {
+  return changes.map((c) => ({ text: `${PILLAR_NAME[c.pillar]} ${signed(c.delta)}`, tone: tone(c.delta) }))
 }
