@@ -23,7 +23,7 @@ export { PILLAR_NAME } from '../data/pillarText.ts'
  * They do not name the partner's type (rules §19: the type is not shown before choosing).
  */
 export const DRIFT_TEXT: Record<DriftWhen | 'partnerLocal' | 'partnerVenture' | 'partnerSteady', string> = {
-  partnerLocal: 'パートナーと町で過ごす',
+  partnerLocal: 'パートナーがつなぐ地元の縁',
   partnerVenture: 'パートナーと夢を語る',
   partnerSteady: 'パートナーとの穏やかな暮らし',
   always: '日々の慣れ',
