@@ -54,7 +54,9 @@ function PolicyEditor({ game, dispatch }: Props) {
   }
 
   return (
-    <Card title="運用方針" aside="割合を決めると、今すぐと 3 年ごとに、その割合に整える">
+    <Card title="お金の置き場所" aside="割合を決めると、今すぐと 3 年ごとに、その割合に整える">
+      {/* The means of keeping money change with the era and the people (rules §18.3); this era's are shares and cash. */}
+      <p className={styles.policyEra}>今の時代：4 業種の株と現金</p>
       {/* Phones only: the news card is far above, so say how many omens are waiting (f1 review). */}
       {pending.length > 0 ? (
         <p className={styles.omenSummary}>
@@ -66,12 +68,12 @@ function PolicyEditor({ game, dispatch }: Props) {
         6年先に結果が出る前兆には途中で「続報」が入り、結末の手掛かりになる（外れることもある）。
       </p>
       <p className={styles.muted}>
-        運用に回す額 <strong className="num">{cr(money)}</strong>（株の評価額 {cr(stockValue(game))} と、現金のうち手元の備え {cr(reserve)}{' '}
-        を除いた分）。売買の手数料 {(tradeFeeRate(game) * 100).toFixed(1)}%
+        運用に回す額 <strong className="num">{cr(money)}</strong>（株の評価額 {cr(stockValue(game))} と現金から、手元の備え {cr(reserve)}{' '}
+        を除いた分。現金が備えを下回ったら、株を売って埋める）。売買の手数料 {(tradeFeeRate(game) * 100).toFixed(1)}%
       </p>
       {money === 0 ? (
         <p className={styles.policyGoal}>
-          手元の備え {cr(reserve)} に、あと <strong className="num">{cr(reserve - game.player.cash)}</strong>{' '}
+          手元の備え {cr(reserve)} に、あと <strong className="num">{cr(reserve - game.player.cash - stockValue(game))}</strong>{' '}
           届いていません。届いたら、この方針で運用が始まります。
         </p>
       ) : null}

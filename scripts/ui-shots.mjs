@@ -136,7 +136,7 @@ async function openShop(cdp) {
   await evaluate(cdp, `document.querySelectorAll('details').forEach((d) => { d.open = true })`)
   const opened = await click(cdp, '開く')
   if (!opened) {
-    await clickTab(cdp, '株')
+    await clickTab(cdp, '蓄え')
     return false
   }
   await clickTab(cdp, '時間と仕事')
@@ -144,7 +144,7 @@ async function openShop(cdp) {
     await clickLabel(cdp, label)
     await wait(100)
   }
-  await clickTab(cdp, '株')
+  await clickTab(cdp, '蓄え')
   return true
 }
 
@@ -240,7 +240,7 @@ async function run(cdp, vp) {
   // The 「ポン」 popup right after a choice (P3-6).
   await wait(300)
   await viewShot(cdp, vp, '1-pon')
-  await clickTab(cdp, '株')
+  await clickTab(cdp, '蓄え')
   // Set a policy (rules §18) so holdings and valuations show up: 30% technology, 20% consumer.
   for (const label of ['テクノロジーを10%増やす', 'テクノロジーを10%増やす', 'テクノロジーを10%増やす', '生活消費を10%増やす', '生活消費を10%増やす']) {
     await clickLabel(cdp, label)
@@ -264,7 +264,7 @@ async function run(cdp, vp) {
     await wait(300)
     await viewShot(cdp, vp, scene)
   }
-  await clickTab(cdp, '株')
+  await clickTab(cdp, '蓄え')
 
   // Open a shop as soon as one is affordable, so the shop line shows in later reports.
   let shopOpen = false
@@ -282,11 +282,11 @@ async function run(cdp, vp) {
         await wait(200)
         await viewShot(cdp, vp, '3-town')
       }
-      await clickTab(cdp, '株')
+      await clickTab(cdp, '蓄え')
     }
     await clickTab(cdp, '人生の行動')
     await click(cdp, '言う')
-    await clickTab(cdp, '株')
+    await clickTab(cdp, '蓄え')
   }
   await settleDialog(cdp, vp)
   await evaluate(cdp, 'window.scrollTo(0, 0)')

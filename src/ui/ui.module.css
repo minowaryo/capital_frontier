@@ -1263,6 +1263,11 @@
   background: var(--c-surface-2);
 }
 
+.policyEra {
+  margin: 0 0 var(--sp-2);
+  font-weight: var(--fw-bold);
+}
+
 .policyGoal {
   margin: 0 0 var(--sp-2);
   padding: var(--sp-2) var(--sp-3);
