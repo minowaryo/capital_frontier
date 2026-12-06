@@ -427,6 +427,46 @@
       "alt": "ミオ（バスの運転手）",
       "size": "1024x1024",
       "prompt": "A woman in her late twenties who drives a city bus: light-brown skin with Pacific Islander features, a strong build, long wavy dark hair in a thick braid, a uniform jacket over a polo shirt. A relaxed, confident smile, one hand resting on the large steering wheel. Background: the inside of a city bus at the end of the line with evening light through the windows, softly blurred."
+    },
+    {
+      "id": "people-forest",
+      "kind": "person",
+      "file": "people-forest.webp",
+      "alt": "森の民（森番の里）",
+      "size": "1024x1024",
+      "prompt": "A woman in her forties of the forest-keepers' village: freckled light-brown skin, cheeks reddened by the wind, a long braid with a sprig of leaves, a hooded wool cloak dyed in moss and bark colours, a woven carrying basket of nuts and herbs on her back, a small hand axe at the belt. Calm and attentive, lifting her face as if reading the weather from the air. Background: a misty old forest with a smoking charcoal kiln and a timber workshop, softly blurred. Clothing, tools and ornaments are invented for this world and do not copy any real ethnic or religious costume; the difference between peoples comes from land, work and custom only."
+    },
+    {
+      "id": "people-sea",
+      "kind": "person",
+      "file": "people-sea.webp",
+      "alt": "海の民（浜と舟の港）",
+      "size": "1024x1024",
+      "prompt": "A man of about thirty of the boat people of the harbour beaches: sun-darkened deep brown skin, salt-stiff curly hair under a knitted cap, an oiled canvas smock with rolled sleeves, a coil of net over one shoulder. Laughing and squinting into the sea wind. Background: a beach harbour at dawn with small wooden boats and racks of drying fish, softly blurred. Clothing, tools and ornaments are invented for this world and do not copy any real ethnic or religious costume; the difference between peoples comes from land, work and custom only."
+    },
+    {
+      "id": "people-valley",
+      "kind": "person",
+      "file": "people-valley.webp",
+      "alt": "谷の民（石と鉱と湯の谷）",
+      "size": "1024x1024",
+      "prompt": "A woman in her thirties of the valley of stone, ore and hot springs: a sturdy build, olive skin with a little stone dust, short-cropped dark hair, a scarf against the dust, a padded leather work vest, a stonecutter's chisel and mallet in her hands. A proud, steady look. Background: a steep valley with a quarry face, steam rising from hot springs and an old walled town, softly blurred. Clothing, tools and ornaments are invented for this world and do not copy any real ethnic or religious costume; the difference between peoples comes from land, work and custom only."
+    },
+    {
+      "id": "people-sky",
+      "kind": "person",
+      "file": "people-sky.webp",
+      "alt": "空の民（雲海の上の高原）",
+      "size": "1024x1024",
+      "prompt": "A young man in his twenties of the highland herders above the sea of clouds: weathered tan skin flushed by cold wind, a thick felted wool coat with a fur-lined hood, a hand-spun striped scarf, a herder's crook in one hand, looking up to read the sky. Background: high grassland above a sea of clouds with grazing woolly animals and a wooden windmill, softly blurred. Clothing, tools and ornaments are invented for this world and do not copy any real ethnic or religious costume; the difference between peoples comes from land, work and custom only."
+    },
+    {
+      "id": "people-town",
+      "kind": "person",
+      "file": "people-town.webp",
+      "alt": "町の民（川沿いの町）",
+      "size": "1024x1024",
+      "prompt": "A man in his sixties of the riverside town: pale skin, a neat grey moustache, a waistcoat over a shirt with rolled sleeves, a folded newspaper under one arm and a cup of coffee in hand. A wry, knowing smile. Background: the riverside town with the station, shop fronts and a stone bridge, softly blurred. Clothing, tools and ornaments are invented for this world and do not copy any real ethnic or religious costume; the difference between peoples comes from land, work and custom only."
     }
   ]
 }
