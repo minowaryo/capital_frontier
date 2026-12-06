@@ -19,10 +19,13 @@ export { PILLAR_NAME } from '../data/pillarText.ts'
 
 /**
  * Why a pillar moved in a time advance (rules §17.2), in the player's words.
- * The partner reasons of rules §19.3 are named ahead of 74's commit so this file builds before and after it.
+ * The neighbour reasons of rules §16.5 are named ahead of 74's commit so this file builds before and after it.
+ * The partner reasons (rules §19.3)
  * They do not name the partner's type (rules §19: the type is not shown before choosing).
  */
-export const DRIFT_TEXT: Record<DriftWhen | 'partnerLocal' | 'partnerVenture' | 'partnerSteady', string> = {
+export const DRIFT_TEXT: Record<DriftWhen | 'nearFactory' | 'nearOwnShop', string> = {
+  nearFactory: '隣に工場',
+  nearOwnShop: '隣に自分の店',
   partnerLocal: 'パートナーがつなぐ地元の縁',
   partnerVenture: 'パートナーと夢を語る',
   partnerSteady: 'パートナーとの穏やかな暮らし',

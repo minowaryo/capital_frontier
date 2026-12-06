@@ -1,3 +1,4 @@
+import { PEOPLE } from '../data/people.ts'
 import {
   CHECKUP_COST,
   CHECKUP_TURNS,
@@ -12,7 +13,7 @@ import {
 import { districtPrice, moveCost, proposeChance } from '../engine/game.ts'
 import type { Action, GameState, RegionId } from '../engine/types.ts'
 import { cr, signedCr } from './format.ts'
-import { ActButton, Badge, Card } from './parts.tsx'
+import { ActButton, Badge, Card, SceneImage } from './parts.tsx'
 import { moveEstimate, regionImage, regionLine } from './regions.ts'
 import styles from './ui.module.css'
 
@@ -62,10 +63,13 @@ export function LifeActionsPanel({ game, dispatch }: Props) {
       <h3 className={styles.subTitle}>パートナー</h3>
       {partner?.status === 'living' ? (
         <div className={styles.assetRow}>
-          <span>
-            <span className={styles.jobName}>一緒に暮らしている</span>
+          <span className={styles.partnerRow}>
+            <SceneImage src={`/images/${PEOPLE[partner.personId].image}.webp`} alt={PEOPLE[partner.personId].name} fallbackClass={styles.sceneFallback} className={styles.partnerFace} />
+            <span>
+            <span className={styles.jobName}>{PEOPLE[partner.personId].name}と一緒に暮らしている</span>
             <span className={styles.jobReq}>
-              {partner.since}歳から。パートナーの収入 年{cr(partner.income)}
+              {partner.since}歳から。{PEOPLE[partner.personId].job}。パートナーの収入 年{cr(partner.income)}
+            </span>
             </span>
           </span>
           <span className={styles.salary}>
@@ -74,10 +78,13 @@ export function LifeActionsPanel({ game, dispatch }: Props) {
         </div>
       ) : partner?.status === 'dating' ? (
         <div className={styles.assetRow}>
-          <span>
-            <span className={styles.jobName}>一緒に暮らそうと言う</span>
+          <span className={styles.partnerRow}>
+            <SceneImage src={`/images/${PEOPLE[partner.personId].image}.webp`} alt={PEOPLE[partner.personId].name} fallbackClass={styles.sceneFallback} className={styles.partnerFace} />
+            <span>
+            <span className={styles.jobName}>{PEOPLE[partner.personId].name}に一緒に暮らそうと言う</span>
             <span className={styles.jobReq}>
               {partner.since}歳から交際中。受け入れてもらえる見込み {Math.round(proposeChance(p.skills) * 100)}%（対人が高いほど上がる）。断られても交際は続く
+            </span>
             </span>
           </span>
           <span className={styles.salary}>{cr(PROPOSE_COST)}</span>

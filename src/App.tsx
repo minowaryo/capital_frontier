@@ -1,7 +1,7 @@
 import { useReducer } from 'react'
 import { pillarChanges, stateChanges, townChanges } from './engine/changes.ts'
 import { applyAction, createGame } from './engine/game.ts'
-import type { Action, GameState } from './engine/types.ts'
+import type { Action, GameState, PartnerPreference } from './engine/types.ts'
 import { changeChips, pillarChips, townChips, type ChangeChip } from './ui/changeText.ts'
 import { GameScreen } from './ui/GameScreen.tsx'
 import { IntroScreen } from './ui/IntroScreen.tsx'
@@ -19,6 +19,7 @@ interface AppState {
 
 type AppAction =
   | { type: 'NEW_LIFE'; seed: string }
+  | { type: 'SET_PREFERENCE'; preference: PartnerPreference }
   | { type: 'START' }
   | { type: 'GAME'; action: Action }
   | { type: 'DISMISS_ERROR' }
@@ -33,7 +34,16 @@ function newSeed(): string {
 function reducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case 'NEW_LIFE':
-      return { game: createGame(action.seed), phase: 'intro', error: null, changes: { id: 0, list: [] } }
+      // The partner preference carries over to the next life; it never touches the random streams (rules §19.1).
+      return {
+        game: createGame(action.seed, action.seed, { partnerPreference: state.game.player.partnerPreference }),
+        phase: 'intro',
+        error: null,
+        changes: { id: 0, list: [] },
+      }
+    case 'SET_PREFERENCE':
+      // Same seeds: the nation, the birth and the abilities stay as they are.
+      return { ...state, game: createGame(state.game.seed, state.game.personalSeed, { partnerPreference: action.preference }) }
     case 'START':
       return { ...state, phase: 'play' }
     case 'GAME': {
@@ -68,7 +78,13 @@ function App() {
   }
 
   if (state.phase === 'intro') {
-    return <IntroScreen game={state.game} onStart={() => dispatch({ type: 'START' })} />
+    return (
+      <IntroScreen
+        game={state.game}
+        onPreference={(preference) => dispatch({ type: 'SET_PREFERENCE', preference })}
+        onStart={() => dispatch({ type: 'START' })}
+      />
+    )
   }
   if (state.game.finished) {
     return <ResultScreen game={state.game} onRestart={newLife} />

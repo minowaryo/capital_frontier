@@ -1,6 +1,6 @@
 import { JOBS, NATIONS, ORIGINS, SKILL_IDS, SKILL_MAX, SKILLS } from '../data/rules.ts'
 import { annualSalary, pendingEvents } from '../engine/game.ts'
-import type { GameState } from '../engine/types.ts'
+import type { GameState, PartnerPreference } from '../engine/types.ts'
 import { cr } from './format.ts'
 import { NewsList } from './NewsList.tsx'
 import { Card, Meter, SceneImage } from './parts.tsx'
@@ -8,11 +8,18 @@ import styles from './ui.module.css'
 
 interface Props {
   game: GameState
+  onPreference: (preference: PartnerPreference) => void
   onStart: () => void
 }
 
+const PREFERENCES: { id: PartnerPreference; label: string }[] = [
+  { id: 'men', label: '男性' },
+  { id: 'women', label: '女性' },
+  { id: 'any', label: 'こだわらない' },
+]
+
 /** Shows the drawn nation and birth before the life begins (rules §3). Focus: the nation. */
-export function IntroScreen({ game, onStart }: Props) {
+export function IntroScreen({ game, onPreference, onStart }: Props) {
   const nationId = game.world.nationId
   const nation = NATIONS[nationId]
   const origin = ORIGINS[game.player.originId]
@@ -58,6 +65,24 @@ export function IntroScreen({ game, onStart }: Props) {
             </p>
           </Card>
         </div>
+
+        {/* Rules §19.1 (user decision B): who the meetings offer. Changing it keeps the nation and the birth. */}
+        <Card title="出会う相手" aside="人生の途中で出会う人の性別">
+          <div className={styles.choiceRow} role="radiogroup" aria-label="出会う相手">
+            {PREFERENCES.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={game.player.partnerPreference === p.id}
+                className={game.player.partnerPreference === p.id ? styles.choiceOn : styles.choice}
+                onClick={() => onPreference(p.id)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </Card>
 
         <Card title="いま流れているニュース">
           <NewsList news={game.news} yearsLeft={Object.fromEntries(pendingEvents(game).map((p) => [p.eventId, p.yearsLeft]))} />

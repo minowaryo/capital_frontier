@@ -1284,6 +1284,103 @@
   margin-top: var(--sp-3);
 }
 
+/* Intro: who the meetings offer (rules §19.1). */
+.choiceRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.choice,
+.choiceOn {
+  min-height: var(--tap);
+  padding: 0 var(--sp-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--c-line-strong);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font: inherit;
+  font-weight: var(--fw-bold);
+  cursor: pointer;
+}
+
+.choiceOn {
+  border-color: var(--c-accent);
+  background: var(--c-accent);
+  color: var(--c-on-accent);
+}
+
+/* Meeting: three people side by side (one column on phones). */
+.personCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--sp-3);
+  margin: var(--sp-3) 0;
+}
+
+.personCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+  background: var(--c-surface-2);
+}
+
+.personFace {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}
+
+.personBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+/* The button spans the card: the name is already above it. */
+.personCard > :last-child,
+.personCard > :last-child button {
+  width: 100%;
+}
+
+.personValues {
+  font-size: var(--fs-sm);
+  color: var(--c-ink-2);
+}
+
+@media (max-width: 640px) {
+  /* Phones: face beside the words, so three people fit without a long scroll. */
+  .personCard {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .personCard > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Partner row: a small face beside the name. */
+.partnerFace {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+}
+
+.partnerRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
 .holdBox {
   display: flex;
   flex-wrap: wrap;

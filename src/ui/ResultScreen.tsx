@@ -1,3 +1,4 @@
+import { PEOPLE } from '../data/people.ts'
 import { useState } from 'react'
 import { ECONOMY, END_AGE, INDUSTRIES, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SHIFTS, SKILL_IDS, SKILLS, TRENDS } from '../data/rules.ts'
 import { lifeScores, netWorth } from '../engine/game.ts'
@@ -135,7 +136,10 @@ function LifeRecord({ game }: { game: GameState }) {
 /** 「地方で、パートナーと暮らし、持ち家とネットの雑貨店を持って80歳を迎えた。」 (Fable review F-7): who, where, what. */
 function lifeSummary(game: GameState): string {
   const p = game.player
-  const withWhom = p.partner?.status === 'living' ? 'パートナーと暮らし' : p.partner ? '交際相手がいて' : 'ひとりで暮らし'
+  // The partner by name (rules §19): 「ソウと41年暮らし」.
+  const name = p.partner ? PEOPLE[p.partner.personId].name : ''
+  const withWhom =
+    p.partner?.status === 'living' ? `${name}と${END_AGE - p.partner.since}年暮らし` : p.partner ? `${name}と交際しながら` : 'ひとりで暮らし'
   const owned = [p.tiles.some((t) => t.use === 'live') ? '持ち家' : '', p.tiles.some((t) => t.use !== 'live') ? `町のマス${p.tiles.filter((t) => t.use !== 'live').length}つ` : '', p.shop ? SHOPS[p.shop.shopId].name : ''].filter(Boolean)
   return `${regionName(p.region)}で、${withWhom}、${owned.length ? `${owned.join('と')}を持って` : ''}${END_AGE}歳を迎えた。`
 }

@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import { LINK_BODY_TEXT } from '../data/linkText.ts'
 import { JOBS, LAYOFF_OPTIONS, OFFER_OPTIONS, RANKS } from '../data/rules.ts'
-import { annualSalary, salaryAt } from '../engine/game.ts'
+import { PEOPLE } from '../data/people.ts'
+import { annualSalary, personAge, salaryAt } from '../engine/game.ts'
 import type { Action, DecisionOption, GameState, PendingDecision } from '../engine/types.ts'
 import { cr, signedCr } from './format.ts'
 import { decisionImage } from './lifeImages.ts'
@@ -30,7 +31,9 @@ export function DecisionDialog({ game, decision, dispatch }: Props) {
   const lost = JOBS[decision.jobId].name
   const text = decision.kind === 'event' && decision.eventId ? LIFE_EVENT_TEXT[decision.eventId] : null
   const amount = decision.amount ?? 0
-  const image = decisionImage(decision.kind, decision.eventId)
+  // A meeting shows the people's faces instead of a scene, so the three fit on one screen.
+  const meeting = decision.options.some((o) => o.personId)
+  const image = meeting ? null : decisionImage(decision.kind, decision.eventId)
   return (
     <div className={styles.backdrop}>
       <div ref={ref} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="decision-title">
@@ -51,8 +54,17 @@ export function DecisionDialog({ game, decision, dispatch }: Props) {
             <Badge tone="accent">つながり</Badge> {linkLine(decision)}
           </p>
         ) : null}
+        {meeting ? (
+          <div className={styles.personCards}>
+            {decision.options
+              .filter((o) => o.personId)
+              .map((o) => (
+                <PersonCard key={o.personId} game={game} option={o} dispatch={dispatch} />
+              ))}
+          </div>
+        ) : null}
         <div className={styles.optionList}>
-          {decision.options.map((option) => (
+          {decision.options.filter((o) => !o.personId).map((option) => (
             <OptionRow
               key={`${option.id}-${option.jobId ?? ''}`}
               game={game}
@@ -73,6 +85,42 @@ function linkLine(decision: PendingDecision): string {
   if (!decision.eventId) return ''
   const eventId = decision.eventId
   return (decision.links ?? []).map((flag) => LINK_BODY_TEXT[`${eventId}:${flag}`] ?? '').join('')
+}
+
+/** Shown age differs from the picture by this much or more: leave the number out (f1 review, option a). */
+const AGE_GAP_HIDDEN = 10
+
+/**
+ * One person of a meeting (rules §19.2): face, name, age, work and what they value. The partner type is
+ * never shown before choosing; the values line stands in for it.
+ */
+function PersonCard({ game, option, dispatch }: { game: GameState; option: DecisionOption; dispatch: (action: Action) => void }) {
+  const id = option.personId!
+  const person = PEOPLE[id]
+  const age = personAge(game, id)
+  const showAge = Math.abs(age - person.age) < AGE_GAP_HIDDEN
+  return (
+    <div className={styles.personCard}>
+      <SceneImage src={`/images/${person.image}.webp`} alt={`${person.name}（${person.job}）`} fallbackClass={styles.sceneFallback} className={styles.personFace} />
+      <div className={styles.personBody}>
+        <span className={styles.jobName}>
+          {person.name}
+          {showAge ? `（${age}）` : ''}
+        </span>
+        <span className={styles.jobReq}>{person.job}</span>
+        <span className={styles.personValues}>{person.values}</span>
+      </div>
+      <ActButton
+        game={game}
+        action={{ type: 'RESOLVE_DECISION', optionId: option.id, personId: id }}
+        dispatch={dispatch}
+        variant="primary"
+        showReason={!option.available}
+      >
+        交際を始める
+      </ActButton>
+    </div>
+  )
 }
 
 type EventText = (typeof LIFE_EVENT_TEXT)[keyof typeof LIFE_EVENT_TEXT]

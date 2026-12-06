@@ -1,3 +1,4 @@
+import { PEOPLE } from '../data/people.ts'
 import { useState, type ReactNode } from 'react'
 import { SHOPS } from '../data/possessions.ts'
 import { MAX_TILES } from '../data/town.ts'
@@ -34,7 +35,7 @@ export function ActTabs({ game, dispatch }: Props) {
     {
       id: 'life',
       label: '人生の行動',
-      state: `${regionName(p.region)}${p.partner ? (p.partner.status === 'living' ? '・同居' : '・交際中') : ''}`,
+      state: `${regionName(p.region)}${p.partner ? `・${PEOPLE[p.partner.personId].name}と${p.partner.status === 'living' ? '同居' : '交際中'}` : ''}`,
     },
     { id: 'time', label: '時間と仕事', state: `仕事${p.plan.work}・学習${p.plan.study}` },
     { id: 'assets', label: '持ちもの', state: owned.length > 0 ? owned.join('・') : '店・PC・宝くじ' },

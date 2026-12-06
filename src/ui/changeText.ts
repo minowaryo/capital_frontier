@@ -62,12 +62,15 @@ export function tileName(tileId: number): string {
   return DISTRICTS[TOWN_LAYOUT[tileId]].name
 }
 
-type Use = 'none' | 'live' | 'rent'
+/** 'shop' is named ahead of rules §16.5 (74) so this builds before and after it. */
+type Use = 'none' | 'live' | 'rent' | 'shop'
 
 /** 「住宅地に住み始めた」「住宅地を貸すのをやめた」: what a change of use did, in a verb. */
 function useText(name: string, from: Use, to: Use): string {
   if (to === 'live') return `${name}に住み始めた`
   if (to === 'rent') return `${name}を貸し始めた`
+  if (to === 'shop') return `${name}で店を開いた`
+  if (from === 'shop') return `${name}の店を閉めた`
   return from === 'rent' ? `${name}を貸すのをやめた` : `${name}に住むのをやめた`
 }
 

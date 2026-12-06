@@ -178,6 +178,7 @@ const dialogShot = new Set()
 /** If a life decision dialog is open, record it once per viewport, then pick its first enabled option. */
 async function settleDialog(cdp, vp) {
   if (!(await evaluate(cdp, `!!document.querySelector('[role="dialog"]')`))) return
+  await shotMeeting(cdp, vp)
   if (vp && !dialogShot.has(vp.name)) {
     dialogShot.add(vp.name)
     await wait(300)
@@ -187,7 +188,19 @@ async function settleDialog(cdp, vp) {
   await wait(300)
 }
 
+/** Viewports whose meeting of three people (rules §19) has been shot. */
+const meetShot = new Set()
+
+async function shotMeeting(cdp, vp) {
+  if (vp && !meetShot.has(vp.name) && (await evaluate(cdp, `!!document.querySelector('[role="dialog"]')?.textContent.includes('交際を始める')`))) {
+    meetShot.add(vp.name)
+    await wait(300)
+    await viewShot(cdp, vp, '5-meet')
+  }
+}
+
 async function advance(cdp, vp) {
+  await shotMeeting(cdp, vp)
   // The first time a life decision appears on this viewport, record what the player sees.
   if (vp && !dialogShot.has(vp.name) && (await evaluate(cdp, `!!document.querySelector('[role="dialog"]')`))) {
     dialogShot.add(vp.name)

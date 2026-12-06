@@ -15,7 +15,9 @@ interface Props {
 /** One character per district for the grid cells; the full name is in the legend and the detail. */
 const SHORT: Record<DistrictId, string> = { station: '駅', shops: '商', homes: '住', factory: '工', outskirts: '郊', vacant: '空' }
 const DISTRICT_ORDER: DistrictId[] = ['station', 'shops', 'homes', 'factory', 'outskirts', 'vacant']
-const USE: Record<OwnedTile['use'], string> = { none: '持っている', live: '住んでいる', rent: '貸している' }
+// 'shop' is named ahead of rules §16.5 (74) so this builds before and after it.
+const USE: Record<OwnedTile['use'] | 'shop', string> = { none: '持っている', live: '住んでいる', rent: '貸している', shop: '店を開いている' }
+const MARK: Record<OwnedTile['use'] | 'shop', string> = { none: '持', live: '家', rent: '貸', shop: '店' }
 
 /** Column after which the river runs (between the shopping street and the station, rules §16.1). */
 const RIVER_AFTER_COLUMN = 2
@@ -48,7 +50,7 @@ export function TownPanel({ game, dispatch }: Props) {
               onClick={() => setSelected(id)}
             >
               <span className={styles.townShort}>{SHORT[district]}</span>
-              {t ? <span className={styles.townMark}>{t.use === 'live' ? '家' : t.use === 'rent' ? '貸' : '持'}</span> : null}
+              {t ? <span className={styles.townMark}>{MARK[t.use]}</span> : null}
             </button>
           )
         })}
