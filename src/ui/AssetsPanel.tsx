@@ -1,9 +1,8 @@
 import { LOTTERY_INSIGHT_MIN_FINANCE, LOTTERY_STAKES, PC_PRICE, SHOP_IDS, SHOPS } from '../data/possessions.ts'
-import { SKILLS } from '../data/rules.ts'
-import { shopValue } from '../engine/game.ts'
 import type { Action, GameState } from '../engine/types.ts'
 import { cr } from './format.ts'
-import { SHOP_PITCH, shopFitNow } from './shops.ts'
+import { tileName } from './changeText.ts'
+import { shopFitNow } from './shops.ts'
 import { ActButton, Badge, Card } from './parts.tsx'
 import styles from './ui.module.css'
 
@@ -21,7 +20,7 @@ export function AssetsPanel({ game, dispatch }: Props) {
   const shop = p.shop
 
   return (
-    <Card title="持ちもの" aside="家は「町」のタブで。時間を進める前ならいつでも">
+    <Card title="持ちもの" aside="家とお店は「町」のタブで。時間を進める前ならいつでも">
       <div className={styles.assetRow}>
         <span>
           <span className={styles.jobName}>仕事用PC</span>
@@ -42,39 +41,15 @@ export function AssetsPanel({ game, dispatch }: Props) {
           <span>
             <span className={styles.jobName}>{SHOPS[shop.shopId].name}</span>
             <span className={styles.jobReq}>
-              {shop.openedAge}歳で開店。評判 {shop.reputation.toFixed(1)}。今の時代：{shopFitNow(game, shop.shopId).text}。店の時間は「時間の使い方」で決める。閉めると {cr(shopValue(game) ?? 0)} 戻る
+              {shop.openedAge}歳で開店。評判 {shop.reputation.toFixed(1)}。今の時代：{shopFitNow(game, shop.shopId).text}。店の時間は「時間と仕事」で、閉めるのは「町」の{tileName(shop.tileId, game.world.town.layout)}のマスで
             </span>
           </span>
           <span className={styles.salary}>
             <Badge tone="accent">営業中</Badge>
           </span>
-          <ActButton game={game} action={{ type: 'SELL_ASSET', assetId: shop.shopId }} dispatch={dispatch} variant="ghost" showReason>
-            閉める
-          </ActButton>
         </div>
       ) : (
-        <details className={styles.howto}>
-          <summary>お店を開く（{SHOP_IDS.length}種から1軒。開いたら「時間の使い方」で店の時間を決める）</summary>
-          {SHOP_IDS.map((id) => {
-            const def = SHOPS[id]
-            const fit = shopFitNow(game, id)
-            return (
-              <div key={id} className={styles.assetRow}>
-                <span>
-                  <span className={styles.jobName}>{def.name}</span>
-                  <span className={styles.jobReq}>
-                    {SHOP_PITCH[id]}。{SKILLS[def.skill].name}が効く。年の固定費 {cr(def.fixedCostPerYear)}
-                  </span>
-                  <span className={`${styles.jobReq} ${styles[fit.tone]}`}>今の時代：{fit.text}</span>
-                </span>
-                <span className={styles.salary}>{cr(def.openingCost)}</span>
-                <ActButton game={game} action={{ type: 'BUY_ASSET', assetId: id }} dispatch={dispatch} variant="ghost" showReason>
-                  開く
-                </ActButton>
-              </div>
-            )
-          })}
-        </details>
+        <p className={styles.note}>お店は「町」のタブで、自分のマスに開く（{SHOP_IDS.length}種から1軒）。人通りの多いマスほど客が来る。</p>
       )}
 
       <div className={styles.assetRow}>

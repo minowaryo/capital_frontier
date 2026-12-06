@@ -22,6 +22,10 @@ const FIELD: Partial<Record<EventId, OmenField>> = {
   trade_dispute: 'policy',
   aging_society: 'policy',
   pandemic: 'policy',
+  // Town events (rules §16.6): the station is a development at the edge of town, the store a shopping scene, the ore a mine.
+  new_station: 'housing',
+  big_store: 'consumer',
+  lumistone: 'energy',
 }
 
 /** Short alt text per field (the same pictures as scripts/images.json `omen-*`). */

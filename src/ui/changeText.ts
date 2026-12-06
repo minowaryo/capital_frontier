@@ -3,7 +3,7 @@ import { SHOPS } from '../data/possessions.ts'
 import { INDUSTRIES, JOBS, MILESTONES, SKILLS } from '../data/rules.ts'
 import type { Change, PillarChange, TownChange } from '../engine/changes.ts'
 import { DISTRICTS, TOWN_LAYOUT } from '../data/town.ts'
-import type { ModifierTarget } from '../engine/types.ts'
+import type { DistrictId, ModifierTarget } from '../engine/types.ts'
 import { signedCr } from './format.ts'
 import { PILLAR_NAME } from './pillarText.ts'
 
@@ -58,11 +58,10 @@ function chipOf(c: Change): ChangeChip {
 }
 
 /** 「住宅地」: tiles are named by district only; which tile is shown by highlighting it on the grid (rules §16.6). */
-export function tileName(tileId: number): string {
-  return DISTRICTS[TOWN_LAYOUT[tileId]].name
+export function tileName(tileId: number, layout: readonly DistrictId[] = TOWN_LAYOUT): string {
+  return DISTRICTS[layout[tileId]].name
 }
 
-/** 'shop' is named ahead of rules §16.5 (74) so this builds before and after it. */
 type Use = 'none' | 'live' | 'rent' | 'shop'
 
 /** 「住宅地に住み始めた」「住宅地を貸すのをやめた」: what a change of use did, in a verb. */
@@ -75,9 +74,9 @@ function useText(name: string, from: Use, to: Use): string {
 }
 
 /** Town changes of a single action (rules §16): bought, sold, put to another use, repaired. */
-export function townChips(changes: TownChange[]): ChangeChip[] {
+export function townChips(changes: TownChange[], layout?: readonly DistrictId[]): ChangeChip[] {
   return changes.map((c): ChangeChip => {
-    const name = tileName(c.tileId)
+    const name = tileName(c.tileId, layout)
     if (c.kind === 'tileDamage') return { text: c.delta < 0 ? `${name}を直した（傷み ${signed(c.delta)}）` : `${name} 傷み ${signed(c.delta)}`, tone: c.delta < 0 ? 'up' : 'down' }
     if (c.from === null) return { text: `${name}を買った`, tone: 'flat' }
     if (c.to === null) return { text: `${name}を売った`, tone: 'flat' }

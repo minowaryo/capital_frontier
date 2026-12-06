@@ -1,10 +1,13 @@
 import { useState } from 'react'
-import { DISTRICTS, MAX_TILES, TOWN_LAYOUT, TOWN_WIDTH } from '../data/town.ts'
-import { districtPrice, repairCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileValue } from '../engine/game.ts'
-import type { Action, DistrictId, GameState, OwnedTile, TownOp } from '../engine/types.ts'
+import { SHOP_IDS, SHOPS } from '../data/possessions.ts'
+import { SKILLS } from '../data/rules.ts'
+import { DISTRICTS, MAX_TILES, TOWN_WIDTH } from '../data/town.ts'
+import { districtPrice, repairCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileTraffic, tileValue } from '../engine/game.ts'
+import type { Action, DistrictId, GameState, OwnedTile, TownOp, TrafficBreakdown } from '../engine/types.ts'
 import { cr, cssVar } from './format.ts'
 import { ActButton, Badge, Card, Meter } from './parts.tsx'
 import { regionName } from './regions.ts'
+import { SHOP_PITCH, shopFitNow } from './shops.ts'
 import styles from './ui.module.css'
 
 interface Props {
@@ -15,9 +18,19 @@ interface Props {
 /** One character per district for the grid cells; the full name is in the legend and the detail. */
 const SHORT: Record<DistrictId, string> = { station: '駅', shops: '商', homes: '住', factory: '工', outskirts: '郊', vacant: '空' }
 const DISTRICT_ORDER: DistrictId[] = ['station', 'shops', 'homes', 'factory', 'outskirts', 'vacant']
-// 'shop' is named ahead of rules §16.5 (74) so this builds before and after it.
-const USE: Record<OwnedTile['use'] | 'shop', string> = { none: '持っている', live: '住んでいる', rent: '貸している', shop: '店を開いている' }
-const MARK: Record<OwnedTile['use'] | 'shop', string> = { none: '持', live: '家', rent: '貸', shop: '店' }
+const USE: Record<OwnedTile['use'], string> = { none: '持っている', live: '住んでいる', rent: '貸している', shop: '店を開いている' }
+const MARK: Record<OwnedTile['use'], string> = { none: '持', live: '家', rent: '貸', shop: '店' }
+
+const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`)
+
+/** 「人通り 95（駅前 80、隣：駅前 +10・工場 +5）」 (rules §16.5.3): why this tile is busy or quiet. */
+function trafficText(t: TrafficBreakdown): string {
+  const parts = [`${DISTRICTS[t.district].name} ${t.base}`]
+  if (t.event !== 0) parts.push(`町の出来事 ${signed(t.event)}`)
+  if (t.neighbors.length > 0) parts.push(`隣：${t.neighbors.map((n) => `${DISTRICTS[n.district].name} ${signed(n.amount)}`).join('・')}`)
+  if (t.pandemic) parts.push('感染症の間は ×0.7')
+  return `人通り ${t.total}（${parts.join('、')}）`
+}
 
 /** Column after which the river runs (between the shopping street and the station, rules §16.1). */
 const RIVER_AFTER_COLUMN = 2
@@ -28,13 +41,15 @@ const RIVER_AFTER_COLUMN = 2
  */
 export function TownPanel({ game, dispatch }: Props) {
   const tiles = game.player.tiles
-  const [selected, setSelected] = useState<number>(() => tiles.find((t) => t.use === 'live')?.tileId ?? tiles[0]?.tileId ?? TOWN_LAYOUT.indexOf('homes'))
+  // The layout is part of the world: a new station can turn a vacant lot into a station tile (rules §16.6).
+  const layout = game.world.town.layout
+  const [selected, setSelected] = useState<number>(() => tiles.find((t) => t.use === 'live')?.tileId ?? tiles[0]?.tileId ?? layout.indexOf('homes'))
   const own = (id: number) => tiles.find((t) => t.tileId === id) ?? null
 
   return (
     <Card title="町" aside={`${regionName(game.player.region)}の町。マスは${MAX_TILES}つまで持てる（今 ${tiles.length}）`}>
       <div className={styles.townGrid} role="grid" aria-label="町のマス目">
-        {TOWN_LAYOUT.map((district, id) => {
+        {layout.map((district, id) => {
           const col = id % TOWN_WIDTH
           const row = Math.floor(id / TOWN_WIDTH)
           const t = own(id)
@@ -91,10 +106,12 @@ export function TownPanel({ game, dispatch }: Props) {
 }
 
 function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId: number; tile: OwnedTile | null; dispatch: Props['dispatch'] }) {
-  const district = tileDistrict(tileId)
+  const district = tileDistrict(tileId, game)
   if (district === null) return null
   const def = DISTRICTS[district]
   const act = (op: TownOp): Action => ({ type: 'TOWN_ACTION', tileId, op })
+  const traffic = trafficText(tileTraffic(game, tileId))
+  const shop = game.player.shop
   return (
     <div className={styles.townDetail}>
       <div className={styles.townDetailHead}>
@@ -107,8 +124,13 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
         <>
           <p className={styles.jobReq}>
             {tile.boughtAge}歳で {cr(tile.price)} で買った。今の値段 {cr(tilePrice(game, tileId))}・評価額 {cr(tileValue(game, tile))}（売ると{' '}
-            {cr(tileSellValue(game, tile))}）。人通り {def.footfall}
+            {cr(tileSellValue(game, tile))}）。{traffic}
           </p>
+          {tile.use === 'shop' && shop ? (
+            <p className={styles.jobReq}>
+              {SHOPS[shop.shopId].name}（{shop.openedAge}歳で開店、評判 {shop.reputation.toFixed(1)}）。人通りが客足に効く。傷みが進むと評判の上限が下がる。売るとマスごと手放し、店も閉める
+            </p>
+          ) : null}
           {def.building ? (
             <div className={styles.townDamage}>
               <span className={styles.statLabel}>傷み</span>
@@ -135,6 +157,11 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
                 貸す
               </ActButton>
             ) : null}
+            {tile.use === 'shop' ? (
+              <ActButton game={game} action={act('close_shop')} dispatch={dispatch} variant="ghost" showReason>
+                店を閉める
+              </ActButton>
+            ) : null}
             {tile.damage > 0 ? (
               <ActButton game={game} action={act('repair')} dispatch={dispatch} variant="ghost" showReason>
                 直す
@@ -144,12 +171,19 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
               売る
             </ActButton>
           </div>
+          {tile.use === 'none' && def.building ? (
+            shop ? (
+              <p className={styles.note}>店は 1 軒まで（今は {SHOPS[shop.shopId].name}）。</p>
+            ) : (
+              <ShopChoices game={game} tileId={tileId} dispatch={dispatch} />
+            )
+          ) : null}
         </>
       ) : (
         <>
           <p className={styles.jobReq}>
-            今の値段 {cr(tilePrice(game, tileId))}・人通り {def.footfall}。
-            {def.building ? '買ったら住むか貸せる（古い建物なので傷み 20 から）。' : '建物がない。持っておくだけ。'}
+            今の値段 {cr(tilePrice(game, tileId))}・{traffic}。
+            {def.building ? '買ったら住む・貸す・店を開くができる（古い建物なので傷み 20 から）。' : '建物がない。持っておくだけ。'}
           </p>
           <div className={styles.townOps}>
             <ActButton game={game} action={act('buy')} dispatch={dispatch} variant="secondary" showReason>
@@ -159,5 +193,33 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
         </>
       )}
     </div>
+  )
+}
+
+/** Opening a shop on one's own tile (rules §16.5.1): the shop moved here from the possessions tab. */
+function ShopChoices({ game, tileId, dispatch }: { game: GameState; tileId: number; dispatch: Props['dispatch'] }) {
+  return (
+    <details className={styles.howto}>
+      <summary>このマスでお店を開く（{SHOP_IDS.length}種から1軒。開いたら「時間と仕事」で店の時間を決める）</summary>
+      {SHOP_IDS.map((id) => {
+        const def = SHOPS[id]
+        const fit = shopFitNow(game, id)
+        return (
+          <div key={id} className={styles.assetRow}>
+            <span>
+              <span className={styles.jobName}>{def.name}</span>
+              <span className={styles.jobReq}>
+                {SHOP_PITCH[id]}。{SKILLS[def.skill].name}が効く。年の固定費 {cr(def.fixedCostPerYear)}
+              </span>
+              <span className={`${styles.jobReq} ${styles[fit.tone]}`}>今の時代：{fit.text}</span>
+            </span>
+            <span className={styles.salary}>{cr(def.openingCost)}</span>
+            <ActButton game={game} action={{ type: 'TOWN_ACTION', tileId, op: 'shop', shopId: id }} dispatch={dispatch} variant="ghost" showReason>
+              開く
+            </ActButton>
+          </div>
+        )
+      })}
+    </details>
   )
 }

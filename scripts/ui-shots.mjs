@@ -129,10 +129,35 @@ function clickTab(cdp, name) {
   )
 }
 
-/** Open the first affordable shop and move 2 hours from work to it. Returns true when a shop opened. */
+/** Select the first town tile of this district that the player does not own yet (aria-label 「商店街 2行3列」). */
+function pickTile(cdp, district) {
+  return evaluate(
+    cdp,
+    `(() => {
+      const c = [...document.querySelectorAll('[role="gridcell"]')].find((x) => {
+        const label = x.getAttribute('aria-label') ?? ''
+        return label.startsWith(${JSON.stringify(district)} + ' ') && !label.includes('・')
+      })
+      if (!c) return false
+      c.click()
+      return true
+    })()`,
+  )
+}
+
+/**
+ * Buy a shopping-street tile and open the first affordable shop on it (rules §16.5.1), then move 2 hours
+ * from work to it. Returns true when a shop opened.
+ */
 async function openShop(cdp) {
   await wait(200)
-  await clickTab(cdp, '持ちもの')
+  await clickTab(cdp, '町')
+  const bought = (await pickTile(cdp, '商店街')) && (await click(cdp, 'で買う'))
+  if (!bought) {
+    await clickTab(cdp, '蓄え')
+    return false
+  }
+  await wait(200)
   await evaluate(cdp, `document.querySelectorAll('details').forEach((d) => { d.open = true })`)
   const opened = await click(cdp, '開く')
   if (!opened) {
@@ -192,7 +217,7 @@ async function settleDialog(cdp, vp) {
 const meetShot = new Set()
 
 async function shotMeeting(cdp, vp) {
-  if (vp && !meetShot.has(vp.name) && (await evaluate(cdp, `!!document.querySelector('[role="dialog"]')?.textContent.includes('交際を始める')`))) {
+  if (vp && !meetShot.has(vp.name) && (await evaluate(cdp, `!!document.querySelector('[role="dialog"]')?.textContent.includes('交際する')`))) {
     meetShot.add(vp.name)
     await wait(300)
     await viewShot(cdp, vp, '5-meet')
@@ -284,11 +309,20 @@ async function run(cdp, vp) {
   let tileBought = false
   for (let i = 0; i < 9; i++) {
     await advance(cdp, vp)
-    if (!shopOpen) shopOpen = await openShop(cdp)
+    if (!shopOpen) {
+      shopOpen = await openShop(cdp)
+      if (shopOpen) {
+        await clickTab(cdp, '町')
+        await scrollToTabs(cdp)
+        await wait(300)
+        await viewShot(cdp, vp, '3-shop')
+        await clickTab(cdp, '蓄え')
+      }
+    }
     // Buy a residential tile in town as soon as one is affordable, and live there (rules §16).
     if (!tileBought) {
       await clickTab(cdp, '町')
-      tileBought = await click(cdp, 'で買う')
+      tileBought = (await pickTile(cdp, '住宅地')) && (await click(cdp, 'で買う'))
       if (tileBought) {
         await wait(200)
         await click(cdp, '住む')

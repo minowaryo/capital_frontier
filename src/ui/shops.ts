@@ -1,7 +1,8 @@
+import { DISTRICTS } from '../data/town.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { ECONOMY, EVENTS, SHIFTS, TRENDS } from '../data/rules.ts'
 import { currentEras } from '../engine/game.ts'
-import type { EconomyState, EventId, GameState, ShiftId, ShopId, ShopReport, TrendId } from '../engine/types.ts'
+import type { EconomyState, EventId, GameState, ShiftId, ShopId, ShopReport, TrendId, DistrictId } from '../engine/types.ts'
 
 /** One line per shop kind (shops-and-ownables-catalog §4.3「ひとことで」). */
 export const SHOP_PITCH: Record<ShopId, string> = {
@@ -48,6 +49,8 @@ function factorName(source: ShopReport['flowFactors'][number]['source'], id: str
       return ECONOMY[id as EconomyState]?.name ?? '景気'
     case 'event':
       return EVENTS[id as EventId] ? `「${EVENTS[id as EventId].omen}」の結末` : '業種の出来事'
+    case 'traffic':
+      return `人通り（${DISTRICTS[id as DistrictId]?.name ?? '町'}）`
     default:
       // 'region' (rules §15.11) and any later source.
       return '住む地域'

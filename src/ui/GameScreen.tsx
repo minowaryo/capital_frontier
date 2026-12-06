@@ -255,7 +255,7 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
       ) : null}
       {report.town.tiles.map((t) => (
         <p key={t.tileId} className={styles.note}>
-          <Badge tone="neutral">町</Badge> {tileName(t.tileId)}：値段 {cr(t.priceBefore)} → {cr(t.priceAfter)}
+          <Badge tone="neutral">町</Badge> {tileName(t.tileId, game.world.town.layout)}：値段 {cr(t.priceBefore)} → {cr(t.priceAfter)}
           {t.damageAfter !== t.damageBefore ? `・傷み ${t.damageBefore} → ${t.damageAfter}` : ''}
           {t.rent > 0 ? `・家賃 ${cr(t.rent)}` : ''}
         </p>

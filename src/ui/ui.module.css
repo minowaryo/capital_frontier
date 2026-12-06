@@ -1354,10 +1354,14 @@
 }
 
 @media (max-width: 640px) {
-  /* Phones: face beside the words, so three people fit without a long scroll. */
+  /* Phones: one person per row, face beside the words, the button across the bottom (f1 review). */
+  .personCards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .personCard {
     display: grid;
-    grid-template-columns: 96px minmax(0, 1fr);
+    grid-template-columns: 80px minmax(0, 1fr);
     align-items: start;
   }
 

@@ -117,7 +117,7 @@ function PersonCard({ game, option, dispatch }: { game: GameState; option: Decis
         variant="primary"
         showReason={!option.available}
       >
-        交際を始める
+        交際する
       </ActButton>
     </div>
   )
