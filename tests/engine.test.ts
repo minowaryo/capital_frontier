@@ -7,6 +7,7 @@ import { LOTTERY_EXPECTED_RETURN, LOTTERY_PRIZES, SHOPS } from '../src/data/poss
 import { EVENTS, INDUSTRY_IDS, JOBS, ORIGINS, RANKS } from '../src/data/rules.ts'
 import { TOWN_LAYOUT } from '../src/data/town.ts'
 import {
+  annualLivingCost,
   annualSalary,
   applyAction,
   averageCost,
@@ -2709,6 +2710,177 @@ describe('幸せの4本柱（rules §17）', () => {
         for (const p of end.player.pillarHistory) {
           for (const v of Object.values(p)) expect(Number.isInteger(v) && v >= 0 && v <= 100).toBe(true)
         }
+      }
+    }
+  })
+})
+
+describe('株の運用方針（rules §18）', () => {
+  type W = Record<string, number>
+  const weights = (w: W): W => ({ tech: 0, energy: 0, construction: 0, consumer: 0, cash: 0, ...w })
+  const setPortfolio = (s: GameState, w: W) => act(s, { type: 'SET_PORTFOLIO', weights: weights(w) })
+  /** Trading fee at finance 2: max(0, 1% − 0.1% × 2) = 0.8% of the amount, floored (rules §7.1). */
+  const fee = (amount: number) => Math.floor((amount * 8) / 1000)
+  /** Investable money: stocks + max(0, cash − living cost × 3) (rules §18.1). */
+  const investableOf = (s: GameState) => stockValue(s) + Math.max(0, s.player.cash - annualLivingCost(s) * 3)
+
+  test('はじめは方針がなく（現金100%）、時間を進めても株は動かない', () => {
+    const s = createGame('portfolio-0')
+    expect(s.player.portfolio).toBeNull()
+    const n = advance(decide(s, 'passive'))
+    expect(n.player.holdings).toEqual(s.player.holdings)
+    expect(n.lastReport?.portfolio).toBeNull()
+  })
+
+  test('10%刻みでない・合計が100でない・業種が欠ける・知らない業種・負の割合は INVALID_WEIGHTS で、状態は変わらない', () => {
+    const s = calm('novaria', (x) => (x.player.cash = 10000))
+    const bad: W[] = [
+      weights({ tech: 55, cash: 45 }),
+      weights({ tech: 50, cash: 40 }),
+      { tech: 50, energy: 0, construction: 0, cash: 50 },
+      { ...weights({ tech: 50, cash: 50 }), gold: 0 },
+      weights({ tech: 110, cash: -10 }),
+      weights({ tech: 49.5, cash: 50.5 }),
+    ]
+    for (const w of bad) {
+      const r = applyAction(s, { type: 'SET_PORTFOLIO', weights: w })
+      expect(r.ok).toBe(false)
+      if (!r.ok) expect(r.error.code).toBe('INVALID_WEIGHTS')
+    }
+    expect(s.player.portfolio).toBeNull()
+  })
+
+  test('選択待ちの出来事がある間は方針を変えられない', () => {
+    const s = withEvent(calm('novaria', (x) => (x.player.cash = 10000)), 'illness')
+    expect(errorCode(s, { type: 'SET_PORTFOLIO', weights: weights({ tech: 100 }) })).toBe('DECISION_PENDING')
+  })
+
+  test('方針を出したその場で、運用に回す額×割合の株数まで手数料込みで買う（生活費3年分は手元に残す）', () => {
+    const s = calm('novaria', (x) => (x.player.cash = 10000))
+    const money = investableOf(s)
+    const p = s.world.prices
+    const qTech = Math.floor(Math.floor((money * 50) / 100) / p.tech)
+    const qEnergy = Math.floor(Math.floor((money * 30) / 100) / p.energy)
+    const n = setPortfolio(s, { tech: 50, energy: 30, cash: 20 })
+    expect(n.player.holdings).toEqual({ tech: qTech, energy: qEnergy, construction: 0, consumer: 0 })
+    const spent = p.tech * qTech + fee(p.tech * qTech) + p.energy * qEnergy + fee(p.energy * qEnergy)
+    expect(n.player.cash).toBe(10000 - spent)
+    expect(n.player.cash).toBeGreaterThanOrEqual(annualLivingCost(s) * 3)
+    expect(n.player.costBasis.tech).toBe(p.tech * qTech)
+    expect(n.player.portfolio).toEqual(weights({ tech: 50, energy: 30, cash: 20 }))
+  })
+
+  test('売りを先に行い、その代金で買う：備えしか現金がなくても乗り換えられる', () => {
+    const s = calm('novaria', (x) => {
+      x.player.holdings.tech = 100
+      x.player.costBasis.tech = 100 * x.world.prices.tech
+      x.player.cash = 0
+    })
+    const p = s.world.prices
+    const money = investableOf(s) // stocks only: cash is below the reserve
+    expect(money).toBe(100 * p.tech)
+    const n = setPortfolio(s, { energy: 100 })
+    expect(n.player.holdings.tech).toBe(0)
+    expect(n.player.costBasis.tech).toBe(0)
+    const afterSell = 100 * p.tech - fee(100 * p.tech)
+    // The target is floor(money / price), but the sale's fee leaves less: buy what the cash covers with its fee.
+    let q = Math.floor(money / p.energy)
+    while (q > 0 && p.energy * q + fee(p.energy * q) > afterSell) q--
+    expect(n.player.holdings.energy).toBe(q)
+    expect(n.player.cash).toBe(afterSell - p.energy * q - fee(p.energy * q))
+    expect(n.player.cash).toBeGreaterThanOrEqual(0)
+  })
+
+  test('現金がマイナスのときは、方針で減らす分だけ売り、買わない', () => {
+    const s = calm('novaria', (x) => {
+      x.player.holdings.tech = 100
+      x.player.costBasis.tech = 100 * x.world.prices.tech
+      x.player.cash = -1000000
+    })
+    const p = s.world.prices
+    const n = setPortfolio(s, { tech: 50, energy: 50 })
+    const keep = Math.floor(Math.floor((100 * p.tech * 50) / 100) / p.tech)
+    expect(n.player.holdings).toEqual({ tech: keep, energy: 0, construction: 0, consumer: 0 })
+    const sold = (100 - keep) * p.tech
+    expect(n.player.cash).toBe(-1000000 + sold - fee(sold))
+  })
+
+  test('方針を決めた後は1株ずつの売買（BUY_STOCK・SELL_STOCK）は DEPRECATED', () => {
+    const s = calm('novaria', (x) => (x.player.cash = 10000))
+    expect(errorCode(s, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1 })).toBeNull()
+    const n = setPortfolio(s, { cash: 100 })
+    expect(errorCode(n, { type: 'BUY_STOCK', industryId: 'tech', quantity: 1 })).toBe('DEPRECATED')
+    expect(errorCode(n, { type: 'SELL_STOCK', industryId: 'tech', quantity: 1 })).toBe('DEPRECATED')
+  })
+
+  test('時間進行の最後に、その回の価格・収支の後の額で整え、ターン結果に売買と手数料を出す', () => {
+    const s = setPortfolio(calm('novaria', (x) => (x.player.cash = 20000)), { tech: 60, consumer: 40 })
+    const without = structuredClone(s)
+    without.player.portfolio = null
+    // Rebalancing is the last step and draws no random number: the turn is otherwise the same.
+    const b = advance(without)
+    const a = advance(s)
+    expect(b.lastReport?.portfolio).toBeNull()
+    const money = investableOf(b)
+    const p = b.world.prices
+    const target = {
+      tech: Math.floor(Math.floor((money * 60) / 100) / p.tech),
+      consumer: Math.floor(Math.floor((money * 40) / 100) / p.consumer),
+    }
+    expect(a.player.holdings.tech).toBe(target.tech)
+    expect(a.player.holdings.consumer).toBe(target.consumer)
+    const trades = (['tech', 'consumer'] as const)
+      .map((id) => ({ industryId: id, quantity: target[id] - b.player.holdings[id] }))
+      .filter((t) => t.quantity !== 0)
+      // Sells come first in the report too.
+      .sort((x, y) => Math.sign(x.quantity) - Math.sign(y.quantity))
+      .map((t) => ({ ...t, fee: fee(Math.abs(t.quantity) * p[t.industryId]) }))
+    expect(a.lastReport?.portfolio?.trades).toEqual(trades)
+    const fees = trades.reduce((sum, t) => sum + t.fee, 0)
+    expect(a.lastReport?.portfolio?.fee).toBe(fees)
+    const flow = trades.reduce((sum, t) => sum - t.quantity * p[t.industryId], 0)
+    expect(a.player.cash).toBe(b.player.cash + flow - fees)
+  })
+
+  test('方針をどう決めても、世界の出来事と株価の系列は変わらない', () => {
+    const start = createGame('portfolio-world')
+    const techAll = (s: GameState) => (s.player.portfolio ? s : setPortfolio(s, { tech: 100 }))
+    let turn = 0
+    const switching = (s: GameState) => setPortfolio(s, turn++ % 2 ? { energy: 50, cash: 50 } : { consumer: 30, construction: 70 })
+    expect(worldTrace(start, techAll)).toEqual(worldTrace(start))
+    expect(worldTrace(start, switching)).toEqual(worldTrace(start))
+  })
+
+  test('同じシード・同じ方針なら同じ結果になる', () => {
+    const perTurn = (s: GameState) => setPortfolio(s, { tech: 40, energy: 20, cash: 40 })
+    const x = playToEnd(createGame('portfolio-same'), perTurn)
+    const y = playToEnd(createGame('portfolio-same'), perTurn)
+    expect(y).toEqual(x)
+  })
+
+  test('どんな方針でも、整えで現金が0未満にならず、保有数は0以上の整数', () => {
+    const rng = new Rng(1818)
+    const keys = ['tech', 'energy', 'construction', 'consumer', 'cash']
+    const randomWeights = (): W => {
+      const w = weights({})
+      for (let i = 0; i < 10; i++) w[keys[Math.floor(rng.next() * keys.length)]] += 10
+      return w
+    }
+    for (const seed of seeds.slice(0, 15)) {
+      let s = createGame(seed)
+      while (!s.finished) {
+        s = decide(s, 'active')
+        const before = s.player.cash
+        s = act(s, { type: 'SET_PORTFOLIO', weights: randomWeights() })
+        if (before >= 0) expect(s.player.cash).toBeGreaterThanOrEqual(0)
+        s = advance(s)
+        const report = s.lastReport?.portfolio
+        if (report && report.trades.some((t) => t.quantity > 0)) expect(s.player.cash).toBeGreaterThanOrEqual(0)
+        for (const id of INDUSTRY_IDS) {
+          expect(Number.isInteger(s.player.holdings[id])).toBe(true)
+          expect(s.player.holdings[id]).toBeGreaterThanOrEqual(0)
+        }
+        expect(Number.isInteger(s.player.cash)).toBe(true)
       }
     }
   })

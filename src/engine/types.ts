@@ -77,6 +77,15 @@ export type LifeEventId =
   | 'mega_hit'
   | 'burnout'
 export type LifeEventSize = 'small' | 'big' | 'mega'
+/** What a portfolio splits money into: the four industries and cash (rules §18). */
+export type PortfolioKey = IndustryId | 'cash'
+/** Percent per key, each a multiple of 10, summing to 100. */
+export type PortfolioWeights = Record<PortfolioKey, number>
+/** One rebalance: shares bought (+) or sold (−) per industry, with the fees (rules §18.2). */
+export interface RebalanceReport {
+  trades: { industryId: IndustryId; quantity: number; fee: number }[]
+  fee: number
+}
 /** The three pillars kept as values; money is the fourth (rules §17). */
 export type PillarId = 'health' | 'purpose' | 'bonds'
 /** Each pillar 0–100, an integer. */
@@ -248,6 +257,8 @@ export interface TurnReport {
   shop: ShopReport | null
   /** Rent received and each owned tile's change (rules §16.4.2). */
   town: { rent: number; tiles: TileReport[] }
+  /** The rebalance at the end of the turn, or null without a portfolio policy (rules §18.2). */
+  portfolio: RebalanceReport | null
   /** The pillars before and after the turn's drift, with each step and its reason (rules §17.2). */
   pillars: { before: Pillars; after: Pillars; steps: PillarStep[] }
   lottery: { stake: number; payout: number; prize: string | null } | null
@@ -482,6 +493,11 @@ export interface PlayerState {
   dividendsReceived: Holdings
   /** Tiles owned, at most MAX_TILES (rules §16.3). */
   tiles: OwnedTile[]
+  /**
+   * The portfolio policy (rules §18), or null before the first SET_PORTFOLIO: null holds no stocks unless
+   * the deprecated BUY_STOCK bought some, and is shown as 100% cash.
+   */
+  portfolio: PortfolioWeights | null
   /** Health, purpose and bonds now (rules §17). */
   pillars: Pillars
   /** The pillars at 20 and after each time advance, for the life averages (rules §17.5). */
@@ -556,8 +572,11 @@ export interface GameState {
 }
 
 export type Action =
+  /** @deprecated refused once a portfolio is set (rules §18); goes away with the old market screen. */
   | { type: 'BUY_STOCK'; industryId: string; quantity: number }
+  /** @deprecated refused once a portfolio is set (rules §18). */
   | { type: 'SELL_STOCK'; industryId: string; quantity: number }
+  | { type: 'SET_PORTFOLIO'; weights: Record<string, number> }
   | {
       type: 'SET_PLAN'
       plan: { work: number; study: number; network: number; side: number; shop?: number; studyFocus: string }
@@ -595,6 +614,7 @@ export type ErrorCode =
   | 'OPTION_UNAVAILABLE'
   | 'DECISION_PENDING'
   | 'DEPRECATED'
+  | 'INVALID_WEIGHTS'
   | 'SHOP_LOCKED'
   | 'UNKNOWN_ASSET'
   | 'ASSET_LIMIT'

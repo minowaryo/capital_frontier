@@ -183,6 +183,9 @@ import type {
   LinkOrigin,
   MilestoneId,
   OwnedTile,
+  PortfolioKey,
+  PortfolioWeights,
+  RebalanceReport,
   PillarId,
   PillarStep,
   ModifierTarget,
@@ -743,6 +746,7 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
       costBasis: { tech: 0, energy: 0, construction: 0, consumer: 0 },
       dividendsReceived: { tech: 0, energy: 0, construction: 0, consumer: 0 },
       tiles: [],
+      portfolio: null,
       pillars: { ...PILLAR_START },
       pillarHistory: [{ ...PILLAR_START }],
       pcTurnsLeft: 0,
@@ -822,9 +826,13 @@ export function applyAction(state: GameState, action: Action): ActionResult {
 
   switch (action.type) {
     case 'BUY_STOCK':
+      if (state.player.portfolio) return fail('DEPRECATED', '株は運用方針で整えます')
       return buyStock(state, action.industryId, action.quantity)
     case 'SELL_STOCK':
+      if (state.player.portfolio) return fail('DEPRECATED', '株は運用方針で整えます')
       return sellStock(state, action.industryId, action.quantity)
+    case 'SET_PORTFOLIO':
+      return setPortfolio(state, action.weights)
     case 'SET_PLAN':
       return setPlan(state, action.plan)
     case 'BUY_ASSET':
@@ -861,6 +869,85 @@ function buyStock(state: GameState, industryId: string, quantity: number): Actio
   next.player.holdings[industryId] += quantity
   next.player.costBasis[industryId] += state.world.prices[industryId] * quantity
   return { ok: true, state: next }
+}
+
+// --- portfolio (rules §18) ---
+
+const PORTFOLIO_KEYS: readonly PortfolioKey[] = [...INDUSTRY_IDS, 'cash']
+/** Weights step in percent (rules §18.1). */
+const PORTFOLIO_STEP = 10
+
+/** The weights if they are a valid portfolio: the five keys only, multiples of 10 from 0 to 100, summing to 100. */
+function parseWeights(raw: Record<string, number>): PortfolioWeights | null {
+  const keys = Object.keys(raw)
+  if (keys.length !== PORTFOLIO_KEYS.length || !PORTFOLIO_KEYS.every((k) => keys.includes(k))) return null
+  const valid = PORTFOLIO_KEYS.every((k) => {
+    const v = raw[k]
+    return Number.isInteger(v) && v >= 0 && v <= 100 && v % PORTFOLIO_STEP === 0
+  })
+  if (!valid || PORTFOLIO_KEYS.reduce((sum, k) => sum + raw[k], 0) !== 100) return null
+  return Object.fromEntries(PORTFOLIO_KEYS.map((k) => [k, raw[k]])) as PortfolioWeights
+}
+
+/** Sets the portfolio policy and rebalances at once (rules §18.1). */
+function setPortfolio(state: GameState, raw: Record<string, number>): ActionResult {
+  if (state.player.decision) return fail('DECISION_PENDING', '先に人生の選択をしてください')
+  const weights = parseWeights(raw)
+  if (!weights) return fail('INVALID_WEIGHTS', '割合は4業種と現金を10%刻みで、合計100%にしてください')
+  const next = structuredClone(state)
+  next.player.portfolio = weights
+  rebalance(next)
+  return { ok: true, state: next }
+}
+
+/** Money the policy works with: stocks + cash above three years of living cost (rules §18.1). */
+export function investable(state: GameState): number {
+  return stockValue(state) + Math.max(0, state.player.cash - annualLivingCost(state) * YEARS_PER_TURN)
+}
+
+/** Shares per industry the policy aims at now: floor(floor(investable × weight) / price) (rules §18.2). */
+export function portfolioTargets(state: GameState, weights: PortfolioWeights): Holdings {
+  const money = investable(state)
+  return Object.fromEntries(
+    INDUSTRY_IDS.map((id) => [id, Math.floor(Math.floor((money * weights[id]) / 100) / state.world.prices[id])]),
+  ) as Holdings
+}
+
+/**
+ * Trades toward the policy: sells first, then buys that fit the cash with the fee (none while in debt).
+ * The cash never goes below 0 by buying. Mutates `state` (rules §18.2).
+ */
+function rebalance(state: GameState): RebalanceReport {
+  const p = state.player
+  const report: RebalanceReport = { trades: [], fee: 0 }
+  if (!p.portfolio) return report
+  const targets = portfolioTargets(state, p.portfolio)
+  const prices = state.world.prices
+  for (const id of INDUSTRY_IDS) {
+    const quantity = p.holdings[id] - targets[id]
+    if (quantity <= 0) continue
+    const fee = tradeFee(state, id, quantity)
+    p.costBasis[id] -= Math.floor((p.costBasis[id] * quantity) / p.holdings[id])
+    p.holdings[id] -= quantity
+    p.cash += prices[id] * quantity - fee
+    report.trades.push({ industryId: id, quantity: -quantity, fee })
+    report.fee += fee
+  }
+  for (const id of INDUSTRY_IDS) {
+    if (p.cash < 0) break
+    let quantity = targets[id] - p.holdings[id]
+    while (quantity > 0 && prices[id] * quantity + tradeFee(state, id, quantity) > p.cash) {
+      quantity = Math.min(quantity - 1, Math.floor(p.cash / (prices[id] * (1 + tradeFeeRate(state)))))
+    }
+    if (quantity <= 0) continue
+    const fee = tradeFee(state, id, quantity)
+    p.cash -= prices[id] * quantity + fee
+    p.holdings[id] += quantity
+    p.costBasis[id] += prices[id] * quantity
+    report.trades.push({ industryId: id, quantity, fee })
+    report.fee += fee
+  }
+  return report
 }
 
 function sellStock(state: GameState, industryId: string, quantity: number): ActionResult {
@@ -1776,6 +1863,9 @@ function advanceTime(state: GameState): GameState {
     next.lifeLog.push({ kind: 'self', age: toAge, text: '80歳で人生の幕を閉じた' })
   }
 
+  // Last of step 10: trade toward the portfolio policy at the new prices (rules §18.2).
+  const portfolioReport = player.portfolio ? rebalance(next) : null
+
   next.worldRng = rng.state
   next.personalRng = personal.state
   next.news = news
@@ -1797,6 +1887,7 @@ function advanceTime(state: GameState): GameState {
     partnerIncome,
     shop: shopReport,
     town: { rent, tiles: tileReports },
+    portfolio: portfolioReport,
     pillars: { before: pillarsBefore, after: { ...player.pillars }, steps: pillarSteps },
     lottery,
     investment,
