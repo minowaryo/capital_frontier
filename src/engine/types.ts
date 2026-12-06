@@ -332,6 +332,8 @@ export interface DecisionOption {
   available: boolean
   /** Target job for job-related options. */
   jobId?: JobId
+  /** The person met, for each candidate of a meeting (rules §19.2). */
+  personId?: PersonId
 }
 
 /** A life choice that blocks ADVANCE_TIME until resolved (rules §10.3). */
@@ -401,12 +403,34 @@ export interface OwnedShop {
   reputation: number
 }
 
+/** A person who can become the partner (rules §19.2, src/data/people.ts). */
+export type PersonId =
+  | 'sou'
+  | 'towa'
+  | 'rena'
+  | 'yuuri'
+  | 'saku'
+  | 'kanae'
+  | 'gen'
+  | 'ayame'
+  | 'kaito'
+  | 'sena'
+  | 'nobu'
+  | 'mio'
+export type Gender = 'man' | 'woman'
+/** What a partner values; shapes their income, the events and the pillars (rules §19.3). */
+export type PartnerType = 'local' | 'venture' | 'steady'
+/** Who the player wants to meet, chosen at the start of a life (rules §19.1). */
+export type PartnerPreference = 'men' | 'women' | 'any'
+
 export interface Partner {
   status: 'dating' | 'living'
   /** Age at which the current status started. */
   since: number
   /** Partner's annual income while living together (fixed when moving in). */
   income: number
+  personId: PersonId
+  type: PartnerType
 }
 
 /** A startup stake waiting for its result (possessions spec §7.4). `roll` is hidden from the UI. */
@@ -511,6 +535,10 @@ export interface PlayerState {
   pcTurnsLeft: number
   shop: OwnedShop | null
   partner: Partner | null
+  /** Fixed at the start of the life (rules §19.1). */
+  partnerPreference: PartnerPreference
+  /** Everyone the player has dated; they are not met again (rules §19.2). */
+  pastPartners: PersonId[]
   modifiers: Modifier[]
   investment: Investment | null
   /** Lottery stake bought this turn (0 = none). */
@@ -594,7 +622,8 @@ export type Action =
   | { type: 'LIFE_ACTION'; actionId: string; option?: string }
   | { type: 'CHANGE_JOB'; jobId: string }
   /** `jobId` picks the job when accepting an offer with several options. */
-  | { type: 'RESOLVE_DECISION'; optionId: string; jobId?: string }
+  /** `jobId` picks among offers, `personId` among the people of a meeting. */
+  | { type: 'RESOLVE_DECISION'; optionId: string; jobId?: string; personId?: string }
   /** @deprecated returns DEPRECATED since 0.02. */
   | { type: 'TRAIN_SKILL'; skillId: string }
   | { type: 'ADVANCE_TIME' }

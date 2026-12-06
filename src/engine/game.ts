@@ -145,8 +145,6 @@ import {
   LOTTERY_PRIZES,
   LOTTERY_STAKES,
   MEGA_EVENT_SHARE,
-  PARTNER_INCOME_MAX,
-  PARTNER_INCOME_MIN,
   PARTNER_LIVING_MULTIPLIER,
   PARTNER_PENSION_PER_YEAR,
   PC_PRICE,
@@ -161,6 +159,7 @@ import {
   STARTUP_OUTCOMES,
   STARTUP_TURNS,
 } from '../data/possessions.ts'
+import { PARTNER_TYPE_IDS, PARTNER_TYPES, PEOPLE, PERSON_IDS } from '../data/people.ts'
 import { hashSeed, Rng } from './rng.ts'
 import type {
   Action,
@@ -185,6 +184,9 @@ import type {
   LinkOrigin,
   MilestoneId,
   OwnedTile,
+  PartnerPreference,
+  PartnerType,
+  PersonId,
   PortfolioKey,
   PortfolioWeights,
   RebalanceReport,
@@ -681,7 +683,12 @@ export function lifeScores(state: GameState) {
  * Creates a new life. The world stream (nation, economy, events, eras, prices) comes from `seed`;
  * the personal stream (birth, abilities, layoffs, offers) from `personalSeed` (rules §10).
  */
-export function createGame(seed: string, personalSeed: string = seed): GameState {
+/** Choices made before the life starts: they draw no random number (rules §19.1). */
+export interface GameOptions {
+  partnerPreference?: PartnerPreference
+}
+
+export function createGame(seed: string, personalSeed: string = seed, options: GameOptions = {}): GameState {
   const worldRng = new Rng(hashSeed(`${seed}:world`))
   const personalRng = new Rng(hashSeed(`${personalSeed}:personal`))
 
@@ -745,6 +752,8 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
       pcTurnsLeft: 0,
       shop: null,
       partner: null,
+      partnerPreference: options.partnerPreference ?? 'any',
+      pastPartners: [],
       modifiers: [],
       investment: null,
       lotteryStake: 0,
@@ -836,7 +845,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
     case 'CHANGE_JOB':
       return changeJob(state, action.jobId)
     case 'RESOLVE_DECISION':
-      return resolveDecision(state, action.optionId, action.jobId)
+      return resolveDecision(state, action.optionId, action.jobId, action.personId)
     case 'TRAIN_SKILL':
       return fail('DEPRECATED', '学習は「時間の配分」で行います')
     case 'ADVANCE_TIME':
@@ -1218,15 +1227,31 @@ function changeJob(state: GameState, jobId: string): ActionResult {
   return { ok: true, state: next }
 }
 
-function resolveDecision(state: GameState, optionId: string, jobId: string | undefined): ActionResult {
+function resolveDecision(
+  state: GameState,
+  optionId: string,
+  jobId: string | undefined,
+  personId: string | undefined,
+): ActionResult {
   const decision = state.player.decision
   if (!decision) return fail('NO_DECISION', '選ぶべきことはありません')
   const matches = decision.options.filter((o) => o.id === optionId)
   if (matches.length === 0) return fail('UNKNOWN_OPTION', '存在しない選択肢です')
-  const option = jobId === undefined ? (matches.length === 1 ? matches[0] : null) : matches.find((o) => o.jobId === jobId)
-  if (!option) return fail('UNKNOWN_OPTION', jobId === undefined ? '移る職を選んでください' : 'その職は選べません')
+  // Offers can list several jobs and a meeting several people under one option id.
+  const option =
+    jobId !== undefined
+      ? matches.find((o) => o.jobId === jobId)
+      : personId !== undefined
+        ? matches.find((o) => o.personId === personId)
+        : matches.length === 1
+          ? matches[0]
+          : null
+  if (!option) {
+    if (matches.some((o) => o.personId)) return fail('UNKNOWN_OPTION', personId === undefined ? '会う人を選んでください' : 'その人は候補にいません')
+    return fail('UNKNOWN_OPTION', jobId === undefined ? '移る職を選んでください' : 'その職は選べません')
+  }
   if (!option.available) return fail('OPTION_UNAVAILABLE', 'その選択肢は条件を満たしていません')
-  if (decision.kind === 'event') return resolveLifeEvent(state, decision, optionId)
+  if (decision.kind === 'event') return resolveLifeEvent(state, decision, optionId, option.personId ?? null)
 
   const next = structuredClone(state)
   const p = next.player
@@ -1281,6 +1306,7 @@ function eventContext(state: GameState): EventContext {
     hasShop: p.shop !== null,
     partner: p.partner,
     partnerTurns: p.partner ? Math.floor((state.age - p.partner.since) / YEARS_PER_TURN) : 0,
+    meetCandidates: PARTNER_TYPE_IDS.filter((t) => meetPool(p, t).length > 0).length,
     investing: p.investment !== null,
     homePrice: districtPrice(state, 'homes'),
     annualSalary: isCompanyJob(p.jobId) && !isRetired(state.age) ? salaryAt(state, p.jobId, p.rank) : 0,
@@ -1302,7 +1328,12 @@ function choiceCost(effect: EventEffect, x: number): number {
   }
 }
 
-function resolveLifeEvent(state: GameState, decision: PendingDecision, optionId: string): ActionResult {
+function resolveLifeEvent(
+  state: GameState,
+  decision: PendingDecision,
+  optionId: string,
+  personId: PersonId | null,
+): ActionResult {
   const eventId = decision.eventId!
   const def = LIFE_EVENTS[eventId]
   const effects = def.options.find((o) => o.id === optionId)!.effects
@@ -1316,7 +1347,9 @@ function resolveLifeEvent(state: GameState, decision: PendingDecision, optionId:
   const p = next.player
   const age = state.age
   const text = LIFE_EVENT_TEXT[eventId]
-  next.lifeLog.push({ kind: 'self', age, text: `${text.title}：${text.options[optionId]?.label ?? optionId}` })
+  const label = text.options[optionId]?.label ?? optionId
+  // A meeting names the person chosen (rules §19.3).
+  next.lifeLog.push({ kind: 'self', age, text: `${text.title}：${label}${personId ? `（${PEOPLE[personId].name}）` : ''}` })
   const entry = p.lifeEvents.findLast((e) => e.eventId === eventId && e.optionId === null)
   if (entry) entry.optionId = optionId
   const flag = OPTION_FLAGS[`${eventId}:${optionId}`]
@@ -1326,7 +1359,7 @@ function resolveLifeEvent(state: GameState, decision: PendingDecision, optionId:
   const focus = decision.studyFocus ?? p.plan.studyFocus
   for (const e of effects) {
     const scaled = e.kind === 'cash' && e.amount < 0 ? { ...e, amount: floorAmount(e.amount * costs) } : e
-    const outcome = applyEventEffect(next, scaled, x, p.eventRoll ?? 0, focus)
+    const outcome = applyEventEffect(next, scaled, x, p.eventRoll ?? 0, focus, personId)
     if (outcome) {
       if (entry) entry.outcome = outcome
       const line = text.outcomes?.[outcome](x)
@@ -1351,6 +1384,7 @@ function applyEventEffect(
   x: number,
   hiddenRoll: number,
   focus: SkillId,
+  personId: PersonId | null,
 ): 'win' | 'lose' | null {
   const p = state.player
   const age = state.age
@@ -1384,9 +1418,14 @@ function applyEventEffect(
     case 'partner':
       if (e.status === 'none') {
         p.partner = null
-      } else {
-        p.partner = { status: e.status, since: age, income: e.status === 'living' ? x : 0 }
-        if (e.status === 'living') raiseFlag(state, 'partnered', null)
+      } else if (e.status === 'dating') {
+        // Dating starts with the person chosen in the meeting (rules §19.2).
+        if (!personId) break
+        p.partner = { status: 'dating', since: age, income: 0, personId, type: PEOPLE[personId].type }
+        p.pastPartners.push(personId)
+      } else if (p.partner) {
+        p.partner = { ...p.partner, status: 'living', since: age, income: x }
+        raiseFlag(state, 'partnered', null)
       }
       break
     case 'buyHomeX': {
@@ -1694,10 +1733,11 @@ function advanceTime(state: GameState): GameState {
     propose = { success }
     if (success) {
       // The partner's income comes from the same roll, uniform within the success range.
+      // The range is the partner type's (rules §19.3).
       const u = rolls.propose / chance
-      const income =
-        Math.floor((PARTNER_INCOME_MIN + u * (PARTNER_INCOME_MAX - PARTNER_INCOME_MIN)) / 10) * 10
-      player.partner = { status: 'living', since: toAge, income }
+      const { incomeMin, incomeMax } = PARTNER_TYPES[player.partner.type]
+      const income = Math.floor((incomeMin + u * (incomeMax - incomeMin)) / 10) * 10
+      player.partner = { ...player.partner, status: 'living', since: toAge, income }
       raiseFlag(next, 'partnered', null, toAge)
       // The line 出会い → 交際 → 一緒に暮らす ends at the proposal (rules §15.12, backlog F-2).
       const origin = linkOrigin(player, 'met')
@@ -2069,6 +2109,8 @@ export function lifeEventWeight(state: GameState, eventId: LifeEventId): number 
   }
   if (p.pillars.bonds >= BONDS_HIGH && BONDS_HIGH_EVENTS.includes(eventId)) w *= BONDS_HIGH_WEIGHT
   if (p.pillars.bonds < BONDS_LOW && eventId === 'meet') w *= BONDS_LOW_MEET_WEIGHT
+  // The partner's type, while dating or living together (rules §19.3).
+  if (p.partner) w *= PARTNER_TYPES[p.partner.type].eventWeights[eventId] ?? 1
   return w
 }
 
@@ -2107,6 +2149,9 @@ function pillarDrift(state: GameState, plan: Plan, age: number, promoted: boolea
     livingTogether: p.partner?.status === 'living',
     dating: p.partner?.status === 'dating',
     networkTime: plan.network >= NETWORK_TIME_HOURS,
+    partnerLocal: p.partner?.type === 'local',
+    partnerVenture: p.partner?.type === 'venture',
+    partnerSteady: p.partner?.type === 'steady',
   }
   const steps: PillarStep[] = []
   for (const row of PILLAR_DRIFT) {
@@ -2194,16 +2239,56 @@ export function lifeEventDecision(
 ): PendingDecision & { eventId: LifeEventId } {
   const def = LIFE_EVENTS[eventId]
   const ctx = eventContext(state)
+  const p = state.player
+  // A meeting offers people instead of a single 'date' option; it has no amount, so its roll picks them (rules §19.2).
+  const options =
+    eventId === 'meet'
+      ? [
+          ...meetCandidates(state, amountRoll).map((personId) => ({ id: 'date', available: true, personId })),
+          ...def.options.filter((o) => o.id !== 'date').map((o) => ({ id: o.id, available: o.requires ? o.requires(ctx) : true })),
+        ]
+      : def.options.map((o) => ({ id: o.id, available: o.requires ? o.requires(ctx) : true }))
+  let costs = eventId === 'illness' && p.checkupTurnsLeft > 0 ? CHECKUP_ILLNESS_COST : 1
+  if (eventId === 'illness' && p.partner) costs *= PARTNER_TYPES[p.partner.type].illnessCost
   return {
     kind: 'event',
-    jobId: state.player.jobId,
+    jobId: p.jobId,
     eventId,
     amount: def.amount ? def.amount(ctx, amountRoll) : 0,
-    studyFocus: state.player.plan.studyFocus,
-    options: def.options.map((o) => ({ id: o.id, available: o.requires ? o.requires(ctx) : true })),
-    ...(eventId === 'illness' && state.player.checkupTurnsLeft > 0 ? { costMultiplier: CHECKUP_ILLNESS_COST } : {}),
+    studyFocus: p.plan.studyFocus,
+    options,
+    ...(costs !== 1 ? { costMultiplier: costs } : {}),
     links: eventLinks(state, eventId),
   }
+}
+
+/** People of a partner type the player could meet: the preferred gender, never dated before (rules §19.2). */
+function meetPool(player: PlayerState, type: PartnerType): PersonId[] {
+  const pref = player.partnerPreference
+  return PERSON_IDS.filter(
+    (id) =>
+      PEOPLE[id].type === type &&
+      (pref === 'any' || PEOPLE[id].gender === (pref === 'men' ? 'man' : 'woman')) &&
+      !player.pastPartners.includes(id),
+  )
+}
+
+/**
+ * The people a meeting offers: one per partner type that has anyone left, in type order. One roll in [0, 1)
+ * picks all of them: each pick takes the roll's leading digit in base (pool size) and passes on the rest (rules §19.2).
+ */
+export function meetCandidates(state: GameState, roll: number): PersonId[] {
+  const out: PersonId[] = []
+  let r = roll
+  for (const type of PARTNER_TYPE_IDS) {
+    const pool = meetPool(state.player, type)
+    if (pool.length === 0) continue
+    const scaled = r * pool.length
+    const i = Math.min(pool.length - 1, Math.floor(scaled))
+    out.push(pool[i])
+    r = scaled - i
+  }
+  return out
 }
 
 /** 3-year cash difference between the given flows and the same turn with no era at all. */

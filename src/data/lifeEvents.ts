@@ -1,5 +1,5 @@
 // Life event mechanics (possessions spec §7.5). Wording lives in lifeEventText.ts.
-import { PARTNER_INCOME_MAX, PARTNER_INCOME_MIN } from './possessions.ts'
+import { PARTNER_TYPES } from './people.ts'
 import { HOME_DEAL_RATE, MAX_TILES } from './town.ts'
 import { PURPOSE_LOW } from './pillars.ts'
 import type { LifeEventId, LifeEventSize, ModifierTarget, Partner, PillarId, Pillars, Plan, ShopId, Skills } from '../engine/types.ts'
@@ -21,6 +21,8 @@ export interface EventContext {
   partner: Partner | null
   /** Time advances since the partner status started. */
   partnerTurns: number
+  /** People a meeting could offer now (rules §19.2): none means no meeting. */
+  meetCandidates: number
   investing: boolean
   /** Price of a residential tile (rules §16.3). */
   homePrice: number
@@ -43,7 +45,7 @@ export type EventEffect =
   | { kind: 'modifier'; target: ModifierTarget; multiplier: number; turns: number }
   /** Raises the study-focus skill (capped at 10). */
   | { kind: 'skillUp'; amount: number }
-  /** 'living' uses X as the partner's income. */
+  /** 'dating' starts with the person chosen in the meeting; 'living' uses X as the partner's income. */
   | { kind: 'partner'; status: 'dating' | 'living' | 'none' }
   /** Pay X and own a home. */
   | { kind: 'buyHomeX' }
@@ -96,7 +98,7 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
   meet: {
     size: 'small',
     tone: 'good',
-    condition: (c) => c.partner === null && c.age < 60,
+    condition: (c) => c.partner === null && c.age < 60 && c.meetCandidates > 0,
     options: [
       { id: 'date', effects: [{ kind: 'partner', status: 'dating' }, { kind: 'pillar', pillar: 'bonds', amount: 5 }] },
       { id: 'friends', effects: [{ kind: 'network', amount: 3 }] },
@@ -279,7 +281,11 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     size: 'big',
     tone: 'good',
     condition: (c) => c.partner?.status === 'dating' && c.partnerTurns >= 1,
-    amount: range(PARTNER_INCOME_MIN, PARTNER_INCOME_MAX),
+    // The partner's income by their type (rules §19.3).
+    amount: (c, roll) => {
+      const t = PARTNER_TYPES[c.partner?.type ?? 'local']
+      return range(t.incomeMin, t.incomeMax)(c, roll)
+    },
     options: [
       { id: 'live', effects: [{ kind: 'partner', status: 'living' }, { kind: 'pillar', pillar: 'bonds', amount: 10 }] },
       { id: 'stay', effects: [] },

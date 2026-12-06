@@ -28,6 +28,9 @@ export type DriftWhen =
   | 'livingTogether'
   | 'dating'
   | 'networkTime'
+  | 'partnerLocal'
+  | 'partnerVenture'
+  | 'partnerSteady'
   | 'otherwise'
 
 export interface DriftRow {
@@ -44,6 +47,8 @@ export const PILLAR_DRIFT: readonly DriftRow[] = [
   { pillar: 'health', when: 'exercising', amount: 3 },
   { pillar: 'health', when: 'livesFactory', amount: -2 },
   { pillar: 'health', when: 'livesQuiet', amount: 1 },
+  // Dating or living with a partner of each type (rules §19.3).
+  { pillar: 'health', when: 'partnerSteady', amount: 2 },
   // Routine wears purpose down every turn (rules §17.2, v4).
   { pillar: 'purpose', when: 'always', amount: -2 },
   { pillar: 'purpose', when: 'learning', amount: 3 },
@@ -52,9 +57,11 @@ export const PILLAR_DRIFT: readonly DriftRow[] = [
   { pillar: 'purpose', when: 'unemployed', amount: -6 },
   { pillar: 'purpose', when: 'overworkNoPromotion', amount: -3 },
   { pillar: 'purpose', when: 'retiredIdle', amount: -3 },
+  { pillar: 'purpose', when: 'partnerVenture', amount: 2 },
   { pillar: 'bonds', when: 'livingTogether', amount: 5 },
   { pillar: 'bonds', when: 'dating', amount: 2 },
   { pillar: 'bonds', when: 'networkTime', amount: 2 },
+  { pillar: 'bonds', when: 'partnerLocal', amount: 2 },
   { pillar: 'bonds', when: 'overwork', amount: -4 },
   { pillar: 'bonds', when: 'otherwise', amount: -2 },
 ]

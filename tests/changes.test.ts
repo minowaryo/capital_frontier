@@ -39,7 +39,7 @@ describe('選んだ結果の差分（P3-6）', () => {
   })
 
   test('一緒に暮らすと、パートナーの変化・立った印・達成が差分になる', () => {
-    const before = withEvent(base((s) => (s.player.partner = { status: 'dating', since: 26, income: 0 })), 'move_in')
+    const before = withEvent(base((s) => (s.player.partner = { status: 'dating', since: 26, income: 0, personId: 'sou', type: 'local' })), 'move_in')
     const changes = stateChanges(before, choose(before, 'live'))
     expect(changes).toContainEqual({ kind: 'partner', from: 'dating', to: 'living' })
     expect(changes).toContainEqual({ kind: 'flag', flag: 'partnered' })

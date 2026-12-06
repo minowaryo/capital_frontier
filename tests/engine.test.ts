@@ -5,6 +5,7 @@ import { LINK_BODY_TEXT } from '../src/data/linkText.ts'
 import { LINE_ONLY_LINKS, LINK_WEIGHTS } from '../src/data/links.ts'
 import { LOTTERY_EXPECTED_RETURN, LOTTERY_PRIZES, SHOPS } from '../src/data/possessions.ts'
 import { EVENTS, INDUSTRY_IDS, JOBS, ORIGINS, RANKS } from '../src/data/rules.ts'
+import { PEOPLE, PERSON_IDS } from '../src/data/people.ts'
 import { TOWN_LAYOUT } from '../src/data/town.ts'
 import {
   annualLivingCost,
@@ -25,6 +26,7 @@ import {
   activeFlags,
   investmentView,
   lifeEventDecision,
+  meetCandidates,
   lifeLinks,
   moveCost,
   offerChance,
@@ -39,7 +41,7 @@ import {
   unrealizedPnl,
 } from '../src/engine/game.ts'
 import { Rng } from '../src/engine/rng.ts'
-import type { Action, EventRecord, GameState, LifeEventId, NationId } from '../src/engine/types.ts'
+import type { Action, EventRecord, GameState, LifeEventId, NationId, PersonId } from '../src/engine/types.ts'
 
 function act(state: GameState, action: Action): GameState {
   const result = applyAction(state, action)
@@ -72,7 +74,7 @@ function decideOnce(s: GameState, style: 'passive' | 'active'): GameState {
     // Life events list the bold choice first and the cautious one last (lifeEvents.ts).
     const options = d.options.filter((o) => o.available)
     for (const o of style === 'active' ? options : [...options].reverse()) {
-      const r = applyAction(s, { type: 'RESOLVE_DECISION', optionId: o.id })
+      const r = applyAction(s, { type: 'RESOLVE_DECISION', optionId: o.id, personId: o.personId })
       if (r.ok) return r.state
     }
     throw new Error(`no option could be chosen for ${d.eventId}`)
@@ -1221,7 +1223,9 @@ function withEvent(s: GameState, eventId: LifeEventId, amountRoll = 0.5, hiddenR
   return x
 }
 
-const choose = (s: GameState, optionId: string) => act(s, { type: 'RESOLVE_DECISION', optionId })
+/** Resolves the pending decision; in a meeting, 'date' goes with the first person offered. */
+const choose = (s: GameState, optionId: string) =>
+  act(s, { type: 'RESOLVE_DECISION', optionId, personId: s.player.decision?.options.find((o) => o.id === optionId)?.personId })
 
 describe('持ち時間の店の区分（rules §15.1）', () => {
   test('店を持っていないと店の時間は使えず、省略すると0になる', () => {
@@ -1538,7 +1542,9 @@ describe('人生の出来事（rules §15.7）', () => {
     expect(dating.player.partner).toMatchObject({ status: 'dating' })
     const s = withEvent(dating, 'move_in', 0.4)
     const x = s.player.decision!.amount!
-    expect(x).toBe(Math.floor((150 + 0.4 * 250) / 10) * 10)
+    // The first person offered is of the local type: 150–300 (rules §19.3)
+    expect(dating.player.partner?.type).toBe('local')
+    expect(x).toBe(Math.floor((150 + 0.4 * 150) / 10) * 10)
     const living = choose(s, 'live')
     const next = advance(living)
     expect(next.lastReport!.partnerIncome).toBe(x * 3)
@@ -1607,7 +1613,7 @@ describe('人生の出来事（rules §15.7）', () => {
     s = act(s, { type: 'BUY_ASSET', assetId: 'diner' })
     s = act(s, { type: 'SET_PLAN', plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
     s.player.shop!.reputation = 2
-    s.player.partner = { status: 'living', since: 20, income: 200 }
+    s.player.partner = { status: 'living', since: 20, income: 200, personId: 'sou', type: 'local' }
     const ids = advance(s).milestones.map((m) => m.id)
     expect(ids).toEqual(expect.arrayContaining(['home_owner', 'shop_fame', 'partner']))
   })
@@ -1745,7 +1751,7 @@ describe('自分から選ぶ人生の行動（rules §15.11）', () => {
       else expect(['big', 'mega']).toContain(LIFE_EVENTS[d.eventId!].size)
     }
     expect(meets).toBeGreaterThan(60)
-    const dating = calm('novaria', (x) => (x.player.partner = { status: 'dating', since: 20, income: 0 }))
+    const dating = calm('novaria', (x) => (x.player.partner = { status: 'dating', since: 20, income: 0, personId: 'sou', type: 'local' }))
     expect(errorCode(dating, lifeAction('seek_partner'))).toBe('ACTION_UNAVAILABLE')
     expect(errorCode(calm('novaria', (x) => (x.age = 60)), lifeAction('seek_partner'))).toBe('ACTION_UNAVAILABLE')
   })
@@ -1753,15 +1759,22 @@ describe('自分から選ぶ人生の行動（rules §15.11）', () => {
   test('一緒に暮らそうと言う：交際1ターン以上で300、成功率は min(95%, 60% + 5%×対人)', () => {
     expect(proposeChance({ finance: 1, tech: 1, social: 2 })).toBeCloseTo(0.7)
     expect(proposeChance({ finance: 1, tech: 1, social: 10 })).toBeCloseTo(0.95)
-    const fresh = calm('novaria', (x) => (x.player.partner = { status: 'dating', since: 20, income: 0 }))
+    const fresh = calm('novaria', (x) => (x.player.partner = { status: 'dating', since: 20, income: 0, personId: 'sou', type: 'local' }))
     expect(errorCode(fresh, lifeAction('propose'))).toBe('ACTION_UNAVAILABLE')
     let wins = 0
     const n = 400
+    // The income range is the partner type's (rules §19.3).
+    const kinds = [
+      { personId: 'sou', type: 'local', min: 150, max: 300 },
+      { personId: 'rena', type: 'venture', min: 100, max: 500 },
+      { personId: 'saku', type: 'steady', min: 250, max: 350 },
+    ] as const
     for (let i = 0; i < n; i++) {
+      const kind = kinds[i % 3]
       const s = calm('novaria', (x) => {
         x.age = 26
         x.player.cash = 1000
-        x.player.partner = { status: 'dating', since: 23, income: 0 }
+        x.player.partner = { status: 'dating', since: 23, income: 0, personId: kind.personId, type: kind.type }
         x.personalRng = new Rng(i * 7349 + 11).state
       })
       const asked = act(s, lifeAction('propose'))
@@ -1772,9 +1785,10 @@ describe('自分から選ぶ人生の行動（rules §15.11）', () => {
         wins++
         const p = next.player.partner!
         expect(p.status).toBe('living')
+        expect(p).toMatchObject({ personId: kind.personId, type: kind.type })
         expect(p.income % 10).toBe(0)
-        expect(p.income).toBeGreaterThanOrEqual(150)
-        expect(p.income).toBeLessThanOrEqual(400)
+        expect(p.income).toBeGreaterThanOrEqual(kind.min)
+        expect(p.income).toBeLessThanOrEqual(kind.max)
       } else {
         // Refused: still dating; proposing waits one turn
         expect(next.player.partner!.status).toBe('dating')
@@ -1937,7 +1951,7 @@ describe('つながり：旗と線（rules §15.12）', () => {
     const base = calm('novaria', (x) => (x.age = 50))
     expect(lifeEventWeight(choose(withEvent(base, 'care'), 'self'), 'inherit')).toBe(2)
     expect(withEvent(base, 'care').player.decision!.options.find((o) => o.id === 'share')!.available).toBe(false)
-    const living = calm('novaria', (x) => ((x.age = 50), (x.player.partner = { status: 'living', since: 30, income: 200 })))
+    const living = calm('novaria', (x) => ((x.age = 50), (x.player.partner = { status: 'living', since: 30, income: 200, personId: 'sou', type: 'local' })))
     expect(withEvent(living, 'care').player.decision!.options.find((o) => o.id === 'share')!.available).toBe(true)
   })
 
@@ -1956,7 +1970,7 @@ describe('つながり：旗と線（rules §15.12）', () => {
   })
 
   test('一緒に暮らしていると引っ越しの費用が1.5倍', () => {
-    const s = calm('novaria', (x) => ((x.player.cash = 5000), (x.player.partner = { status: 'living', since: 20, income: 200 })))
+    const s = calm('novaria', (x) => ((x.player.cash = 5000), (x.player.partner = { status: 'living', since: 20, income: 200, personId: 'sou', type: 'local' })))
     expect(moveCost(s)).toBe(450)
     expect(act(s, lifeAction('move', 'city')).player.cash).toBe(4550)
   })
@@ -2113,7 +2127,7 @@ describe('Fable §15 レビューの再発防止', () => {
           ]
           if (s.player.decision) {
             const o = pick(s.player.decision.options)
-            candidates.push({ type: 'RESOLVE_DECISION', optionId: o.id, jobId: o.jobId })
+            candidates.push({ type: 'RESOLVE_DECISION', optionId: o.id, jobId: o.jobId, personId: o.personId })
           }
           const frozen = deepFreeze(structuredClone(s))
           const r = applyAction(frozen, pick(candidates))
@@ -2229,7 +2243,7 @@ describe('出会いと健診の線（rules §15.12、F-2）', () => {
       x.age = 38
       x.player.cash = 2000
       x.player.turnsSinceBigEvent = 20
-      x.player.partner = { status: 'dating', since: 35, income: 0 }
+      x.player.partner = { status: 'dating', since: 35, income: 0, personId: 'sou', type: 'local' }
       x.player.lifeEvents = [entry('meet', 23, 'date'), entry('move_in', 26, 'part'), entry('meet', 35, 'date')]
       x.player.flags = [{ id: 'met', age: 23, eventId: 'meet' }]
     })
@@ -2355,7 +2369,7 @@ describe('達成の年齢（f1 C-6）', () => {
   test('一緒に暮らし始めた達成は、選んだ時点の年齢で記録され、時間を進めても変わらない', () => {
     const s = calm('novaria', (x) => {
       x.age = 50
-      x.player.partner = { status: 'dating', since: 44, income: 0 }
+      x.player.partner = { status: 'dating', since: 44, income: 0, personId: 'sou', type: 'local' }
     })
     const lived = choose(withEvent(s, 'move_in'), 'live')
     expect(lived.milestones).toContainEqual({ id: 'partner', age: 50 })
@@ -2558,13 +2572,14 @@ describe('幸せの4本柱（rules §17）', () => {
     expect(n.player.pillarHistory.at(-1)).toEqual(r.after)
   })
 
-  test('学び・交際・人と過ごす時間：やりがい −2 +3、つながり +2 +2。何もなければ やりがい −2・つながり −2', () => {
-    const n = turn((x) => (x.player.partner = { status: 'dating', since: 20, income: 0 }), plan(6, 2, 2))
+  test('学び・交際・人と過ごす時間：やりがい −2 +3、つながり +2 +2、地元の相手で +2。何もなければ やりがい −2・つながり −2', () => {
+    const n = turn((x) => (x.player.partner = { status: 'dating', since: 20, income: 0, personId: 'sou', type: 'local' }), plan(6, 2, 2))
     expect(n.lastReport!.pillars.steps).toEqual([
       { pillar: 'purpose', amount: -2, reason: 'always' },
       { pillar: 'purpose', amount: 3, reason: 'learning' },
       { pillar: 'bonds', amount: 2, reason: 'dating' },
       { pillar: 'bonds', amount: 2, reason: 'networkTime' },
+      { pillar: 'bonds', amount: 2, reason: 'partnerLocal' },
     ])
     expect(turn(() => {}, plan(8, 1, 1)).lastReport!.pillars.steps).toEqual([
       { pillar: 'purpose', amount: -2, reason: 'always' },
@@ -2622,7 +2637,7 @@ describe('幸せの4本柱（rules §17）', () => {
       const s = withEvent(
         calm('novaria', (x) => {
           x.player.cash = 5000
-          x.player.partner = { status: 'dating', since: 14, income: 0 }
+          x.player.partner = { status: 'dating', since: 14, income: 0, personId: 'sou', type: 'local' }
           x.player.shop = { shopId: 'diner', openedAge: 20, reputation: 1 }
         }),
         eventId,
@@ -2936,5 +2951,164 @@ describe('株の運用方針（rules §18）', () => {
         expect(Number.isInteger(s.player.cash)).toBe(true)
       }
     }
+  })
+})
+
+describe('出会いを「人を選ぶ」形にする（rules §19）', () => {
+  /** The meeting in front of the player, with the given roll picking the people. */
+  const meeting = (patch: (s: GameState) => void = () => {}, roll = 0.5) => withEvent(calm('novaria', patch), 'meet', roll)
+  const people = (s: GameState) => s.player.decision!.options.filter((o) => o.personId).map((o) => o.personId!)
+  const date = (s: GameState, personId: string) => act(s, { type: 'RESOLVE_DECISION', optionId: 'date', personId })
+  const rolls = Array.from({ length: 50 }, (_, i) => (i + 0.5) / 50)
+
+  test('好みは既定で「こだわらない」。好みを変えても国・生まれ・能力・乱数は同じ', () => {
+    const base = createGame('pref-1')
+    expect(base.player.partnerPreference).toBe('any')
+    for (const partnerPreference of ['men', 'women', 'any'] as const) {
+      const s = createGame('pref-1', 'pref-1', { partnerPreference })
+      expect(s.player.partnerPreference).toBe(partnerPreference)
+      expect({ ...s, player: { ...s.player, partnerPreference: 'any' } }).toEqual(base)
+    }
+  })
+
+  test('候補は型ごとに1人ずつ、地元・挑戦・安定の順に3人。「今は誰とも」も選べる', () => {
+    for (const roll of rolls) {
+      const s = meeting(() => {}, roll)
+      expect(people(s).map((id) => PEOPLE[id].type)).toEqual(['local', 'venture', 'steady'])
+      expect(s.player.decision!.options.at(-1)).toEqual({ id: 'friends', available: true })
+    }
+  })
+
+  test('好みが男性・女性なら候補はその性別だけ。こだわらないなら両方が出る', () => {
+    for (const [pref, gender] of [['men', 'man'], ['women', 'woman']] as const) {
+      for (const roll of rolls) {
+        const s = meeting((x) => (x.player.partnerPreference = pref), roll)
+        expect(people(s)).toHaveLength(3)
+        for (const id of people(s)) expect(PEOPLE[id].gender).toBe(gender)
+      }
+    }
+    const genders = new Set(rolls.flatMap((roll) => people(meeting(() => {}, roll)).map((id) => PEOPLE[id].gender)))
+    expect(genders).toEqual(new Set(['man', 'woman']))
+    // Every person of the preferred gender can be offered.
+    const offered = new Set(rolls.flatMap((roll) => people(meeting(() => {}, roll))))
+    expect(offered).toEqual(new Set(PERSON_IDS))
+  })
+
+  test('人を選ぶと交際が始まり、相手の名前と型が残り、その人は二度と候補に出ない', () => {
+    const s = meeting((x) => (x.age = 26))
+    const [, venture] = people(s)
+    const n = date(s, venture)
+    expect(n.player.partner).toMatchObject({ status: 'dating', since: 26, personId: venture, type: 'venture' })
+    expect(n.player.pastPartners).toEqual([venture])
+    expect(n.player.pillars.bonds - s.player.pillars.bonds).toBe(5)
+    expect(n.lifeLog.at(-1)!.text).toContain(PEOPLE[venture].name)
+    const parted = structuredClone(n)
+    parted.player.partner = null
+    for (const roll of rolls) expect(people(withEvent(parted, 'meet', roll))).not.toContain(venture)
+  })
+
+  test('会う人を指定しない・候補にいない人は UNKNOWN_OPTION。「今は誰とも」は人脈 +3', () => {
+    const s = meeting((x) => (x.player.partnerPreference = 'men'))
+    expect(errorCode(s, { type: 'RESOLVE_DECISION', optionId: 'date' })).toBe('UNKNOWN_OPTION')
+    expect(errorCode(s, { type: 'RESOLVE_DECISION', optionId: 'date', personId: 'rena' })).toBe('UNKNOWN_OPTION')
+    expect(errorCode(s, { type: 'RESOLVE_DECISION', optionId: 'date', personId: 'nobody' })).toBe('UNKNOWN_OPTION')
+    const friends = choose(s, 'friends')
+    expect(friends.player.partner).toBeNull()
+    expect(friends.player.network - s.player.network).toBe(3)
+  })
+
+  test('ある型に出せる人がいなければその型は出ず、誰もいなければ出会いは起きない', () => {
+    const noLocalMen = meeting((x) => {
+      x.player.partnerPreference = 'men'
+      x.player.pastPartners = ['sou', 'gen']
+    })
+    expect(people(noLocalMen).map((id) => PEOPLE[id].type)).toEqual(['venture', 'steady'])
+    // Seeking a partner makes the event a meeting whenever one can happen (rules §15.11).
+    const seek = (pastPartners: PersonId[]) => {
+      let met = 0
+      for (let i = 0; i < 20; i++) {
+        const s = calm('novaria', (x) => {
+          x.player.cash = 500
+          x.player.partnerPreference = 'women'
+          x.player.pastPartners = pastPartners
+          x.personalRng = new Rng(i * 104729 + 3).state
+        })
+        const n = advance(act(s, lifeAction('seek_partner')))
+        if (n.player.decision?.eventId === 'meet') met++
+      }
+      return met
+    }
+    expect(seek(['towa', 'ayame'])).toBeGreaterThan(0)
+    expect(seek(['towa', 'ayame', 'rena', 'sena', 'kanae', 'mio'])).toBe(0)
+  })
+
+  test('候補は「金額」の乱数1つで決まる：同じ乱数なら同じ3人', () => {
+    const s = calm('novaria')
+    for (const roll of rolls) expect(meetCandidates(s, roll)).toEqual(people(withEvent(s, 'meet', roll)))
+    expect(new Set(rolls.map((roll) => meetCandidates(s, roll).join())).size).toBeGreaterThan(8)
+  })
+
+  test('一緒に暮らすときの相手の年収は型の幅（地元150〜300、挑戦100〜500、安定250〜350）', () => {
+    const ranges = { local: [150, 300], venture: [100, 500], steady: [250, 350] } as const
+    for (const [type, personId] of [['local', 'towa'], ['venture', 'yuuri'], ['steady', 'nobu']] as const) {
+      const s = withEvent(
+        calm('novaria', (x) => (x.player.partner = { status: 'dating', since: 14, income: 0, personId, type })),
+        'move_in',
+        0.5,
+      )
+      const [min, max] = ranges[type]
+      expect(s.player.decision!.amount).toBe(Math.floor((min + 0.5 * (max - min)) / 10) * 10)
+      expect(choose(s, 'live').player.partner).toMatchObject({ status: 'living', personId, type, income: s.player.decision!.amount })
+    }
+  })
+
+  test('型の効き：出来事の重み（地元 店・家 ×1.5、挑戦 出資 ×1.5・大当たり ×1.2、安定 病気 ×0.8）と入院の費用 ×0.8', () => {
+    const base = calm('novaria')
+    const withPartner = (personId: PersonId) =>
+      calm('novaria', (x) => (x.player.partner = { status: 'living', since: 14, income: 200, personId, type: PEOPLE[personId].type }))
+    const ratio = (s: GameState, id: LifeEventId) => lifeEventWeight(s, id) / lifeEventWeight(base, id)
+    const local = withPartner('ayame')
+    expect([ratio(local, 'shop_offer'), ratio(local, 'home_deal'), ratio(local, 'illness')]).toEqual([1.5, 1.5, 1])
+    const venture = withPartner('kaito')
+    expect([ratio(venture, 'startup_invite'), ratio(venture, 'mega_hit'), ratio(venture, 'side_hit')]).toEqual([1.5, 1.2, 1.2])
+    const steady = withPartner('mio')
+    expect(ratio(steady, 'illness')).toBeCloseTo(0.8)
+    expect(withEvent(steady, 'illness').player.decision!.costMultiplier).toBeCloseTo(0.8)
+    expect(withEvent(base, 'illness').player.decision!.costMultiplier).toBeUndefined()
+    steady.player.checkupTurnsLeft = 1
+    expect(withEvent(steady, 'illness').player.decision!.costMultiplier).toBeCloseTo(0.4)
+  })
+
+  test('型の効き：交際中・一緒に暮らす間、毎ターン 地元はつながり・挑戦はやりがい・安定は健康 +2', () => {
+    const expected = { local: ['bonds', 'partnerLocal'], venture: ['purpose', 'partnerVenture'], steady: ['health', 'partnerSteady'] } as const
+    for (const personId of ['sou', 'rena', 'saku'] as const) {
+      const type = PEOPLE[personId].type
+      const n = advance(calm('novaria', (x) => (x.player.partner = { status: 'dating', since: 20, income: 0, personId, type })))
+      const [pillar, reason] = expected[type]
+      expect(n.lastReport!.pillars.steps).toContainEqual({ pillar, amount: 2, reason })
+      expect(n.lastReport!.pillars.steps.filter((x) => x.reason.startsWith('partner'))).toHaveLength(1)
+    }
+    expect(advance(calm('novaria')).lastReport!.pillars.steps.some((x) => x.reason.startsWith('partner'))).toBe(false)
+  })
+
+  test('誰を選んでも、世界の系列と個人用乱数の回数は変わらない', () => {
+    const start = createGame('people-world', 'people-world', { partnerPreference: 'women' })
+    const pickLast = (s: GameState) => {
+      const d = s.player.decision
+      if (d?.eventId !== 'meet') return s
+      const ids = d.options.filter((o) => o.personId)
+      return ids.length ? act(s, { type: 'RESOLVE_DECISION', optionId: 'date', personId: ids.at(-1)!.personId }) : s
+    }
+    const seekAndPick = (s: GameState) => {
+      const n = pickLast(s)
+      const r = applyAction(n, lifeAction('seek_partner'))
+      return r.ok ? r.state : n
+    }
+    expect(worldTrace(start, seekAndPick)).toEqual(worldTrace(start))
+    // The personal stream is drawn 8 times every turn, whoever is chosen.
+    const s = withEvent(calm('novaria'), 'meet')
+    const [a, b] = people(s)
+    expect(advance(date(s, a)).personalRng).toBe(advance(date(s, b)).personalRng)
+    expect(advance(date(s, a)).personalRng).toBe(advance(choose(s, 'friends')).personalRng)
   })
 })
