@@ -6,14 +6,22 @@ import styles from './ui.module.css'
 const SHOW_MS = 4000
 
 /**
- * 「ポン」: right after a choice or a purchase, what it changed pops up above the bottom bar
- * (backlog P3-6, playtest #3 「一つひとつの選択の結果がポンと分からない」). Time advances use the report instead.
+ * 「ポン」: right after a choice or a purchase, what it changed pops up (backlog P3-6, playtest #3
+ * 「一つひとつの選択の結果がポンと分からない」). Time advances use the report instead.
+ * It never stands in the way: the next touch or key anywhere puts it away (town review: it hid the buy button).
  */
 export function ChangeToast({ chips, id }: { chips: ChangeChip[]; id: number }) {
   const [hiddenId, setHiddenId] = useState<number | null>(null)
   useEffect(() => {
-    const t = window.setTimeout(() => setHiddenId(id), SHOW_MS)
-    return () => window.clearTimeout(t)
+    const hide = () => setHiddenId(id)
+    const t = window.setTimeout(hide, SHOW_MS)
+    window.addEventListener('pointerdown', hide)
+    window.addEventListener('keydown', hide)
+    return () => {
+      window.clearTimeout(t)
+      window.removeEventListener('pointerdown', hide)
+      window.removeEventListener('keydown', hide)
+    }
   }, [id])
   if (chips.length === 0 || hiddenId === id) return null
   return (

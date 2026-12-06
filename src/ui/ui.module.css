@@ -1333,6 +1333,26 @@
   }
 }
 
+@media (max-width: 959px) {
+  /* The acting buttons sit low on phones; show the pop-up under the top bar instead. */
+  .changeToast {
+    top: calc(var(--topbar-h-sp, 120px) + var(--sp-2));
+    bottom: auto;
+    animation-name: changeDrop;
+  }
+}
+
+@keyframes changeDrop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .changeToast {
     animation: none;
@@ -1425,7 +1445,7 @@
   background: color-mix(in srgb, var(--c-d-factory) 40%, var(--c-surface));
 }
 .d_outskirts {
-  background: color-mix(in srgb, var(--c-d-outskirts) 30%, var(--c-surface));
+  background: color-mix(in srgb, var(--c-d-outskirts) 34%, var(--c-surface));
 }
 .d_vacant {
   background: var(--c-surface-2);
@@ -1451,6 +1471,26 @@
   color: var(--c-on-accent);
   font-size: var(--fs-xs);
   font-weight: var(--fw-bold);
+}
+
+/* Always-visible colour key under the grid: one line (wraps on phones). */
+.townLegend {
+  list-style: none;
+  margin: 0 auto var(--sp-3);
+  padding: 0;
+  max-width: 440px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-1) var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--c-ink-2);
+}
+
+.townLegend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .townSwatch {

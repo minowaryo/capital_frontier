@@ -2,7 +2,7 @@ import { FLAG_TEXT } from '../data/linkText.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { INDUSTRIES, JOBS, MILESTONES, SKILLS } from '../data/rules.ts'
 import type { Change, TownChange } from '../engine/changes.ts'
-import { DISTRICTS, TOWN_LAYOUT, TOWN_WIDTH } from '../data/town.ts'
+import { DISTRICTS, TOWN_LAYOUT } from '../data/town.ts'
 import type { ModifierTarget } from '../engine/types.ts'
 import { signedCr } from './format.ts'
 
@@ -56,19 +56,27 @@ function chipOf(c: Change): ChangeChip {
   }
 }
 
-const USE_TEXT: Record<'none' | 'live' | 'rent', string> = { none: '持つだけ', live: '住む', rent: '貸す' }
-
-/** 「駅前（1行4列）」 */
+/** 「住宅地」: tiles are named by district only; which tile is shown by highlighting it on the grid (rules §16.6). */
 export function tileName(tileId: number): string {
-  return `${DISTRICTS[TOWN_LAYOUT[tileId]].name}（${Math.floor(tileId / TOWN_WIDTH) + 1}行${(tileId % TOWN_WIDTH) + 1}列）`
+  return DISTRICTS[TOWN_LAYOUT[tileId]].name
+}
+
+type Use = 'none' | 'live' | 'rent'
+
+/** 「住宅地に住み始めた」「住宅地を貸すのをやめた」: what a change of use did, in a verb. */
+function useText(name: string, from: Use, to: Use): string {
+  if (to === 'live') return `${name}に住み始めた`
+  if (to === 'rent') return `${name}を貸し始めた`
+  return from === 'rent' ? `${name}を貸すのをやめた` : `${name}に住むのをやめた`
 }
 
 /** Town changes of a single action (rules §16): bought, sold, put to another use, repaired. */
 export function townChips(changes: TownChange[]): ChangeChip[] {
   return changes.map((c): ChangeChip => {
-    if (c.kind === 'tileDamage') return { text: `${tileName(c.tileId)} 傷み ${signed(c.delta)}`, tone: c.delta < 0 ? 'up' : 'down' }
-    if (c.from === null) return { text: `${tileName(c.tileId)}を買った`, tone: 'flat' }
-    if (c.to === null) return { text: `${tileName(c.tileId)}を売った`, tone: 'flat' }
-    return { text: `${tileName(c.tileId)}：${USE_TEXT[c.to]}`, tone: 'flat' }
+    const name = tileName(c.tileId)
+    if (c.kind === 'tileDamage') return { text: c.delta < 0 ? `${name}を直した（傷み ${signed(c.delta)}）` : `${name} 傷み ${signed(c.delta)}`, tone: c.delta < 0 ? 'up' : 'down' }
+    if (c.from === null) return { text: `${name}を買った`, tone: 'flat' }
+    if (c.to === null) return { text: `${name}を売った`, tone: 'flat' }
+    return { text: useText(name, c.from, c.to), tone: 'flat' }
   })
 }

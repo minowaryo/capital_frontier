@@ -107,6 +107,13 @@ const SHORT_REASON: Partial<Record<ErrorCode, string>> = {
   SAME_REGION: '今の地域',
 }
 
+/** 「現金不足・あと2,151万Cr」: how far off the goal is gives a reason to save (Fable review of the town). */
+function shortReason(code: ErrorCode, message: string): string {
+  const short = SHORT_REASON[code] ?? message
+  const left = code === 'INSUFFICIENT_CASH' ? /あと[^）)]+/.exec(message) : null
+  return left ? `${short}・${left[0]}` : short
+}
+
 /**
  * ActButton: a button for one engine action. It asks the engine whether the action would
  * be accepted (applyAction is pure), disables itself when not, and says why.
@@ -128,7 +135,7 @@ export function ActButton({
 }) {
   const result = applyAction(game, action)
   const reason = result.ok ? null : result.error.message
-  const short = result.ok ? null : (SHORT_REASON[result.error.code] ?? result.error.message)
+  const short = result.ok ? null : shortReason(result.error.code, result.error.message)
   return (
     <span className={styles.actWrap}>
       <button

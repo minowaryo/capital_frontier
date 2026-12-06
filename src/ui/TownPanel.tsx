@@ -55,6 +55,15 @@ export function TownPanel({ game, dispatch }: Props) {
         <span className={styles.townRiver} aria-hidden="true" />
       </div>
 
+      <ul className={styles.townLegend} aria-label="区画の色">
+        {DISTRICT_ORDER.map((d) => (
+          <li key={d}>
+            <span className={`${styles.townSwatch} ${styles[`d_${d}`]}`} aria-hidden="true" />
+            {DISTRICTS[d].name}
+          </li>
+        ))}
+      </ul>
+
       <TileDetail game={game} tileId={selected} tile={own(selected)} dispatch={dispatch} />
 
       <details className={styles.howto}>
@@ -84,13 +93,11 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
   if (district === null) return null
   const def = DISTRICTS[district]
   const act = (op: TownOp): Action => ({ type: 'TOWN_ACTION', tileId, op })
-  const row = Math.floor(tileId / TOWN_WIDTH) + 1
-  const col = (tileId % TOWN_WIDTH) + 1
   return (
     <div className={styles.townDetail}>
       <div className={styles.townDetailHead}>
         <span className={styles.jobName}>
-          {def.name}（{row}行{col}列）
+          {def.name}
         </span>
         {tile ? <Badge tone="accent">{USE[tile.use]}</Badge> : null}
       </div>
