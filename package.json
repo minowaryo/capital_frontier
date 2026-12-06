@@ -19,7 +19,8 @@
     "check:head": "node scripts/check-head.mjs",
     "images": "node scripts/gen-images.mjs",
     "images:sheet": "node scripts/contact-sheet.mjs",
-    "shots": "node scripts/ui-shots.mjs"
+    "shots": "node scripts/ui-shots.mjs",
+    "measure:decisions": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/measure-decisions.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
