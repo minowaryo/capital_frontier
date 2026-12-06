@@ -356,12 +356,6 @@ export interface Modifier {
   turnsLeft: number
 }
 
-/** @deprecated the tile the player lives in (rules §16.4); kept in step with `tiles` until the town screen replaces it. */
-export interface OwnedHome {
-  boughtAge: number
-  price: number
-}
-
 /** A tile of the town the player owns (rules §16). */
 export interface OwnedTile {
   /** Index in TOWN_LAYOUT: row × 6 + column. */
@@ -486,8 +480,6 @@ export interface PlayerState {
   costBasis: Holdings
   /** Lifetime dividends received per industry (for the stock screen). */
   dividendsReceived: Holdings
-  /** @deprecated mirrors the tile lived in (see `tiles`); null when renting a home. */
-  home: OwnedHome | null
   /** Tiles owned, at most MAX_TILES (rules §16.3). */
   tiles: OwnedTile[]
   /** Health, purpose and bonds now (rules §17). */

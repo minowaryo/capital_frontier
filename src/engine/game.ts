@@ -375,31 +375,7 @@ export function livingTile(player: PlayerState): OwnedTile | null {
   return player.tiles.find((t) => t.use === 'live') ?? null
 }
 
-/** Keeps the deprecated `home` in step with the tile lived in (mutates). */
-function syncHome(player: PlayerState) {
-  const t = livingTile(player)
-  player.home = t ? { boughtAge: t.boughtAge, price: t.price } : null
-}
 
-/**
- * @deprecated use `districtPrice(state, 'homes', region)`: the price of a residential tile (rules §16.3).
- * Kept for the 0.03 UI until the town screen replaces it.
- */
-export function homePrice(state: GameState, region: RegionId = state.player.region): number {
-  return districtPrice(state, 'homes', region)
-}
-
-/** @deprecated value of the tile lived in, or null. */
-export function homeValue(state: GameState): number | null {
-  const t = livingTile(state.player)
-  return t ? tileValue(state, t) : null
-}
-
-/** @deprecated cash for selling the tile lived in, or null. */
-export function homeSellValue(state: GameState): number | null {
-  const t = livingTile(state.player)
-  return t ? tileSellValue(state, t) : null
-}
 
 /** Cash returned when closing the shop (opening cost × refund rate), or null without a shop. */
 export function shopValue(state: GameState): number | null {
@@ -764,7 +740,6 @@ export function createGame(seed: string, personalSeed: string = seed): GameState
       changedJobThisTurn: false,
       costBasis: { tech: 0, energy: 0, construction: 0, consumer: 0 },
       dividendsReceived: { tech: 0, energy: 0, construction: 0, consumer: 0 },
-      home: null,
       tiles: [],
       pillars: { ...PILLAR_START },
       pillarHistory: [{ ...PILLAR_START }],
@@ -1044,7 +1019,6 @@ function townAction(state: GameState, tileId: number, op: string): ActionResult 
       break
     }
   }
-  syncHome(np)
   checkLifeMilestones(next)
   return { ok: true, state: next }
 }
@@ -1250,7 +1224,7 @@ function eventContext(state: GameState): EventContext {
     partner: p.partner,
     partnerTurns: p.partner ? Math.floor((state.age - p.partner.since) / YEARS_PER_TURN) : 0,
     investing: p.investment !== null,
-    homePrice: homePrice(state),
+    homePrice: districtPrice(state, 'homes'),
     annualSalary: isCompanyJob(p.jobId) && !isRetired(state.age) ? salaryAt(state, p.jobId, p.rank) : 0,
     sideAnnual: sideAnnualIncome(state),
     pillars: p.pillars,
@@ -1363,7 +1337,6 @@ function applyEventEffect(
       p.cash -= x
       for (const t of p.tiles) if (t.use === 'live') t.use = 'none'
       p.tiles.push({ tileId, boughtAge: age, price: x, damage: BOUGHT_DAMAGE, use: 'live' })
-      syncHome(p)
       break
     }
     case 'openShop':

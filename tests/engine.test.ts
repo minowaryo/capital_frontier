@@ -15,7 +15,7 @@ import {
   currentEras,
   eraEffects,
   districtPrice,
-  homePrice,
+  livingTile,
   repairCost,
   tilePrice,
   industryParams,
@@ -1577,7 +1577,7 @@ describe('人生の出来事（rules §15.7）', () => {
     const bought = choose(s, 'buy')
     expect(bought.player.cash).toBe(5000 - x)
     expect(bought.player.tiles).toEqual([{ tileId: 1, boughtAge: s.age, price: x, damage: 20, use: 'live' }])
-    expect(bought.player.home).toEqual({ boughtAge: s.age, price: x })
+    expect(livingTile(bought.player)).toMatchObject({ tileId: 1, use: 'live' })
     const full = structuredClone(s)
     full.player.tiles = [5, 11, 23].map((tileId) => ({ tileId, boughtAge: 20, price: 400, damage: 0, use: 'none' as const }))
     full.player.decision = lifeEventDecision(full, 'home_deal', 0.5)
@@ -1680,9 +1680,9 @@ describe('地域（rules §15.11）', () => {
     // novaria living 1.0: floor(200 × m)
     expect(advance(at('city')).lastReport!.livingCost).toBe(280 * 3)
     expect(advance(at('rural')).lastReport!.livingCost).toBe(140 * 3)
-    const base = homePrice(at('suburb'))
-    expect(homePrice(at('city'))).toBe(Math.floor((base * 15) / 10))
-    expect(homePrice(at('rural'))).toBe(Math.floor((base * 6) / 10))
+    const base = districtPrice(at('suburb'), 'homes')
+    expect(districtPrice(at('city'), 'homes')).toBe(Math.floor((base * 15) / 10))
+    expect(districtPrice(at('rural'), 'homes')).toBe(Math.floor((base * 6) / 10))
     const salary = salaryAt(at('suburb'), 'engineer', 0)
     expect(Math.abs(salaryAt(at('city'), 'engineer', 0) - salary * 1.25)).toBeLessThan(1)
     expect(Math.abs(salaryAt(at('rural'), 'engineer', 0) - salary * 0.85)).toBeLessThan(1)
@@ -2440,7 +2440,7 @@ describe('町のマス目（rules §16.1〜16.4）', () => {
   test('住むと生活費が0.75倍。住み替えは100かかり、前のマスは空き家に戻る。空き地には住めない', () => {
     let s = calm('verdia', (x) => ((x.player.cash = 20000), (x.age = 32)))
     s = act(act(s, town(1, 'buy')), town(1, 'live'))
-    expect(s.player.home).toEqual({ boughtAge: 32, price: s.player.tiles[0].price })
+    expect(livingTile(s.player)).toEqual(s.player.tiles[0])
     // verdia living 1.2: floor(200 × 1.2 × 0.75) = 180 a year
     expect(step(s).lastReport!.livingCost).toBe(180 * 3)
     s = act(s, town(7, 'buy'))
@@ -2454,7 +2454,7 @@ describe('町のマス目（rules §16.1〜16.4）', () => {
   test('住んでいたマスを売ると借家に戻り、生活費の割引もなくなる', () => {
     const s = step(act(act(rich(), town(1, 'buy')), town(1, 'live')))
     const sold = act(s, town(1, 'sell'))
-    expect(sold.player.home).toBeNull()
+    expect(livingTile(sold.player)).toBeNull()
     expect(step(sold).lastReport!.livingCost).toBe(200 * 3)
   })
 
