@@ -63,6 +63,7 @@ import {
 import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from '../data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import { pillarTitle } from '../data/pillarText.ts'
+import { townEventLine } from '../data/townEventText.ts'
 import {
   BONDS_HIGH,
   BONDS_HIGH_EVENTS,
@@ -103,6 +104,7 @@ import {
   REPAIR_DIVISOR,
   SHOP_OFFER_BASE,
   SHOP_OFFER_TILE_SHARE,
+  OWN_TILE_SHOP_FIXED_COST,
   SHOP_TRAFFIC_BASE,
   TILE_SELL_FEE,
   TOWN_HEIGHT,
@@ -376,8 +378,8 @@ function applyTownEffects(state: GameState, eventId: EventId, outcomeIndex: numb
   for (const e of effects) {
     switch (e.kind) {
       case 'newStation': {
-        const tileId = town.layout.indexOf('vacant')
-        if (tileId >= 0) {
+        const tileId = town.stationSite ?? town.layout.indexOf('vacant')
+        if (tileId >= 0 && town.layout[tileId] === 'vacant') {
           town.layout[tileId] = 'station'
           changedTiles.push(tileId)
         }
@@ -565,7 +567,10 @@ function shopYear(state: GameState, shop: OwnedShop, hours: number, flow: number
   const sales = floorAmount(
     hours * (def.salesPerHour + def.salesPerSkill * state.player.skills[def.skill]) * shop.reputation * flow,
   )
-  const fixedCost = floorAmount(def.fixedCostPerYear * REGIONS[state.player.region].shopFixedCostMultiplier)
+  // Every shop stands on the player's own tile, so it pays no rent (rules §16.5.2).
+  const fixedCost = floorAmount(
+    def.fixedCostPerYear * REGIONS[state.player.region].shopFixedCostMultiplier * OWN_TILE_SHOP_FIXED_COST,
+  )
   return { sales, fixedCost, profit: sales - fixedCost }
 }
 
@@ -838,7 +843,7 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
     trends: [],
     shifts: [],
     omenHistory: [],
-    town: { layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {} },
+    town: { layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {}, stationSite: null },
   }
 
   const state: GameState = {
@@ -1828,14 +1833,17 @@ function advanceTime(state: GameState): GameState {
     // Holdings note only the first time the same note would appear in the life log (avoids repeated lines).
     const exposure = exposureText(state, outcome.modifiers)
     const seen = exposure !== '' && next.lifeLog.some((e) => e.text.endsWith(exposure))
+    // A town event's line also says what it did to the player's tiles (rules §16.6).
+    const townReport = outcome.town ? applyTownEffects(next, active.eventId, active.outcomeIndex, outcome.town) : null
+    if (townReport) townEvents.push(townReport)
+    if (active.eventId === 'new_station') world.town.stationSite = null
     next.lifeLog.push({
       kind: 'world',
       age: toAge,
-      text: `${yearsAgo}年前の「${def.omen}」→ ${outcome.text}${seen ? '' : exposure}`,
+      text: `${yearsAgo}年前の「${def.omen}」→ ${townReport ? townEventLine(townReport) : outcome.text}${seen ? '' : exposure}`,
     })
     if (outcome.trend) startTrend(next, outcome.trend, toAge, news)
     if (outcome.shift) startShift(next, outcome.shift, toAge, news)
-    if (outcome.town) townEvents.push(applyTownEffects(next, active.eventId, active.outcomeIndex, outcome.town))
   }
   world.activeEvents = stillActive
   player.clues = player.clues.filter((c) => stillActive.some((a) => a.eventId === c.eventId && a.omenAge === c.omenAge))
@@ -2541,6 +2549,12 @@ function drawOmen(world: WorldState, player: PlayerState, rng: Rng, age: number,
   const active: ActiveEvent = { eventId, omenAge: age, leadRemaining: def.lead, outcomeIndex, clueRoll: rng.next() }
   world.activeEvents.push(active)
   world.omenHistory.push({ eventId, age })
+  // The new station's site is drawn with the omen, so the player can read it (rules §16.6): one more world draw.
+  if (eventId === 'new_station') {
+    const vacant = world.town.layout.flatMap((d, i) => (d === 'vacant' ? [i] : []))
+    const roll = rng.next()
+    world.town.stationSite = vacant.length > 0 ? vacant[Math.floor(roll * vacant.length)] : null
+  }
   const items: NewsItem[] = [{ kind: 'omen', eventId, text: def.omen }]
   if (def.lead === 1 && player.network >= RUMOR_MIN_NETWORK) {
     const clue = giveClue(player, active, 'rumor')

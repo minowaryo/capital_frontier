@@ -499,7 +499,7 @@ export interface WorldState {
 
 /** How a town event's outcome changes the town; it lasts for the rest of the life (rules §16.6). */
 export type TownEffect =
-  /** The first vacant tile in layout order becomes a station tile (an owner keeps it). */
+  /** The planned site (`TownState.stationSite`) becomes a station tile (an owner keeps it). */
   | { kind: 'newStation' }
   /** Foot traffic of every tile of a district. */
   | { kind: 'traffic'; district: DistrictId; amount: number }
@@ -539,6 +539,11 @@ export interface TownState {
   nearTraffic: Partial<Record<DistrictId, number>>
   /** Multiplier on a district's base price. */
   priceMultiplier: Partial<Record<DistrictId, number>>
+  /**
+   * Tile planned for the new station: a vacant tile drawn when the new_station omen appears, shown from then on;
+   * null again once the outcome comes out, whether it opens or not (rules §16.6).
+   */
+  stationSite: number | null
 }
 
 /** A tile's foot traffic and where it comes from (rules §16.5.3), for the town screen. */

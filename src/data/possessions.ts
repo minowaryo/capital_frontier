@@ -49,7 +49,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     eraMultiplier: { pandemic_wave: 0.5, rebound_boom: 1.4, consumer_era: 1.2, tourism_era: 1.2 },
     recessionMultiplier: 0.85,
     closeRefundRate: 0.3,
-    trafficWeight: 1,
+    trafficWeight: 0.5,
     reputation: { start: 1, min: 0.5, max: 2, growHours: 3, growStep: 0.1, shrinkHours: 1, shrinkStep: 0.1 },
   },
   grocery: {
@@ -65,7 +65,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     eraMultiplier: { pandemic_wave: 1.15, consumer_era: 1.05, resource_shock: 0.95, aging: 0.95 },
     recessionMultiplier: 1,
     closeRefundRate: 0.5,
-    trafficWeight: 0.8,
+    trafficWeight: 0.4,
     reputation: { start: 1, min: 0.7, max: 1.5, growHours: 2, growStep: 0.05, shrinkHours: 0, shrinkStep: 0.05 },
   },
   online_shop: {
@@ -104,7 +104,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     },
     recessionMultiplier: 1,
     closeRefundRate: 0.2,
-    trafficWeight: 0.5,
+    trafficWeight: 0.25,
     reputation: { start: 1, min: 0.5, max: 1.8, growHours: 4, growStep: 0.1, shrinkHours: 1, shrinkStep: 0.1 },
   },
   inn: {
@@ -128,7 +128,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     },
     recessionMultiplier: 0.75,
     closeRefundRate: 0.7,
-    trafficWeight: 0.3,
+    trafficWeight: 0.15,
     reputation: { start: 1, min: 0.5, max: 2, growHours: 3, growStep: 0.1, shrinkHours: 1, shrinkStep: 0.1 },
   },
   home_service: {
@@ -153,7 +153,7 @@ export const SHOPS: Record<ShopId, ShopDef> = {
     },
     recessionMultiplier: 0.85,
     closeRefundRate: 0.4,
-    trafficWeight: 0.2,
+    trafficWeight: 0.1,
     reputation: { start: 1, min: 0.5, max: 2, growHours: 3, growStep: 0.1, shrinkHours: 1, shrinkStep: 0.1 },
   },
   food_truck: {
