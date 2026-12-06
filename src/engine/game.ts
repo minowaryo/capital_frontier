@@ -95,10 +95,19 @@ import {
   DISTRICTS,
   MAX_TILES,
   MOVE_IN_TOWN_COST,
+  NEIGHBOR_STATION_MAX,
+  NEIGHBOR_TRAFFIC,
+  PANDEMIC_DISTRICTS,
+  PANDEMIC_TRAFFIC,
   RENT_PER_TURN,
   REPAIR_DIVISOR,
   TILE_SELL_FEE,
+  TOWN_HEIGHT,
   TOWN_LAYOUT,
+  TOWN_WIDTH,
+  TRAFFIC_MAX,
+  TRAFFIC_MIN,
+  TRAFFIC_PRICE_OFFSET,
   VALUE_DAMAGE_DIVISOR,
 } from '../data/town.ts'
 import {
@@ -184,6 +193,7 @@ import type {
   LinkOrigin,
   MilestoneId,
   OwnedTile,
+  TrafficBreakdown,
   PartnerPreference,
   PartnerType,
   PersonId,
@@ -324,9 +334,47 @@ export function netWorth(state: GameState): number {
 
 // --- town (rules §16) ---
 
-/** District of a tile, or null when the id is not a tile of the grid. */
-export function tileDistrict(tileId: number): DistrictId | null {
-  return Number.isInteger(tileId) && tileId >= 0 && tileId < TOWN_LAYOUT.length ? TOWN_LAYOUT[tileId] : null
+/**
+ * District of a tile now, or null when the id is not a tile of the grid. Without a state, the district at the
+ * start of a life (town events can change it, rules §16.6).
+ */
+export function tileDistrict(tileId: number, state?: GameState): DistrictId | null {
+  const layout = state ? state.world.town.layout : TOWN_LAYOUT
+  return Number.isInteger(tileId) && tileId >= 0 && tileId < layout.length ? layout[tileId] : null
+}
+
+/** Tiles next to one: up, down, left and right within the grid (rules §16.5.3). */
+export function neighborTiles(tileId: number): number[] {
+  const row = Math.floor(tileId / TOWN_WIDTH)
+  const col = tileId % TOWN_WIDTH
+  const out: number[] = []
+  if (row > 0) out.push(tileId - TOWN_WIDTH)
+  if (row < TOWN_HEIGHT - 1) out.push(tileId + TOWN_WIDTH)
+  if (col > 0) out.push(tileId - 1)
+  if (col < TOWN_WIDTH - 1) out.push(tileId + 1)
+  return out
+}
+
+/** A tile's foot traffic now: district + town events + neighbours, ×0.7 in a pandemic for some, 0–100 (rules §16.5.3). */
+export function tileTraffic(state: GameState, tileId: number): TrafficBreakdown {
+  const town = state.world.town
+  const district = town.layout[tileId]
+  const near = new Set(neighborTiles(tileId).map((id) => town.layout[id]))
+  let event = town.traffic[district] ?? 0
+  for (const d of near) event += town.nearTraffic[d] ?? 0
+  const sums = new Map<DistrictId, number>()
+  for (const id of neighborTiles(tileId)) {
+    const d = town.layout[id]
+    const amount = NEIGHBOR_TRAFFIC[d]
+    if (amount) sums.set(d, (sums.get(d) ?? 0) + amount)
+  }
+  if (sums.has('station')) sums.set('station', Math.min(NEIGHBOR_STATION_MAX, sums.get('station')!))
+  const neighbors = [...sums].map(([d, amount]) => ({ district: d, amount }))
+  const base = DISTRICTS[district].footfall
+  const pandemic = PANDEMIC_DISTRICTS.includes(district) && state.world.trends.some((t) => t.trendId === 'pandemic_wave')
+  const raw = base + event + neighbors.reduce((sum, n) => sum + n.amount, 0)
+  const total = clamp(Math.floor(raw * (pandemic ? PANDEMIC_TRAFFIC : 1) + 1e-9), TRAFFIC_MIN, TRAFFIC_MAX)
+  return { district, base, event, neighbors, pandemic, total }
 }
 
 /**
@@ -336,6 +384,7 @@ export function tileDistrict(tileId: number): DistrictId | null {
 export function districtPrice(state: GameState, district: DistrictId, region: RegionId = state.player.region): number {
   return floorAmount(
     (DISTRICTS[district].basePrice *
+      (state.world.town.priceMultiplier[district] ?? 1) *
       state.world.prices.construction *
       NATIONS[state.world.nationId].livingCostMultiplier *
       REGIONS[region].homePriceMultiplier) /
@@ -343,10 +392,14 @@ export function districtPrice(state: GameState, district: DistrictId, region: Re
   )
 }
 
-/** Price of a tile now (rules §16.2). */
+/** Price of a tile now: the district's price × (traffic + 60) / (district traffic + 60) (rules §16.2, §16.5.3). */
 export function tilePrice(state: GameState, tileId: number): number {
-  const d = tileDistrict(tileId)
-  return d ? districtPrice(state, d) : 0
+  const d = tileDistrict(tileId, state)
+  if (!d) return 0
+  const traffic = tileTraffic(state, tileId).total
+  return floorAmount(
+    (districtPrice(state, d) * (traffic + TRAFFIC_PRICE_OFFSET)) / (DISTRICTS[d].footfall + TRAFFIC_PRICE_OFFSET),
+  )
 }
 
 /** Value of a tile at a damage: floor(price × (1 − damage / 200)) (rules §16.2). */
@@ -711,6 +764,7 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
     trends: [],
     shifts: [],
     omenHistory: [],
+    town: { layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {} },
   }
 
   const state: GameState = {
@@ -1016,7 +1070,7 @@ const isTownOp = (op: string): op is TownOp => (TOWN_OPS as readonly string[]).i
 /** Buys, sells, lives in, rents out or repairs a tile of the town (rules §16.3–16.4). */
 function townAction(state: GameState, tileId: number, op: string): ActionResult {
   if (state.player.decision) return fail('DECISION_PENDING', '先に人生の選択をしてください')
-  const district = tileDistrict(tileId)
+  const district = tileDistrict(tileId, state)
   if (!district) return fail('UNKNOWN_TILE', '存在しないマスです')
   if (!isTownOp(op)) return fail('UNKNOWN_OP', 'そのマスでできることではありません')
   const p = state.player
@@ -1430,7 +1484,7 @@ function applyEventEffect(
       break
     case 'buyHomeX': {
       // An acquaintance's residential tile: the first one not owned yet (rules §16.3).
-      const tileId = TOWN_LAYOUT.findIndex((d, i) => d === 'homes' && !p.tiles.some((t) => t.tileId === i))
+      const tileId = state.world.town.layout.findIndex((d, i) => d === 'homes' && !p.tiles.some((t) => t.tileId === i))
       p.cash -= x
       for (const t of p.tiles) if (t.use === 'live') t.use = 'none'
       p.tiles.push({ tileId, boughtAge: age, price: x, damage: BOUGHT_DAMAGE, use: 'live' })
@@ -1834,7 +1888,7 @@ function advanceTime(state: GameState): GameState {
   // Town: prices follow the updated construction price; buildings wear (rules §16.4.1).
   const tileReports: TileReport[] = player.tiles.map((t) => {
     const damageBefore = t.damage
-    if (DISTRICTS[TOWN_LAYOUT[t.tileId]].building) t.damage = Math.min(DAMAGE_MAX, t.damage + DAMAGE_PER_TURN)
+    if (DISTRICTS[world.town.layout[t.tileId]].building) t.damage = Math.min(DAMAGE_MAX, t.damage + DAMAGE_PER_TURN)
     return {
       tileId: t.tileId,
       rent: rents.get(t.tileId) ?? 0,
@@ -2130,7 +2184,7 @@ function careerPointsNeeded(player: PlayerState, points: number): number {
 function pillarDrift(state: GameState, plan: Plan, age: number, promoted: boolean): PillarStep[] {
   const p = state.player
   const home = livingTile(p)
-  const district = home ? TOWN_LAYOUT[home.tileId] : null
+  const district = home ? state.world.town.layout[home.tileId] : null
   const overwork = plan.work >= OVERWORK_HOURS
   const applies: Record<Exclude<DriftWhen, 'otherwise'>, boolean> = {
     always: true,

@@ -22,6 +22,8 @@ import {
   livingTile,
   repairCost,
   tilePrice,
+  tileDistrict,
+  tileTraffic,
   industryParams,
   activeFlags,
   investmentView,
@@ -2412,11 +2414,11 @@ describe('町のマス目（rules §16.1〜16.4）', () => {
     ])
   })
 
-  test('マスの値段は floor(基準 × 建設・不動産の株価/100 × 国家の生活費倍率 × 地域の持ち家の倍率)', () => {
+  test('区画の値段は floor(基準 × 建設・不動産の株価/100 × 国家の生活費倍率 × 地域の持ち家の倍率)', () => {
     const s = calm('verdia', (x) => (x.world.prices.construction = 137))
-    // Integer arithmetic: base × 137 × 1.2 / 100
+    // Integer arithmetic: base × 137 × 1.2 / 100. Tile 1 (homes) has nothing next to it that moves its traffic.
     expect(tilePrice(s, 1)).toBe(Math.floor((1200 * 137 * 12) / 1000))
-    expect(tilePrice(s, 3)).toBe(Math.floor((2500 * 137 * 12) / 1000))
+    expect(districtPrice(s, 'station')).toBe(Math.floor((2500 * 137 * 12) / 1000))
     expect(districtPrice(s, 'vacant', 'city')).toBe(Math.floor((400 * 137 * 12 * 15) / 10000))
     expect(districtPrice(s, 'homes', 'rural')).toBe(Math.floor((1200 * 137 * 12 * 6) / 10000))
   })
@@ -3119,5 +3121,72 @@ describe('出会いを「人を選ぶ」形にする（rules §19）', () => {
     const [a, b] = people(s)
     expect(advance(date(s, a)).personalRng).toBe(advance(date(s, b)).personalRng)
     expect(advance(date(s, a)).personalRng).toBe(advance(choose(s, 'friends')).personalRng)
+  })
+})
+
+describe('人通りと隣のマス（rules §16.5.3）', () => {
+  const traffic = (s: GameState, tileId: number) => tileTraffic(s, tileId).total
+
+  test('人通り ＝ 区画 ＋ 隣（駅前 +10・工場 +5・空き地 −5）。内訳を区画ごとに返す', () => {
+    const s = calm('novaria')
+    // Tile 3 (station, top row): below a station, left the shops, right a factory
+    expect(tileTraffic(s, 3)).toEqual({
+      district: 'station',
+      base: 80,
+      event: 0,
+      neighbors: [
+        { district: 'station', amount: 10 },
+        { district: 'factory', amount: 5 },
+      ],
+      pandemic: false,
+      total: 95,
+    })
+    expect(traffic(s, 1)).toBe(30) // homes between outskirts, shops and homes
+    expect(traffic(s, 5)).toBe(20) // vacant 10 + two factories
+    expect(traffic(s, 29)).toBe(0) // vacant 10 − two vacant tiles
+  })
+
+  test('駅前が何マス隣にあっても +20 まで。人通りは 0〜100 に切る', () => {
+    const s = calm('novaria', (x) => {
+      x.world.town.layout[2] = 'station'
+      x.world.town.layout[14] = 'station'
+    })
+    // Tile 8 (shops): stations above, below and to the right
+    expect(tileTraffic(s, 8).neighbors).toEqual([{ district: 'station', amount: 20 }])
+    expect(traffic(s, 8)).toBe(80)
+    expect(traffic(s, 9)).toBe(100) // station 80 + two stations + a factory = 105
+  })
+
+  test('感染症の流れの間は、駅前と商店街の人通りだけ ×0.7（切り捨て）', () => {
+    const s = calm('novaria', (x) => (x.world.trends = [{ trendId: 'pandemic_wave', turnsLeft: 2, startAge: 20 }]))
+    expect(tileTraffic(s, 2)).toMatchObject({ pandemic: true, total: Math.floor(70 * 0.7) })
+    expect(tileTraffic(s, 1)).toMatchObject({ pandemic: false, total: 30 })
+  })
+
+  test('マスの値段は 区画の値段 × (人通り + 60) / (区画の人通り + 60)', () => {
+    const s = calm('verdia', (x) => (x.world.prices.construction = 137))
+    const station = Math.floor((2500 * 137 * 12) / 1000)
+    expect(tilePrice(s, 3)).toBe(Math.floor((station * (95 + 60)) / (80 + 60)))
+    const vacant = Math.floor((400 * 137 * 12) / 1000)
+    expect(tilePrice(s, 29)).toBe(Math.floor((vacant * (0 + 60)) / (10 + 60)))
+  })
+
+  test('町の出来事の補正：区画の人通り・隣の人通り・基準の値段の倍率・区画の入れ替えが値段に効く', () => {
+    const s = calm('novaria')
+    const moved = calm('novaria', (x) => {
+      x.world.town.traffic.shops = -15
+      x.world.town.nearTraffic.factory = 10
+      x.world.town.priceMultiplier.factory = 1.3
+      x.world.town.layout[29] = 'station'
+    })
+    expect(tileTraffic(moved, 2)).toMatchObject({ event: -15, total: 55 })
+    // Tile 3 is next to a factory: +10 once
+    expect(tileTraffic(moved, 3)).toMatchObject({ event: 10, total: 100 })
+    expect(tileTraffic(moved, 9)).toMatchObject({ event: 10 })
+    expect(districtPrice(moved, 'factory')).toBe(Math.floor(districtPrice(s, 'factory') * 1.3))
+    expect(tileDistrict(29, moved)).toBe('station')
+    expect(tileDistrict(29)).toBe('vacant')
+    expect(tilePrice(moved, 29)).toBeGreaterThan(5 * tilePrice(s, 29))
+    expect(tilePrice(moved, 2)).toBeLessThan(tilePrice(s, 2))
   })
 })

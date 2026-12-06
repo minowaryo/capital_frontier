@@ -43,6 +43,18 @@ export const TOWN_LAYOUT: readonly DistrictId[] = [
   O, H, S, H, O, V,
 ]
 
+/** Foot traffic from the tiles next to one (up, down, left, right), per such tile (rules §16.5.3). */
+export const NEIGHBOR_TRAFFIC: Partial<Record<DistrictId, number>> = { station: 10, factory: 5, vacant: -5 }
+/** Most a tile gets from stations next to it. */
+export const NEIGHBOR_STATION_MAX = 20
+export const TRAFFIC_MIN = 0
+export const TRAFFIC_MAX = 100
+/** The traffic a tile price is set against: price × (traffic + this) / (district traffic + this). */
+export const TRAFFIC_PRICE_OFFSET = 60
+/** While the pandemic wave lasts, these districts' traffic is multiplied (rules §16.6). */
+export const PANDEMIC_DISTRICTS: readonly DistrictId[] = ['station', 'shops']
+export const PANDEMIC_TRAFFIC = 0.7
+
 /** Tiles a player can own at once (rules §16.3). */
 export const MAX_TILES = 3
 /** Damage of a tile with a building when bought (an old building); vacant tiles start at 0. */

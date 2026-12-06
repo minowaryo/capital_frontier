@@ -487,6 +487,35 @@ export interface WorldState {
   shifts: ActiveShift[]
   /** Omen history used for the "not within the last 3 turns" exclusion. */
   omenHistory: { eventId: EventId; age: number }[]
+  /** The home town, changed by town events (rules §16.5–16.6). */
+  town: TownState
+}
+
+/** What the world has done to the home town (rules §16.6). */
+export interface TownState {
+  /** District of each tile, row by row; starts as TOWN_LAYOUT and town events change it. */
+  layout: DistrictId[]
+  /** Foot traffic added to every tile of a district. */
+  traffic: Partial<Record<DistrictId, number>>
+  /** Foot traffic added to tiles next to a tile of a district (once, however many are next to it). */
+  nearTraffic: Partial<Record<DistrictId, number>>
+  /** Multiplier on a district's base price. */
+  priceMultiplier: Partial<Record<DistrictId, number>>
+}
+
+/** A tile's foot traffic and where it comes from (rules §16.5.3), for the town screen. */
+export interface TrafficBreakdown {
+  district: DistrictId
+  /** The district's own traffic. */
+  base: number
+  /** From town events: the district's change plus being next to a district they changed. */
+  event: number
+  /** From the four tiles next to it, by district (station capped at +20). */
+  neighbors: { district: DistrictId; amount: number }[]
+  /** Station and shopping-street tiles ×0.7 while the pandemic wave lasts. */
+  pandemic: boolean
+  /** floor((base + event + neighbors) × pandemic), 0–100. */
+  total: number
 }
 
 export interface PlayerState {
