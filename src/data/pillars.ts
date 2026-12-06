@@ -8,10 +8,12 @@ export const PILLAR_MIN = 0
 export const PILLAR_MAX = 100
 
 /**
- * When a drift row applies in a time advance (rules §17.2). `otherwise` applies when no other row of the
- * same pillar did. Ages are the age at the start of the advance.
+ * When a drift row applies in a time advance (rules §17.2). `always` applies every time; `otherwise` applies
+ * when no other row of the same pillar did. Ages are the age at the start of the advance.
  */
 export type DriftWhen =
+  | 'always'
+  | 'devoted'
   | 'age40'
   | 'age60'
   | 'overwork'
@@ -39,25 +41,31 @@ export const PILLAR_DRIFT: readonly DriftRow[] = [
   { pillar: 'health', when: 'age40', amount: -2 },
   { pillar: 'health', when: 'age60', amount: -2 },
   { pillar: 'health', when: 'overwork', amount: -4 },
-  { pillar: 'health', when: 'exercising', amount: 6 },
+  { pillar: 'health', when: 'exercising', amount: 3 },
   { pillar: 'health', when: 'livesFactory', amount: -2 },
   { pillar: 'health', when: 'livesQuiet', amount: 1 },
+  // Routine wears purpose down every turn (rules §17.2, v4).
+  { pillar: 'purpose', when: 'always', amount: -2 },
   { pillar: 'purpose', when: 'learning', amount: 3 },
-  { pillar: 'purpose', when: 'promoted', amount: 8 },
+  { pillar: 'purpose', when: 'devoted', amount: 2 },
+  { pillar: 'purpose', when: 'promoted', amount: 6 },
   { pillar: 'purpose', when: 'unemployed', amount: -6 },
   { pillar: 'purpose', when: 'overworkNoPromotion', amount: -3 },
   { pillar: 'purpose', when: 'retiredIdle', amount: -3 },
   { pillar: 'bonds', when: 'livingTogether', amount: 5 },
   { pillar: 'bonds', when: 'dating', amount: 2 },
-  { pillar: 'bonds', when: 'networkTime', amount: 3 },
+  { pillar: 'bonds', when: 'networkTime', amount: 2 },
   { pillar: 'bonds', when: 'overwork', amount: -4 },
-  { pillar: 'bonds', when: 'otherwise', amount: -1 },
+  { pillar: 'bonds', when: 'otherwise', amount: -2 },
 ]
 
 /** Work hours from which a turn counts as overwork. */
 export const OVERWORK_HOURS = 9
 /** Study + side + shop hours that count as learning and making. */
 export const LEARNING_HOURS = 2
+/** Something to throw oneself into: shop hours or side hours from these. */
+export const DEVOTED_SHOP_HOURS = 4
+export const DEVOTED_SIDE_HOURS = 3
 /** Network hours that count as time with people. */
 export const NETWORK_TIME_HOURS = 2
 

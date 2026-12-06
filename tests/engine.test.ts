@@ -2530,7 +2530,7 @@ describe('幸せの4本柱（rules §17）', () => {
     expect(s.player.pillarHistory).toEqual([{ health: 70, purpose: 50, bonds: 40 }])
   })
 
-  test('40歳以上・働きすぎ・運動・住宅地に住む：健康 −2 −4 +6 +1、やりがい −3、つながり −4', () => {
+  test('40歳以上・働きすぎ・運動・住宅地に住む：健康 −2 −4 +3 +1、やりがい −2 −3、つながり −4', () => {
     const n = turn(
       (x) => {
         x.age = 44
@@ -2544,29 +2544,44 @@ describe('幸せの4本柱（rules §17）', () => {
     expect(r.steps).toEqual([
       { pillar: 'health', amount: -2, reason: 'age40' },
       { pillar: 'health', amount: -4, reason: 'overwork' },
-      { pillar: 'health', amount: 6, reason: 'exercising' },
+      { pillar: 'health', amount: 3, reason: 'exercising' },
       { pillar: 'health', amount: 1, reason: 'livesQuiet' },
+      { pillar: 'purpose', amount: -2, reason: 'always' },
       { pillar: 'purpose', amount: -3, reason: 'overworkNoPromotion' },
       { pillar: 'bonds', amount: -4, reason: 'overwork' },
     ])
-    expect(r.after).toEqual({ health: 51, purpose: 47, bonds: 36 })
+    expect(r.after).toEqual({ health: 48, purpose: 45, bonds: 36 })
     expect(n.player.pillarHistory.at(-1)).toEqual(r.after)
   })
 
-  test('学び・交際・人と過ごす時間：やりがい +3、つながり +2 +3。何もなければ つながり −1', () => {
+  test('学び・交際・人と過ごす時間：やりがい −2 +3、つながり +2 +2。何もなければ やりがい −2・つながり −2', () => {
     const n = turn((x) => (x.player.partner = { status: 'dating', since: 20, income: 0 }), plan(6, 2, 2))
     expect(n.lastReport!.pillars.steps).toEqual([
+      { pillar: 'purpose', amount: -2, reason: 'always' },
       { pillar: 'purpose', amount: 3, reason: 'learning' },
       { pillar: 'bonds', amount: 2, reason: 'dating' },
-      { pillar: 'bonds', amount: 3, reason: 'networkTime' },
+      { pillar: 'bonds', amount: 2, reason: 'networkTime' },
     ])
-    expect(turn(() => {}, plan(8, 1, 1)).lastReport!.pillars.steps).toEqual([{ pillar: 'bonds', amount: -1, reason: 'otherwise' }])
+    expect(turn(() => {}, plan(8, 1, 1)).lastReport!.pillars.steps).toEqual([
+      { pillar: 'purpose', amount: -2, reason: 'always' },
+      { pillar: 'bonds', amount: -2, reason: 'otherwise' },
+    ])
   })
 
-  test('昇進 +8、失業中 −6、65歳以降で仕事以外の時間がすべて0なら やりがい −3', () => {
+  test('店の時間4以上か副業3以上で、打ち込むものがある やりがい +2', () => {
+    const reasons = (n: GameState) => n.lastReport!.pillars.steps.filter((x) => x.pillar === 'purpose').map((x) => x.reason)
+    const side = turn((x) => (x.player.skills.tech = 4), plan(7, 0, 0, 3))
+    expect(reasons(side)).toEqual(['always', 'learning', 'devoted'])
+    const shop = act(calm('novaria', (x) => (x.player.cash = 5000)), { type: 'BUY_ASSET', assetId: 'diner' })
+    const shopTurn = advance(act(shop, { type: 'SET_PLAN', plan: { ...plan(6, 0, 0), shop: 4 } }))
+    expect(reasons(shopTurn)).toEqual(['always', 'learning', 'devoted'])
+    expect(reasons(turn((x) => (x.player.skills.tech = 4), plan(8, 0, 0, 2)))).toEqual(['always', 'learning'])
+  })
+
+  test('昇進 +6、失業中 −6、65歳以降で仕事以外の時間がすべて0なら やりがい −3', () => {
     const promoted = turn((x) => (x.player.careerPoints = 19), plan(8, 0, 2))
     expect(promoted.lastReport!.promotedTo).toBe(1)
-    expect(promoted.lastReport!.pillars.steps).toContainEqual({ pillar: 'purpose', amount: 8, reason: 'promoted' })
+    expect(promoted.lastReport!.pillars.steps).toContainEqual({ pillar: 'purpose', amount: 6, reason: 'promoted' })
     const jobless = turn((x) => (x.player.jobId = 'unemployed'), plan(8, 0, 2))
     expect(jobless.lastReport!.pillars.steps).toContainEqual({ pillar: 'purpose', amount: -6, reason: 'unemployed' })
     const idle = turn((x) => (x.age = 68), plan(10, 0, 0))

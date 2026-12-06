@@ -60,12 +60,15 @@ import {
 } from '../data/rules.ts'
 import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from '../data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
+import { pillarTitle } from '../data/pillarText.ts'
 import {
   BONDS_HIGH,
   BONDS_HIGH_EVENTS,
   BONDS_HIGH_WEIGHT,
   BONDS_LOW,
   BONDS_LOW_MEET_WEIGHT,
+  DEVOTED_SHOP_HOURS,
+  DEVOTED_SIDE_HOURS,
   HEALTH_GOOD,
   HEALTH_GOOD_ILLNESS_WEIGHT,
   HEALTH_ILLNESS_WEIGHT,
@@ -78,7 +81,6 @@ import {
   PILLAR_MAX,
   PILLAR_MIN,
   PILLAR_START,
-  PILLAR_TITLE_MINS,
   PURPOSE_HIGH,
   PURPOSE_HIGH_CAREER,
   WEAK_WORK_MULTIPLIER,
@@ -668,8 +670,8 @@ export function lifeScores(state: GameState) {
     /** Health, purpose and bonds: the life average and its title (rules §17.5). Money is `assets`. */
     pillars: Object.fromEntries(
       PILLAR_IDS.map((id) => {
-        const { average, band } = pillarAverage(state, id)
-        return [id, { average, title: LIFE_TITLES[id][band] }]
+        const average = pillarAverage(state, id)
+        return [id, { average, title: pillarTitle(id, average) }]
       }),
     ) as Record<PillarId, { average: number; title: string }>,
   }
@@ -2028,6 +2030,8 @@ function pillarDrift(state: GameState, plan: Plan, age: number, promoted: boolea
   const district = home ? TOWN_LAYOUT[home.tileId] : null
   const overwork = plan.work >= OVERWORK_HOURS
   const applies: Record<Exclude<DriftWhen, 'otherwise'>, boolean> = {
+    always: true,
+    devoted: plan.shop >= DEVOTED_SHOP_HOURS || plan.side >= DEVOTED_SIDE_HOURS,
     age40: age >= 40,
     age60: age >= 60,
     overwork,
@@ -2068,11 +2072,10 @@ function otherJobOffer(state: GameState): PendingDecision | null {
   }
 }
 
-/** Average of a pillar over the life so far (floored), and its title band 0–3 (rules §17.5). */
-export function pillarAverage(state: GameState, pillar: PillarId): { average: number; band: number } {
+/** Average of a pillar over the life so far, floored (rules §17.5). */
+export function pillarAverage(state: GameState, pillar: PillarId): number {
   const h = state.player.pillarHistory
-  const average = Math.floor(h.reduce((sum, x) => sum + x[pillar], 0) / h.length)
-  return { average, band: PILLAR_TITLE_MINS.findIndex((min) => average >= min) }
+  return Math.floor(h.reduce((sum, x) => sum + x[pillar], 0) / h.length)
 }
 
 /** False once an event happened twice, or within the cooldown after it happened (rules §15.7.1, R-3). */
