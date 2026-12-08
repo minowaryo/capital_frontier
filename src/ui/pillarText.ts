@@ -23,9 +23,10 @@ export { PILLAR_NAME } from '../data/pillarText.ts'
  * The partner reasons (rules §19.3)
  * They do not name the partner's type (rules §19: the type is not shown before choosing).
  */
-export const DRIFT_TEXT: Record<DriftWhen | 'nearFactory' | 'nearOwnShop', string> = {
+export const DRIFT_TEXT: Record<DriftWhen | 'nearFactory' | 'nearOwnShop' | 'townFigure', string> = {
   nearFactory: '隣に工場',
   nearOwnShop: '隣に自分の店',
+  townFigure: '町の顔役',
   partnerLocal: 'パートナーがつなぐ地元の縁',
   partnerVenture: 'パートナーと夢を語る',
   partnerSteady: 'パートナーとの穏やかな暮らし',
