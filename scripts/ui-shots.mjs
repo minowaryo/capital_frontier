@@ -294,7 +294,8 @@ async function run(cdp, vp) {
   await settleDialog(cdp, vp)
   await evaluate(cdp, 'window.scrollTo(0, 0)')
   await shot(cdp, vp, '2-play-early')
-  // The other tabs as the player sees them after a click.
+  // The other tabs as the player sees them after a click; the 「この選択で」 pop-up (shot above) goes away on a key.
+  await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
   for (const [name, scene] of [['町', '2-tab-town'], ['持ちもの', '2-tab-assets'], ['人生の行動', '2-tab-life'], ['時間と仕事', '2-tab-time']]) {
     await clickTab(cdp, name)
     // On one column the tabs sit below the news and the result: bring them under the status bar.

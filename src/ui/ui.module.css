@@ -1697,17 +1697,28 @@
     top: calc(var(--topbar-h-sp, 120px) + var(--sp-2));
     bottom: auto;
     animation-name: changeDrop;
+    /* Compact and full width: stay within about the height of the tab strip, so the card under it stays readable (f1 review). */
+    left: var(--sp-3);
+    right: var(--sp-3);
+    max-width: none;
+    transform: none;
+    gap: var(--sp-1);
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  .changeToast .changeChip {
+    font-size: var(--fs-sm);
   }
 }
 
 @keyframes changeDrop {
   from {
     opacity: 0;
-    transform: translate(-50%, -8px);
+    transform: translateY(-8px);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
 }
 
