@@ -161,7 +161,7 @@ export const LAND_LIFE_EVENT_TEXT: Record<'big_catch' | 'poor_catch' | 'rockfall
     body: () => '何度舟を出しても、網が軽い。よその港では獲れているという噂も聞こえてくる。',
     options: {
       endure: { label: 'この浜で耐える', description: () => '次の6年は仕事の稼ぎが 0.8 倍' },
-      move: { label: '別の港へ移る', description: () => '舟の民は動けるのが強み。ほかの土地へ移り住む誘いが届く' },
+      move: { label: 'ほかの土地へ移る', description: () => '舟の民は動けるのが強み。今なら引っ越しの費用がかからない（持っているマスは先に売る）' },
     },
   },
   rockfall: {
