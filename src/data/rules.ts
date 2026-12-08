@@ -873,7 +873,7 @@ export const EVENTS: Record<EventId, EventDef> = {
         probability: 0.65,
         modifiers: { construction: 0.1 },
         clue: '予定地で測量が始まり、仮囲いが立った',
-        town: [{ kind: 'newStation' }],
+        town: [{ kind: 'newStation' }, { kind: 'vigor', amount: 10, reason: 'newStation' }],
       },
       {
         text: '新駅の計画が白紙に戻った',
@@ -895,6 +895,7 @@ export const EVENTS: Record<EventId, EventDef> = {
         town: [
           { kind: 'traffic', district: 'station', amount: 10 },
           { kind: 'traffic', district: 'shops', amount: -15 },
+          { kind: 'vigor', amount: 5, reason: 'bigStore' },
         ],
       },
       {
@@ -919,6 +920,7 @@ export const EVENTS: Record<EventId, EventDef> = {
           { kind: 'traffic', district: 'factory', amount: 20 },
           { kind: 'nearTraffic', district: 'factory', amount: 10 },
           { kind: 'price', district: 'factory', multiplier: 1.3 },
+          { kind: 'vigor', amount: 10, reason: 'lumistone' },
         ],
       },
       {

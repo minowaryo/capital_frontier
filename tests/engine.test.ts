@@ -20,8 +20,10 @@ import {
   currentEras,
   eraEffects,
   districtPrice,
+  vigorMultiplier,
   livingTile,
   repairCost,
+  shopProjection,
   tilePrice,
   tileDistrict,
   tileTraffic,
@@ -49,6 +51,15 @@ import {
 } from '../src/engine/game.ts'
 import { Rng } from '../src/engine/rng.ts'
 import type { Action, EventRecord, GameState, LifeEventId, NationId, PersonId } from '../src/engine/types.ts'
+
+/**
+ * The world stream's part of the world: the town's vigor (and, from §20.2.3, who owns what) follows the player,
+ * so it is left out (rules §13, §20.2).
+ */
+function worldSeries(w: GameState['world']) {
+  const { layout, traffic, nearTraffic, priceMultiplier, stationSite } = w.town
+  return { ...w, town: { layout, traffic, nearTraffic, priceMultiplier, stationSite } }
+}
 
 function act(state: GameState, action: Action): GameState {
   const result = applyAction(state, action)
@@ -116,7 +127,7 @@ function worldTrace(start: GameState, perTurn: (s: GameState) => GameState = (s)
       activeEvents: s.world.activeEvents,
       trends: s.world.trends,
       shifts: s.world.shifts,
-      town: s.world.town,
+      town: worldSeries(s.world).town,
       // Follow-ups, rumors and personal news depend on the player's network and job, so they are excluded.
       news: s.news.filter((n) => ['omen', 'result', 'economy', 'trend', 'shift'].includes(n.kind)),
     })
@@ -1605,7 +1616,7 @@ describe('人生の出来事（rules §15.7）', () => {
     expect(choose(s, 'invest').player.investment!.chances).toEqual({ big: 0.13, small: 0.28 })
   })
 
-  test('家を譲る話：住宅地のマスを値段の70%で買って住む。Xに足りなければ・マスが3つなら買えない', () => {
+  test('家を譲る話：住宅地のマスを値段の70%で買って住む。Xに足りなければ買えない。マスの数は問わない', () => {
     const s = withEvent(calm('novaria', (x) => (x.player.cash = 5000)), 'home_deal')
     const x = s.player.decision!.amount!
     expect(x).toBe(Math.floor((tilePrice(s, 1) * 7) / 10))
@@ -1616,7 +1627,7 @@ describe('人生の出来事（rules §15.7）', () => {
     const full = structuredClone(s)
     full.player.tiles = [5, 11, 23].map((tileId) => ({ tileId, boughtAge: 20, price: 400, damage: 0, use: 'none' as const }))
     full.player.decision = lifeEventDecision(full, 'home_deal', 0.5)
-    expect(full.player.decision.options.find((o) => o.id === 'buy')!.available).toBe(false)
+    expect(full.player.decision.options.find((o) => o.id === 'buy')!.available).toBe(true)
     const poor = structuredClone(s)
     poor.player.cash = x - 1
     expect(errorCode(poor, { type: 'RESOLVE_DECISION', optionId: 'buy' })).toBe('INSUFFICIENT_CASH')
@@ -1637,7 +1648,7 @@ describe('人生の出来事（rules §15.7）', () => {
     expect(closed.player.shop).toBeNull()
     expect(closed.player.cash).toBe(s.player.cash + 300)
     expect(closed.player.tiles[0].use).toBe('none')
-    // With tile 2 owned, the next one along is offered; with three tiles the offer cannot be taken
+    // With tile 2 owned, the next one along is offered; any number of tiles may take it (rules §20.2.2)
     const owns2 = calm('novaria', (x) => {
       x.player.cash = 5000
       x.player.tiles = [{ tileId: 2, boughtAge: 20, price: 1000, damage: 0, use: 'none' }]
@@ -1647,7 +1658,7 @@ describe('人生の出来事（rules §15.7）', () => {
       x.player.cash = 5000
       x.player.tiles = [0, 1, 5].map((tileId) => ({ tileId, boughtAge: 20, price: 1000, damage: 0, use: 'none' as const }))
     })
-    expect(withEvent(full, 'shop_offer').player.decision!.options).toContainEqual({ id: 'take_over', available: false })
+    expect(withEvent(full, 'shop_offer').player.decision!.options).toContainEqual({ id: 'take_over', available: true })
   })
 
   test('店をマスに開く：建物あり・使っていないマス・店は1軒。住む・貸すマスには開けず、店のマスには住めない・貸せない', () => {
@@ -1678,14 +1689,12 @@ describe('人生の出来事（rules §15.7）', () => {
     expect(errorCode(open, { type: 'SELL_ASSET', assetId: 'diner' })).toBe('DEPRECATED')
   })
 
-  test('店のマスを売ると店も閉め、戻りとマスの代金が入る。店のマスも3マスに数える', () => {
+  test('店のマスを売ると店も閉め、戻りとマスの代金が入る', () => {
     let s = openShop(calm('novaria', (x) => (x.player.cash = 9000)), 'diner')
     const sold = act(s, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'sell' })
     expect(sold.player.shop).toBeNull()
     expect(sold.player.tiles).toEqual([])
     expect(sold.player.cash).toBe(s.player.cash + 300 + Math.floor(tilePrice(s, SHOP_TILE) * 0.95))
-    s = act(act(s, { type: 'TOWN_ACTION', tileId: 1, op: 'buy' }), { type: 'TOWN_ACTION', tileId: 5, op: 'buy' })
-    expect(errorCode(s, { type: 'TOWN_ACTION', tileId: 7, op: 'buy' })).toBe('TILE_LIMIT')
   })
 
   test('客足 × 人通りの倍率 1 + trafficWeight × (人通り/60 − 1)：食堂は駅のそばで上がり、ネットの店は変わらない', () => {
@@ -2549,17 +2558,17 @@ describe('町のマス目（rules §16.1〜16.4）', () => {
     expect(act(a, town(5, 'buy')).player.tiles[1]).toMatchObject({ tileId: 5, damage: 0 })
   })
 
-  test('持てるのは3マスまで。持っているマス・存在しないマス・お金の足りないマスは拒否され、状態は変わらない', () => {
+  test('マスの数に上限はない。持っているマス・存在しないマス・お金の足りないマスは拒否され、状態は変わらない（rules §20.2.2）', () => {
     let s = rich()
-    for (const id of [1, 5, 0]) s = act(s, town(id, 'buy'))
+    for (const id of [1, 5, 0, 7]) s = act(s, town(id, 'buy'))
+    expect(s.player.tiles).toHaveLength(4)
     const snapshot = structuredClone(s)
-    expect(errorCode(s, town(7, 'buy'))).toBe('TILE_LIMIT')
     expect(errorCode(s, town(1, 'buy'))).toBe('ALREADY_OWNED')
     expect(errorCode(s, town(36, 'buy'))).toBe('UNKNOWN_TILE')
     expect(errorCode(s, town(-1, 'buy'))).toBe('UNKNOWN_TILE')
     expect(errorCode(s, town(1.5, 'buy'))).toBe('UNKNOWN_TILE')
     expect(errorCode(s, town(1, 'paint'))).toBe('UNKNOWN_OP')
-    expect(errorCode(s, town(7, 'sell'))).toBe('NOT_OWNED')
+    expect(errorCode(s, town(13, 'sell'))).toBe('NOT_OWNED')
     expect(errorCode(calm('novaria', (x) => (x.player.cash = 100)), town(1, 'buy'))).toBe('INSUFFICIENT_CASH')
     expect(s).toEqual(snapshot)
   })
@@ -2648,7 +2657,7 @@ describe('町のマス目（rules §16.1〜16.4）', () => {
         }
         plain = advance(decide(plain, 'passive'))
         busy = advance(decide(busy, 'passive'))
-        expect(busy.world).toEqual(plain.world)
+        expect(worldSeries(busy.world)).toEqual(worldSeries(plain.world))
         expect(busy.personalRng).toBe(plain.personalRng)
       }
     }
@@ -3416,6 +3425,102 @@ describe('隣のマスの柱への効き（rules §16.5.3）', () => {
   })
 })
 
+describe('町の活気（rules §20.2.1）', () => {
+  const plan = { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' }
+
+  test('活気は 30 から始まり、倍率 (85 + 活気/2)/100 がマスの値段と店の客足に掛かる', () => {
+    expect(createGame('vigor-1').world.town.vigor).toBe(30)
+    const s = calm('novaria')
+    expect(vigorMultiplier(s)).toBe(1)
+    const lively = calm('novaria', (x) => (x.world.town.vigor = 100))
+    // Tile 26 is a plain shopping-street tile: traffic 60, like its district
+    expect(tilePrice(lively, SHOP_TILE)).toBe(Math.floor(districtPrice(lively, 'shops') * 1.35 + 1e-9))
+    expect(tilePrice(calm('novaria', (x) => (x.world.town.vigor = 0)), SHOP_TILE)).toBe(Math.floor(districtPrice(s, 'shops') * 0.85 + 1e-9))
+    const shop = act(openShop(calm('novaria', (x) => ((x.player.cash = 9000), (x.world.town.vigor = 70))), 'diner'), { type: 'SET_PLAN', plan })
+    expect(advance(shop).lastReport!.shop!.flowFactors).toContainEqual({ source: 'vigor', id: 'vigor', multiplier: 1.2 })
+    // At 30 the factor is 1 and is not listed
+    const plain = act(openShop(calm('novaria', (x) => (x.player.cash = 9000)), 'diner'), { type: 'SET_PLAN', plan })
+    expect(plain.world.town.vigor).toBe(30)
+    expect(shopProjection(plain)!.flowFactors.some((f) => f.source === 'vigor')).toBe(false)
+  })
+
+  test('毎ターン −3、傷み 50 未満の建物 +1 ずつ、店 +2、地元の相手と暮らして +2。空き地と傷んだ建物は数えない', () => {
+    const s = openShop(
+      calm('novaria', (x) => {
+        x.player.cash = 9000
+        x.player.partner = { status: 'living', since: 20, income: 200, personId: 'sou', type: 'local' }
+        x.player.tiles = [
+          { tileId: 1, boughtAge: 20, price: 500, damage: 0, use: 'live' },
+          { tileId: 5, boughtAge: 20, price: 400, damage: 0, use: 'none' }, // vacant: no building
+          { tileId: 7, boughtAge: 20, price: 500, damage: 45, use: 'none' }, // 53 after this turn's wear
+        ]
+      }),
+      'diner',
+    )
+    const n = advance(act(s, { type: 'SET_PLAN', plan }))
+    expect(n.lastReport!.town.vigor).toEqual({
+      before: 30,
+      after: 30 - 3 + 2 + 2 + 2,
+      steps: [
+        { reason: 'decay', amount: -3 },
+        { reason: 'keptBuildings', amount: 2 },
+        { reason: 'ownShops', amount: 2 },
+        { reason: 'partnerLocal', amount: 2 },
+      ],
+    })
+    expect(n.world.town.vigor).toBe(33)
+    // A partner of another type brings nothing to the town
+    const venture = structuredClone(s)
+    venture.player.partner!.type = 'venture'
+    expect(advance(act(venture, { type: 'SET_PLAN', plan })).world.town.vigor).toBe(31)
+  })
+
+  test('感染症の流れの間は −2。活気は 0〜100 に収まる', () => {
+    const sick = advance(calm('novaria', (x) => (x.world.trends = [{ trendId: 'pandemic_wave', turnsLeft: 3, startAge: 20 }])))
+    expect(sick.lastReport!.town.vigor.steps).toContainEqual({ reason: 'epidemic', amount: -2 })
+    expect(sick.world.town.vigor).toBe(25)
+    expect(advance(calm('novaria', (x) => (x.world.town.vigor = 2))).world.town.vigor).toBe(0)
+    const full = openShop(calm('novaria', (x) => ((x.player.cash = 9000), (x.world.town.vigor = 100))), 'diner')
+    full.player.tiles.push(...[1, 7, 13, 19].map((tileId) => ({ tileId, boughtAge: 20, price: 500, damage: 0, use: 'none' as const })))
+    expect(advance(full).world.town.vigor).toBe(100)
+  })
+
+  test('町の出来事の結果で活気が上がる：新駅 +10・大型店 +5・灯石 +10。撤回や白紙では動かない', () => {
+    const resolving = (eventId: 'new_station' | 'big_store' | 'lumistone', outcomeIndex: number) =>
+      advance(calm('novaria', (x) => (x.world.activeEvents = [{ eventId, omenAge: x.age - 3, leadRemaining: 1, outcomeIndex, clueRoll: 0.5 }])))
+    for (const [id, amount, reason] of [['new_station', 10, 'newStation'], ['big_store', 5, 'bigStore'], ['lumistone', 10, 'lumistone']] as const) {
+      const n = resolving(id, 0)
+      expect(n.lastReport!.town.vigor.steps).toContainEqual({ reason, amount })
+      expect(n.world.town.vigor).toBe(30 + amount - 3)
+    }
+    expect(resolving('big_store', 1).world.town.vigor).toBe(27)
+    expect(resolving('new_station', 1).world.town.vigor).toBe(27)
+  })
+
+  test('まとめて直す：傷みのある自分のマスを全部直し、費用は合計。足りなければ蓄えから。傷みがなければ断られる', () => {
+    const s = calm('novaria', (x) => {
+      x.player.cash = 5000
+      x.player.tiles = [
+        { tileId: 1, boughtAge: 20, price: 500, damage: 40, use: 'live' },
+        { tileId: 7, boughtAge: 20, price: 500, damage: 0, use: 'none' },
+        { tileId: SHOP_TILE, boughtAge: 20, price: 1500, damage: 64, use: 'none' },
+      ]
+    })
+    const cost = repairCost(s, s.player.tiles[0]) + repairCost(s, s.player.tiles[2])
+    const n = act(s, { type: 'TOWN_ACTION', tileId: 1, op: 'repair_all' })
+    expect(n.player.tiles.map((t) => t.damage)).toEqual([0, 0, 0])
+    expect(n.player.cash).toBe(5000 - cost)
+    expect(errorCode(n, { type: 'TOWN_ACTION', tileId: 1, op: 'repair_all' })).toBe('ACTION_UNAVAILABLE')
+    const saver = structuredClone(s)
+    saver.player.cash = 0
+    saver.player.holdings = { tech: 100, energy: 0, construction: 0, consumer: 0 }
+    saver.player.costBasis = { tech: 100 * saver.world.prices.tech, energy: 0, construction: 0, consumer: 0 }
+    const paid = act(saver, { type: 'TOWN_ACTION', tileId: 1, op: 'repair_all' })
+    expect(paid.player.holdings.tech).toBeLessThan(100)
+    expect(paid.player.cash).toBeGreaterThanOrEqual(0)
+  })
+})
+
 describe('町の出来事（rules §16.6）', () => {
   /** A calm state whose next advance resolves the given town event outcome. */
   const resolving = (eventId: 'new_station' | 'big_store' | 'lumistone', outcomeIndex: number, patch: (s: GameState) => void = () => {}) =>
@@ -3511,7 +3616,7 @@ describe('町の出来事（rules §16.6）', () => {
     expect(tileTraffic(n, 16).event).toBe(30) // a factory next to factories
     expect(tileTraffic(n, 1).event).toBe(0)
     const quartz = advance(resolving('lumistone', 1))
-    expect(quartz.world.town).toEqual({ layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {}, stationSite: null })
+    expect(worldSeries(quartz.world).town).toEqual({ layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {}, stationSite: null })
   })
 
   test('感染症の流れの間だけ駅前・商店街の人通りが下がり、流れが終われば戻る', () => {

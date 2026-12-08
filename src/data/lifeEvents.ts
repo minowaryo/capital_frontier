@@ -1,6 +1,6 @@
 // Life event mechanics (possessions spec §7.5). Wording lives in lifeEventText.ts.
 import { PARTNER_TYPES } from './people.ts'
-import { HOME_DEAL_RATE, MAX_TILES } from './town.ts'
+import { HOME_DEAL_RATE } from './town.ts'
 import { PURPOSE_LOW } from './pillars.ts'
 import type { LifeEventId, LifeEventSize, ModifierTarget, Partner, PillarId, Pillars, Plan, ShopId, Skills } from '../engine/types.ts'
 
@@ -267,7 +267,7 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     amount: (c) => Math.floor(c.homePrice * HOME_DEAL_RATE),
     options: [
       // A residential tile at 70%, lived in at once; not with three tiles already (rules §16.3).
-      { id: 'buy', requires: (c) => c.tiles < MAX_TILES, effects: [{ kind: 'buyHomeX' }] },
+      { id: 'buy', effects: [{ kind: 'buyHomeX' }] },
       { id: 'decline', effects: [] },
     ],
   },
@@ -278,7 +278,7 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
       !c.hasShop && c.shopOfferCost > 0 && c.cash >= c.shopOfferCost && (c.skills.social >= 4 || c.network >= 30),
     amount: (c) => c.shopOfferCost,
     options: [
-      { id: 'take_over', requires: (c) => c.tiles < MAX_TILES, effects: [{ kind: 'takeOverShop', shopId: 'diner', reputation: 1.3 }] },
+      { id: 'take_over', effects: [{ kind: 'takeOverShop', shopId: 'diner', reputation: 1.3 }] },
       { id: 'decline', effects: [] },
     ],
   },

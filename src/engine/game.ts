@@ -94,7 +94,6 @@ import {
   DAMAGE_MAX,
   DAMAGE_PER_TURN,
   DISTRICTS,
-  MAX_TILES,
   MOVE_IN_TOWN_COST,
   NEIGHBOR_STATION_MAX,
   NEIGHBOR_TRAFFIC,
@@ -105,6 +104,17 @@ import {
   SHOP_OFFER_BASE,
   SHOP_OFFER_TILE_SHARE,
   OWN_TILE_SHOP_FIXED_COST,
+  VIGOR_DECAY,
+  VIGOR_EPIDEMIC,
+  VIGOR_KEPT_DAMAGE_BELOW,
+  VIGOR_MAX,
+  VIGOR_MIN,
+  VIGOR_MULTIPLIER_BASE,
+  VIGOR_MULTIPLIER_SLOPE,
+  VIGOR_PARTNER_LOCAL,
+  VIGOR_PER_KEPT_BUILDING,
+  VIGOR_PER_SHOP,
+  VIGOR_START,
   SHOP_TRAFFIC_BASE,
   TILE_SELL_FEE,
   TOWN_HEIGHT,
@@ -208,6 +218,8 @@ import type {
   PortfolioWeights,
   RebalanceReport,
   SavingsDraw,
+  VigorReason,
+  VigorReport,
   PillarId,
   PillarStep,
   ModifierTarget,
@@ -395,6 +407,9 @@ function applyTownEffects(state: GameState, eventId: EventId, outcomeIndex: numb
       case 'price':
         town.priceMultiplier[e.district] = (town.priceMultiplier[e.district] ?? 1) * e.multiplier
         break
+      case 'vigor':
+        town.vigor = clampVigor(town.vigor + e.amount)
+        break
     }
   }
   const myTiles = before
@@ -463,14 +478,44 @@ export function districtPrice(state: GameState, district: DistrictId, region: Re
   )
 }
 
-/** Price of a tile now: the district's price × (traffic + 60) / (district traffic + 60) (rules §16.2, §16.5.3). */
+/**
+ * Price of a tile now: the district's price × (traffic + 60) / (district traffic + 60) × the vigor multiplier
+ * (rules §16.2, §16.5.3, §20.2.1).
+ */
 export function tilePrice(state: GameState, tileId: number): number {
   const d = tileDistrict(tileId, state)
   if (!d) return 0
   const traffic = tileTraffic(state, tileId).total
   return floorAmount(
-    (districtPrice(state, d) * (traffic + TRAFFIC_PRICE_OFFSET)) / (DISTRICTS[d].footfall + TRAFFIC_PRICE_OFFSET),
+    (districtPrice(state, d) * (traffic + TRAFFIC_PRICE_OFFSET) * vigorMultiplier(state)) /
+      (DISTRICTS[d].footfall + TRAFFIC_PRICE_OFFSET),
   )
+}
+
+/** The town's vigor on tile prices and shop customers: (85 + vigor / 2) / 100 (rules §20.2.1). */
+export function vigorMultiplier(state: GameState): number {
+  return (VIGOR_MULTIPLIER_BASE + VIGOR_MULTIPLIER_SLOPE * state.world.town.vigor) / 100
+}
+
+const clampVigor = (v: number) => Math.min(VIGOR_MAX, Math.max(VIGOR_MIN, Math.floor(v)))
+
+/** The vigor steps of a time advance's step 10 (rules §20.2.1), from the town as it stands after the wear. */
+function vigorSteps(state: GameState): { reason: VigorReason; amount: number }[] {
+  const p = state.player
+  const kept = p.tiles.filter(
+    (t) => DISTRICTS[state.world.town.layout[t.tileId]].building && t.damage < VIGOR_KEPT_DAMAGE_BELOW,
+  ).length
+  const shops = p.shop ? 1 : 0
+  const steps: { reason: VigorReason; amount: number }[] = [{ reason: 'decay', amount: -VIGOR_DECAY }]
+  if (kept > 0) steps.push({ reason: 'keptBuildings', amount: kept * VIGOR_PER_KEPT_BUILDING })
+  if (shops > 0) steps.push({ reason: 'ownShops', amount: shops * VIGOR_PER_SHOP })
+  if (p.partner?.status === 'living' && p.partner.type === 'local') {
+    steps.push({ reason: 'partnerLocal', amount: VIGOR_PARTNER_LOCAL })
+  }
+  if (state.world.trends.some((t) => t.trendId === 'pandemic_wave')) {
+    steps.push({ reason: 'epidemic', amount: -VIGOR_EPIDEMIC })
+  }
+  return steps
 }
 
 /** Value of a tile at a damage: floor(price × (1 − damage / 200)) (rules §16.2). */
@@ -559,6 +604,8 @@ function shopFlow(state: GameState, shopId: ShopId, eventMods: Partial<Record<In
     const multiplier = 1 + def.trafficWeight * (t.total / SHOP_TRAFFIC_BASE - 1)
     if (multiplier !== 1) factors.push({ source: 'traffic', id: t.district, multiplier })
   }
+  const vigor = vigorMultiplier(state)
+  if (vigor !== 1) factors.push({ source: 'vigor', id: 'vigor', multiplier: vigor })
   return { flow: factors.reduce((acc, f) => acc * f.multiplier, 1), factors }
 }
 
@@ -851,7 +898,7 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
     trends: [],
     shifts: [],
     omenHistory: [],
-    town: { layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {}, stationSite: null },
+    town: { layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {}, stationSite: null, vigor: VIGOR_START },
   }
 
   const state: GameState = {
@@ -1192,7 +1239,7 @@ function sellAsset(state: GameState, assetId: string): ActionResult {
   return fail('DEPRECATED', '店は町のマスで閉めます')
 }
 
-const TOWN_OPS: readonly TownOp[] = ['buy', 'sell', 'live', 'rent', 'stop_rent', 'repair', 'shop', 'close_shop']
+const TOWN_OPS: readonly TownOp[] = ['buy', 'sell', 'live', 'rent', 'stop_rent', 'repair', 'repair_all', 'shop', 'close_shop']
 const isTownOp = (op: string): op is TownOp => (TOWN_OPS as readonly string[]).includes(op)
 
 /** Buys, sells, lives in, rents out or repairs a tile of the town (rules §16.3–16.4). */
@@ -1221,12 +1268,20 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
   }
   if (op === 'buy') {
     if (owned) return fail('ALREADY_OWNED', 'このマスはもう持っています')
-    if (p.tiles.length >= MAX_TILES) return fail('TILE_LIMIT', `持てるマスは${MAX_TILES}つまでです`)
     const price = tilePrice(state, tileId)
     const short = payWithSavings(price)
     if (short) return short
     np.tiles.push({ tileId, boughtAge: age, price, damage: def.building ? BOUGHT_DAMAGE : 0, use: 'none' })
     next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスを${num(price)}万Crで買った` })
+    return { ok: true, state: next }
+  }
+  if (op === 'repair_all') {
+    // Every damaged own tile at once, the costs summed (rules §20.2.2); any tile id of the town will do.
+    const damaged = p.tiles.filter((t) => t.damage > 0)
+    if (damaged.length === 0) return fail('ACTION_UNAVAILABLE', '傷んだマスはありません')
+    const short = payWithSavings(damaged.reduce((sum, t) => sum + repairCost(state, t), 0))
+    if (short) return short
+    for (const t of np.tiles) t.damage = 0
     return { ok: true, state: next }
   }
   if (!owned || !tile) return fail('NOT_OWNED', 'このマスは持っていません')
@@ -1866,6 +1921,7 @@ function advanceTime(state: GameState): GameState {
   // 6. Event disclosure: resolve leads reaching 0 and start eras; follow-ups for the rest.
   const eventMods: Record<IndustryId, number> = { tech: 0, energy: 0, construction: 0, consumer: 0 }
   const townEvents: TownEventReport[] = []
+  const vigor: VigorReport = { before: world.town.vigor, after: world.town.vigor, steps: [] }
   const stillActive: ActiveEvent[] = []
   for (const active of world.activeEvents) {
     const def = EVENTS[active.eventId]
@@ -1902,6 +1958,7 @@ function advanceTime(state: GameState): GameState {
     // A town event's line also says what it did to the player's tiles (rules §16.6).
     const townReport = outcome.town ? applyTownEffects(next, active.eventId, active.outcomeIndex, outcome.town) : null
     if (townReport) townEvents.push(townReport)
+    for (const e of outcome.town ?? []) if (e.kind === 'vigor') vigor.steps.push({ reason: e.reason, amount: e.amount })
     if (active.eventId === 'new_station') world.town.stationSite = null
     next.lifeLog.push({
       kind: 'world',
@@ -2065,13 +2122,20 @@ function advanceTime(state: GameState): GameState {
   player.fitTurnsLeft = Math.max(0, player.fitTurnsLeft - 1)
   player.pillarHistory.push({ ...player.pillars })
   // Town: prices follow the updated construction price; buildings wear (rules §16.4.1).
-  const tileReports: TileReport[] = player.tiles.map((t) => {
-    const damageBefore = t.damage
+  const damageBefore = new Map(player.tiles.map((t) => [t.tileId, t.damage]))
+  for (const t of player.tiles) {
     if (DISTRICTS[world.town.layout[t.tileId]].building) t.damage = Math.min(DAMAGE_MAX, t.damage + DAMAGE_PER_TURN)
+  }
+  // The town's vigor (rules §20.2.1): after the wear, so a building that just reached 50 no longer counts.
+  const steps = vigorSteps(next)
+  vigor.steps.push(...steps)
+  world.town.vigor = clampVigor(world.town.vigor + steps.reduce((sum, x) => sum + x.amount, 0))
+  vigor.after = world.town.vigor
+  const tileReports: TileReport[] = player.tiles.map((t) => {
     return {
       tileId: t.tileId,
       rent: rents.get(t.tileId) ?? 0,
-      damageBefore,
+      damageBefore: damageBefore.get(t.tileId)!,
       damageAfter: t.damage,
       priceBefore: tilePrice(state, t.tileId),
       priceAfter: tilePrice(next, t.tileId),
@@ -2129,7 +2193,7 @@ function advanceTime(state: GameState): GameState {
     networkAfter: player.network,
     partnerIncome,
     shop: shopReport,
-    town: { rent, tiles: tileReports, events: townEvents },
+    town: { rent, tiles: tileReports, events: townEvents, vigor },
     portfolio: portfolioReport,
     pillars: { before: pillarsBefore, after: { ...player.pillars }, steps: pillarSteps },
     lottery,

@@ -59,12 +59,28 @@ export const PANDEMIC_TRAFFIC = 0.7
 export const SHOP_TRAFFIC_BASE = 60
 /** A shop opened on the player's own tile pays no rent: its fixed cost is ×0.25 (rules §16.5.2). */
 export const OWN_TILE_SHOP_FIXED_COST = 0.25
+/** The town's vigor (rules §20.2.1): 0–100, starting at 30. */
+export const VIGOR_START = 30
+export const VIGOR_MIN = 0
+export const VIGOR_MAX = 100
+/** Each time advance: −3, +1 per own building with damage under 50, +2 per own shop, +2 living with a local partner. */
+export const VIGOR_DECAY = 3
+export const VIGOR_PER_KEPT_BUILDING = 1
+export const VIGOR_KEPT_DAMAGE_BELOW = 50
+export const VIGOR_PER_SHOP = 2
+export const VIGOR_PARTNER_LOCAL = 2
+/** While the pandemic wave lasts. */
+export const VIGOR_EPIDEMIC = 2
+/** Vigor multiplier on tile prices and shop customers: (85 + vigor / 2) / 100, so ×1 at 30. */
+export const VIGOR_MULTIPLIER_BASE = 85
+export const VIGOR_MULTIPLIER_SLOPE = 0.5
+
 /** shop_offer: the shopping-street tile and its shop for 500 + 50% of the tile's price (rules §16.5.1). */
 export const SHOP_OFFER_BASE = 500
 export const SHOP_OFFER_TILE_SHARE = 0.5
 
-/** Tiles a player can own at once (rules §16.3). */
-export const MAX_TILES = 3
+/** Tiles a player can own: the whole town since rules §20.2.2 (the 3-tile limit is gone). */
+export const MAX_TILES = 36
 /** Damage of a tile with a building when bought (an old building); vacant tiles start at 0. */
 export const BOUGHT_DAMAGE = 20
 /** Damage added to each owned tile with a building per time advance, up to DAMAGE_MAX (rules §16.4). */
