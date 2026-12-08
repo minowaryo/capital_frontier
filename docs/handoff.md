@@ -8,7 +8,7 @@
 | f1（設定・確認・文面・台帳への記録） | capital-frontier-b2 |
 | 74（エンジン src/**・tests/**） | 未定 |
 | bd（画面 src/ui・App.tsx・index.css・絵・撮影） | 未定 |
-| f7（push・台帳） | capital-frontier-f4（立ち上げ直していない f7。名前だけ f4 と表示される） |
+| f7（push・台帳） | 継続（立ち上げ直しなし）。90 からは capital-frontier-f4 の名前で届く |
 
 ## 今の状態
 
