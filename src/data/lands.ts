@@ -22,6 +22,8 @@ export interface LandDef {
   townEvents: readonly EventId[]
   /** The town event whose site (a vacant tile drawn with the omen) becomes this land's station role, if any. */
   siteEvent: EventId | null
+  /** Tiles on the shore: a storm damages the player's buildings here (rules §21.3.1). */
+  coast: readonly number[]
   /** Town effects that differ from the event's own here, by event and outcome (rules §21.3). */
   townEffects: Partial<Record<EventId, readonly (readonly TownEffect[] | undefined)[]>>
   /** The land's pull on the pillars every time advance (rules §21.3). */
@@ -48,6 +50,7 @@ export const LANDS: Record<LandId, LandDef> = {
     layout: TOWN_LAYOUT,
     townEvents: ['new_station', 'big_store', 'lumistone'],
     siteEvent: 'new_station',
+    coast: [],
     townEffects: {},
     pillarDrift: [],
   },
@@ -69,8 +72,9 @@ export const LANDS: Record<LandId, LandDef> = {
       T, H, S, H, O, F,
       V, V, H, H, O, O,
     ],
-    townEvents: ['big_store'],
-    siteEvent: null,
+    townEvents: ['new_route', 'big_store', 'storm'],
+    siteEvent: 'new_route',
+    coast: [0, 6, 12, 18, 24, 30],
     townEffects: {},
     pillarDrift: [{ pillar: 'bonds', amount: 1 }],
   },
@@ -92,8 +96,9 @@ export const LANDS: Record<LandId, LandDef> = {
       O, S, S, H, H, V,
       O, V, O, F, V, F,
     ],
-    townEvents: ['big_store', 'lumistone'],
-    siteEvent: null,
+    townEvents: ['new_spring', 'big_store', 'lumistone'],
+    siteEvent: 'new_spring',
+    coast: [],
     // Lumistone confirmed matters more in the valley: the mines' base price ×1.5 and vigor +15 (town ×1.3, +10).
     townEffects: {
       lumistone: [

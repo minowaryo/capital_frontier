@@ -54,7 +54,7 @@ import {
   unrealizedPnl,
 } from '../src/engine/game.ts'
 import { Rng } from '../src/engine/rng.ts'
-import type { Action, EventRecord, GameState, LandId, LifeEventId, NationId, PersonId } from '../src/engine/types.ts'
+import type { Action, EventId, EventRecord, GameState, LandId, LifeEventId, NationId, PersonId } from '../src/engine/types.ts'
 
 /**
  * The world stream's part of the world: the town's vigor (and, from §20.2.3, who owns what) follows the player,
@@ -990,14 +990,14 @@ describe('不変条件（rules §13）', () => {
     }
   })
 
-  test('全イベントの結果確率の合計は1で、17種（町の出来事3つを含む）すべてが実際に出現する', () => {
+  test('全イベントの結果確率の合計は1で、20種（町の出来事6つを含む）すべてが実際に出現する', () => {
     for (const def of Object.values(EVENTS)) {
       expect(def.outcomes.reduce((t, o) => t + o.probability, 0)).toBeCloseTo(1, 10)
     }
     const seen = new Set<string>()
     for (let i = 0; i < 300; i++) for (const h of playToEnd(createGame(`all-${i}`)).world.omenHistory) seen.add(h.eventId)
     expect(seen.size).toBe(Object.keys(EVENTS).length)
-    expect(seen.size).toBe(17)
+    expect(seen.size).toBe(20)
   }, 30_000)
 
   test('結果の出現率は表の確率どおり（手掛かりの導入で偏らない）', () => {
@@ -3862,11 +3862,12 @@ describe('生まれの土地（rules §21）', () => {
       },
       land,
     )
-  const resolvingIn = (land: LandId, eventId: 'new_station' | 'big_store' | 'lumistone', outcomeIndex: number) =>
+  const resolvingIn = (land: LandId, eventId: EventId, outcomeIndex: number, patch: (s: GameState) => void = () => {}) =>
     advance(
       bornIn(land, (x) => {
         x.world.activeEvents = [{ eventId, omenAge: x.age - 3, leadRemaining: 1, outcomeIndex, clueRoll: 0.5 }]
         x.world.omenHistory = [{ eventId, age: x.age - 3 }]
+        patch(x)
       }),
     )
 
@@ -3964,5 +3965,115 @@ describe('生まれの土地（rules §21）', () => {
     expect(sea.world.town.traffic).toEqual({})
     expect(sea.lastReport!.town.events).toEqual([])
     expect(sea.world.otherTowns.valley!.priceMultiplier).toEqual({ factory: 1.5 })
+  })
+
+  test('新しい航路・新しい湯・嵐は §21.3.1 の表のとおり（リード・確率・株の補正）', () => {
+    expect(EVENTS.new_route).toMatchObject({ lead: 2 })
+    expect(EVENTS.new_route.outcomes.map((o) => [o.probability, o.modifiers])).toEqual([
+      [0.65, { consumer: 0.1 }],
+      [0.35, { consumer: -0.05 }],
+    ])
+    expect(EVENTS.new_spring).toMatchObject({ lead: 2 })
+    expect(EVENTS.new_spring.outcomes.map((o) => [o.probability, o.modifiers])).toEqual([
+      [0.65, { construction: 0.1 }],
+      [0.35, { construction: -0.05 }],
+    ])
+    expect(EVENTS.storm).toMatchObject({ lead: 1 })
+    expect(EVENTS.storm.outcomes.map((o) => [o.probability, o.modifiers])).toEqual([
+      [0.5, {}],
+      [0.5, {}],
+    ])
+  })
+
+  test('新しい航路は海の砂浜の予定地を港にし活気 +10、新しい湯は谷の岩場を湯の町にし活気 +10', () => {
+    const sandSite = LANDS.sea.layout.lastIndexOf('vacant')
+    const route = resolvingIn('sea', 'new_route', 0, (x) => (x.world.town.stationSite = sandSite))
+    expect(route.world.town.layout[sandSite]).toBe('station')
+    expect(route.world.town.stationSite).toBeNull()
+    expect(route.lastReport!.town.events[0].changedTiles).toEqual([sandSite])
+    expect(route.lastReport!.town.vigor.steps).toContainEqual({ reason: 'newRoute', amount: 10 })
+    const rockSite = LANDS.valley.layout.lastIndexOf('vacant')
+    // Born in the town, the valley's spring still opens there (rules §21.3.1)
+    const spring = resolvingIn('town', 'new_spring', 0, (x) => (x.world.otherTowns.valley!.stationSite = rockSite))
+    expect(spring.world.otherTowns.valley!.layout[rockSite]).toBe('station')
+    expect(spring.world.otherTowns.valley!.stationSite).toBeNull()
+    expect(spring.world.town.layout).toEqual([...TOWN_LAYOUT])
+    expect(spring.lastReport!.town.events).toEqual([])
+    const none = resolvingIn('sea', 'new_route', 1, (x) => (x.world.town.stationSite = sandSite))
+    expect(none.world.town.layout).toEqual([...LANDS.sea.layout])
+    expect(none.world.town.stationSite).toBeNull()
+  })
+
+  test('航路・湯の前兆で、その土地の空き地から予定地を引く。どの土地に生まれても同じ場所', () => {
+    for (const [eventId, land] of [['new_route', 'sea'], ['new_spring', 'valley']] as const) {
+      const vacant = LANDS[land].layout.flatMap((d, i) => (d === 'vacant' ? [i] : []))
+      const sites = new Set<number>()
+      let seen = 0
+      for (let i = 0; i < 150 && sites.size < 3; i++) {
+        let here = createGame(`ls-${i}`, `ls-${i}`, { land })
+        let away = createGame(`ls-${i}`, `ls-${i}`, { land: 'town' })
+        while (!here.finished) {
+          here = advance(decide(here, 'passive'))
+          away = advance(decide(away, 'passive'))
+          if (!here.world.activeEvents.some((a) => a.eventId === eventId)) continue
+          seen++
+          const site = here.world.town.stationSite
+          expect(away.world.otherTowns[land]!.stationSite).toBe(site)
+          if (here.world.town.layout.every((d, t) => d === LANDS[land].layout[t])) {
+            expect(vacant).toContain(site)
+            sites.add(site!)
+          }
+        }
+      }
+      expect(seen).toBeGreaterThan(0)
+      expect(sites.size).toBeGreaterThan(1)
+    }
+  }, 60_000)
+
+  test('嵐が来ると、海岸の列にある自分の建物のマスだけ傷み +20（上限100）。それたら何もしない', () => {
+    const port = LANDS.sea.coast.find((id) => LANDS.sea.layout[id] === 'station')!
+    const sand = LANDS.sea.coast.find((id) => LANDS.sea.layout[id] === 'vacant')!
+    const inland = 1
+    const mine = (x: GameState) => {
+      x.player.tiles = [
+        { tileId: port, boughtAge: 20, price: 2000, damage: 90, use: 'none' },
+        { tileId: sand, boughtAge: 20, price: 300, damage: 0, use: 'none' },
+        { tileId: inland, boughtAge: 20, price: 1000, damage: 10, use: 'none' },
+      ]
+    }
+    const hit = resolvingIn('sea', 'storm', 0, mine)
+    expect(hit.lastReport!.town.events[0].damaged).toEqual([{ tileId: port, damageBefore: 90, damageAfter: 100 }])
+    // Wear (+8) comes after; the port was already at the cap
+    expect(hit.player.tiles.map((t) => t.damage)).toEqual([100, 0, 18])
+    const passed = resolvingIn('sea', 'storm', 1, mine)
+    expect(passed.player.tiles.map((t) => t.damage)).toEqual([98, 0, 18])
+    // Born elsewhere, the sea's storm touches nothing of the player's
+    const away = resolvingIn('town', 'storm', 0, (x) => (x.player.tiles = [{ tileId: 6, boughtAge: 20, price: 2000, damage: 0, use: 'none' }]))
+    expect(away.player.tiles[0].damage).toBe(8)
+    expect(away.lastReport!.town.events).toEqual([])
+  })
+
+  test('海でライバルが予定地を先に買うと、人生の記録は航路の予定地として出る', () => {
+    const sandSite = LANDS.sea.layout.lastIndexOf('vacant')
+    let found = false
+    for (let i = 0; i < 40 && !found; i++) {
+      const s = bornIn('sea', (x) => {
+        x.world.activeEvents = [{ eventId: 'new_route', omenAge: x.age, leadRemaining: 2, outcomeIndex: 1, clueRoll: 0.5 }]
+        x.world.omenHistory = [
+          { eventId: 'new_route', age: x.age - 9 },
+          { eventId: 'new_route', age: x.age },
+        ]
+        x.world.town.stationSite = sandSite
+        x.personalSeed = `rs-${i}`
+        x.seed = `rs-${i}`
+        x.worldRng = i * 7
+      })
+      const n = advance(s)
+      const bought = n.lastReport!.town.market.rivalBought.find((b) => b.stationSite)
+      if (!bought) continue
+      found = true
+      expect(n.lifeLog.some((e) => e.text === rivalBoughtLine('vacant', true, 'new_route'))).toBe(true)
+    }
+    expect(found).toBe(true)
   })
 })

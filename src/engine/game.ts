@@ -64,7 +64,7 @@ import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import { pillarTitle } from '../data/pillarText.ts'
 import { townEventLine } from '../data/townEventText.ts'
-import { ALL_TILES_LINE, rivalBoughtLine, rivalOfferAcceptedLine, rivalShopOpenedLine, TOWN_FACE_LINE } from '../data/pathsText.ts'
+import { ALL_TILES_LINE, type SiteEventId, rivalBoughtLine, rivalOfferAcceptedLine, rivalShopOpenedLine, TOWN_FACE_LINE } from '../data/pathsText.ts'
 import {
   BONDS_HIGH,
   BONDS_HIGH_EVENTS,
@@ -415,6 +415,17 @@ function applyTownEffects(
   })
   const before = state.player.tiles.map((t) => ({ tileId: t.tileId, ...look(t.tileId) }))
   const changedTiles = changeTown(town, effects)
+  // The storm damages the player's buildings on the shore of the land lived in (rules §21.3.1).
+  const damaged: TownEventReport['damaged'] = []
+  for (const e of effects) {
+    if (e.kind !== 'coastDamage') continue
+    for (const t of state.player.tiles) {
+      if (!LANDS[state.player.land].coast.includes(t.tileId) || !DISTRICTS[town.layout[t.tileId]].building) continue
+      const damageBefore = t.damage
+      t.damage = Math.min(DAMAGE_MAX, t.damage + e.amount)
+      if (t.damage !== damageBefore) damaged.push({ tileId: t.tileId, damageBefore, damageAfter: t.damage })
+    }
+  }
   const myTiles = before
     .map((b) => {
       const a = look(b.tileId)
@@ -429,7 +440,7 @@ function applyTownEffects(
       }
     })
     .filter((t) => t.districtBefore !== t.districtAfter || t.priceBefore !== t.priceAfter || t.trafficBefore !== t.trafficAfter)
-  return { eventId, outcomeIndex, changedTiles, myTiles }
+  return { eventId, outcomeIndex, changedTiles, myTiles, damaged }
 }
 
 /** Changes a town by a town event's effects (mutates `town`); returns the tiles whose district changed. */
@@ -456,6 +467,9 @@ function changeTown(town: TownState, effects: readonly TownEffect[]): number[] {
         break
       case 'vigor':
         town.vigor = clampVigor(town.vigor + e.amount)
+        break
+      case 'coastDamage':
+        // The player's tiles, not the town's: applyTownEffects handles it for the land lived in.
         break
     }
   }
@@ -629,7 +643,8 @@ function townMarket(state: GameState, rng: Rng, age: number = state.age): TownMa
   if (bought !== null) {
     rivalBuys(bought)
     report.rivalBought.push({ tileId: bought, stationSite: isSite })
-    state.lifeLog.push({ kind: 'world', age, text: rivalBoughtLine(town.layout[bought], isSite) })
+    const site = isSite && siteEvent ? (siteEvent as SiteEventId) : undefined
+    state.lifeLog.push({ kind: 'world', age, text: rivalBoughtLine(town.layout[bought], isSite, site) })
   }
 
   // Three of the town's people's tiles go on sale until the next update.

@@ -28,6 +28,9 @@ export type EventId =
   | 'new_station'
   | 'big_store'
   | 'lumistone'
+  | 'new_route'
+  | 'new_spring'
+  | 'storm'
 export type TrendId =
   | 'ai_winter'
   | 'financial_slump'
@@ -539,6 +542,8 @@ export type TownEffect =
   | { kind: 'price'; district: DistrictId; multiplier: number }
   /** The town's vigor (rules §20.2.1). */
   | { kind: 'vigor'; amount: number; reason: VigorReason }
+  /** Damage on the player's buildings in the land's coast column (the storm, rules §21.3.1). */
+  | { kind: 'coastDamage'; amount: number }
 
 /** Why the town's vigor moved (rules §20.2.1); the keys of VIGOR_REASON_TEXT. */
 export type VigorReason =
@@ -548,6 +553,8 @@ export type VigorReason =
   | 'ownShops'
   | 'partnerLocal'
   | 'newStation'
+  | 'newRoute'
+  | 'newSpring'
   | 'bigStore'
   | 'lumistone'
   | 'epidemic'
@@ -578,6 +585,8 @@ export interface TownEventReport {
     trafficBefore: number
     trafficAfter: number
   }[]
+  /** The player's tiles the outcome damaged (the storm), with the damage before and after. */
+  damaged: { tileId: number; damageBefore: number; damageAfter: number }[]
 }
 
 /** What the world has done to the home town (rules §16.6). */

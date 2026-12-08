@@ -16,6 +16,12 @@ import type {
   TrendId,
 } from '../engine/types.ts'
 import { ALL_TILES_LINE, TOWN_FACE_NAME } from './pathsText.ts'
+import { LAND_TOWN_EVENT_TEXT } from './landText.ts'
+
+// Land-only town events (rules §21.3.1). Wording: f1 (landText.ts).
+const ROUTE = LAND_TOWN_EVENT_TEXT.new_route
+const SPRING = LAND_TOWN_EVENT_TEXT.new_spring
+const STORM = LAND_TOWN_EVENT_TEXT.storm
 
 export const START_AGE = 20
 export const END_AGE = 80
@@ -932,6 +938,51 @@ export const EVENTS: Record<EventId, EventDef> = {
         modifiers: { energy: -0.05 },
         clue: '「光って見えたのは、坑道の明かりの照り返しでは」との声が出ている',
       },
+    ],
+  },
+  // The sea's new station: a sandy beach becomes a port; more goods to trade (rules §21.3.1).
+  new_route: {
+    lead: 2,
+    omen: ROUTE.omen,
+    outcomes: [
+      {
+        text: ROUTE.outcomes[0].text,
+        probability: 0.65,
+        modifiers: { consumer: 0.1 },
+        clue: ROUTE.outcomes[0].clue,
+        town: [{ kind: 'newStation' }, { kind: 'vigor', amount: 10, reason: 'newRoute' }],
+      },
+      { text: ROUTE.outcomes[1].text, probability: 0.35, modifiers: { consumer: -0.05 }, clue: ROUTE.outcomes[1].clue },
+    ],
+  },
+  // The valley's new station: rocks become the hot-spring town; inns get built.
+  new_spring: {
+    lead: 2,
+    omen: SPRING.omen,
+    outcomes: [
+      {
+        text: SPRING.outcomes[0].text,
+        probability: 0.65,
+        modifiers: { construction: 0.1 },
+        clue: SPRING.outcomes[0].clue,
+        town: [{ kind: 'newStation' }, { kind: 'vigor', amount: 10, reason: 'newSpring' }],
+      },
+      { text: SPRING.outcomes[1].text, probability: 0.35, modifiers: { construction: -0.05 }, clue: SPRING.outcomes[1].clue },
+    ],
+  },
+  // The sea's storm: the player's buildings on the shore take damage; stocks do not move.
+  storm: {
+    lead: 1,
+    omen: STORM.omen,
+    outcomes: [
+      {
+        text: STORM.outcomes[0].text,
+        probability: 0.5,
+        modifiers: {},
+        clue: STORM.outcomes[0].clue,
+        town: [{ kind: 'coastDamage', amount: 20 }],
+      },
+      { text: STORM.outcomes[1].text, probability: 0.5, modifiers: {}, clue: STORM.outcomes[1].clue },
     ],
   },
 }
