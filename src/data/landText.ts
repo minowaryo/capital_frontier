@@ -98,7 +98,7 @@ export const LAND_TOWN_EVENT_TEXT: Record<'new_route' | 'new_spring' | 'storm', 
   new_route: {
     omen: '遠くの町と結ぶ新しい航路を、この浜に開く話が持ち上がった',
     outcomes: [
-      { text: '新しい航路が開き、浜が港になった', clue: '浜で桟橋の杭打ちが始まった' },
+      { text: '新しい航路が開き、砂浜が港になった', clue: '浜で桟橋の杭打ちが始まった' },
       { text: '航路の話は立ち消えになった', clue: '船会社が「水深が足りない」と言い出した' },
     ],
   },
