@@ -16,10 +16,13 @@ import {
   VIGOR_NAME,
   vigorStage,
 } from '../data/pathsText.ts'
+import { LANDS } from '../data/lands.ts'
+import { LAND_TEXT, landEventWords } from '../data/landText.ts'
 import { DISTRICTS, TOWN_WIDTH } from '../data/town.ts'
 import { buyPrice, districtPrice, isTownFigure, neighborTiles, pendingEvents, repairCost, savingsDraw, shopFixedCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileOwner, tileTraffic, tileValue } from '../engine/game.ts'
 import type { Action, DistrictId, GameState, OwnedTile, TownOp, TrafficBreakdown } from '../engine/types.ts'
 import { movedText } from './changeText.ts'
+import { districtName, districtShort, siteLabel, WATER_AFTER } from './land.ts'
 import { cr, cssVar } from './format.ts'
 import { ActButton, Badge, Card, Meter, SceneImage } from './parts.tsx'
 import { regionName } from './regions.ts'
@@ -31,8 +34,6 @@ interface Props {
   dispatch: (action: Action) => void
 }
 
-/** One character per district for the grid cells; the full name is in the legend and the detail. */
-const SHORT: Record<DistrictId, string> = { station: '駅', shops: '商', homes: '住', factory: '工', outskirts: '郊', vacant: '空' }
 const DISTRICT_ORDER: DistrictId[] = ['station', 'shops', 'homes', 'factory', 'outskirts', 'vacant']
 const USE: Record<OwnedTile['use'], string> = { none: '持っている', live: '住んでいる', rent: '貸している', shop: '店を開いている' }
 const MARK: Record<OwnedTile['use'], string> = { none: '持', live: '家', rent: '貸', shop: '店' }
@@ -40,10 +41,10 @@ const MARK: Record<OwnedTile['use'], string> = { none: '持', live: '家', rent:
 const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`)
 
 /** 「人通り 95（駅前 80、隣：駅前 +10・工場 +5）」 (rules §16.5.3): why this tile is busy or quiet. */
-function trafficText(t: TrafficBreakdown): string {
-  const parts = [`${DISTRICTS[t.district].name} ${t.base}`]
+function trafficText(t: TrafficBreakdown, game: GameState): string {
+  const parts = [`${districtName(game, t.district)} ${t.base}`]
   if (t.event !== 0) parts.push(`町の出来事 ${signed(t.event)}`)
-  if (t.neighbors.length > 0) parts.push(`隣：${t.neighbors.map((n) => `${DISTRICTS[n.district].name} ${signed(n.amount)}`).join('・')}`)
+  if (t.neighbors.length > 0) parts.push(`隣：${t.neighbors.map((n) => `${districtName(game, n.district)} ${signed(n.amount)}`).join('・')}`)
   if (t.pandemic) parts.push('感染症の間は ×0.7')
   return `人通り ${t.total}（${parts.join('、')}）`
 }
@@ -53,8 +54,18 @@ function stationSite(game: GameState): number | null {
   return game.world.town.stationSite
 }
 
-/** Column after which the river runs (between the shopping street and the station, rules §16.1). */
-const RIVER_AFTER_COLUMN = 2
+/** The site event's omen in this land (rules §16.6, §21.3.1), for the note on the site tile. */
+function siteOmenText(game: GameState): string {
+  const id = LANDS[game.player.land].siteEvent
+  if (id === null) return ''
+  return landEventWords(game.player.land, id)?.omen ?? EVENTS[id].omen
+}
+
+/** Grid tracks with the water (a river, or the shore at the sea) drawn after column `after` (rules §21.2). */
+function gridColumns(after: number): string {
+  const cols = (n: number) => (n > 0 ? `repeat(${n}, minmax(0, 1fr))` : '')
+  return [cols(after + 1), '14px', cols(TOWN_WIDTH - 1 - after)].filter(Boolean).join(' ')
+}
 
 /**
  * The home town (rules §16): a 6×6 grid of districts beside a river. Press a tile to see its price,
@@ -73,9 +84,12 @@ export function TownPanel({ game, dispatch }: Props) {
   const listed = new Set(game.world.town.listed)
   const hasRival = game.world.town.rivalTiles.length > 0
   const lit = new Set(townEvents.flatMap((e) => [...e.changedTiles, ...e.myTiles.map((t) => t.tileId)]))
+  const water = WATER_AFTER[game.player.land]
+  const siteName = siteLabel(game)
+  const footfall = LANDS[game.player.land].districts
 
   return (
-    <Card title="町" aside={`${regionName(game.player.region)}の町。あなたのマス ${tiles.length}${isTownFigure(game) ? `・${TOWN_FACE_NAME}` : ''}`}>
+    <Card title="町" aside={`${game.player.land === 'town' ? `${regionName(game.player.region)}の町` : LAND_TEXT[game.player.land].name}。あなたのマス ${tiles.length}${isTownFigure(game) ? `・${TOWN_FACE_NAME}` : ''}`}>
       <OfferCard game={game} dispatch={dispatch} />
       {/* The town's vigor (rules §20.2.1): one value for the whole town that moves prices, rent and footfall. */}
       <div className={styles.vigorRow}>
@@ -86,7 +100,7 @@ export function TownPanel({ game, dispatch }: Props) {
         <span className={styles.vigorHint}>{VIGOR_HINT}</span>
       </div>
       <RivalRow game={game} />
-      <div className={styles.townGrid} role="grid" aria-label="町のマス目">
+      <div className={styles.townGrid} role="grid" aria-label="町のマス目" style={cssVar('--cols', gridColumns(water))}>
         {layout.map((district, id) => {
           const col = id % TOWN_WIDTH
           const row = Math.floor(id / TOWN_WIDTH)
@@ -100,26 +114,26 @@ export function TownPanel({ game, dispatch }: Props) {
               type="button"
               role="gridcell"
               aria-selected={selected === id}
-              aria-label={`${DISTRICTS[district].name} ${row + 1}行${col + 1}列${t ? `・${USE[t.use]}` : ''}${lit.has(id) ? '・この3年で変わった' : ''}${site === id ? '・新駅の予定地' : ''}${owner === 'rival' ? `・${RIVAL_TEXT.name}の${rivalShop ? '店' : 'マス'}` : ''}${forSale ? '・売り出し中' : ''}`}
+              aria-label={`${districtName(game, district)} ${row + 1}行${col + 1}列${t ? `・${USE[t.use]}` : ''}${lit.has(id) ? '・この3年で変わった' : ''}${site === id ? `・${siteName}` : ''}${owner === 'rival' ? `・${RIVAL_TEXT.name}の${rivalShop ? '店' : 'マス'}` : ''}${forSale ? '・売り出し中' : ''}`}
               className={`${styles.townCell} ${styles[`d_${district}`]} ${t ? styles.townOwn : ''} ${lit.has(id) ? styles.townLit : ''} ${site === id ? styles.townSite : ''} ${owner === 'rival' ? styles.townRival : ''} ${forSale ? styles.townSale : ''} ${selected === id ? styles.townSel : ''}`}
-              style={cssVar('--cell', `${row + 1} / ${col + 1 + (col > RIVER_AFTER_COLUMN ? 1 : 0)}`)}
+              style={cssVar('--cell', `${row + 1} / ${col + 1 + (col > water ? 1 : 0)}`)}
               onClick={() => setSelected(id)}
             >
-              <span className={styles.townShort}>{SHORT[district]}</span>
+              <span className={styles.townShort}>{districtShort(game, district)}</span>
               {t ? <span className={styles.townMark}>{MARK[t.use]}</span> : null}
               {site === id ? <span className={styles.townSiteMark}>予</span> : null}
               {owner === 'rival' ? <span className={styles.townRivalMark}>{rivalShop ? '店' : RIVAL_TEXT.name.slice(0, 1)}</span> : null}
             </button>
           )
         })}
-        <span className={styles.townRiver} aria-hidden="true" />
+        <span className={styles.townRiver} aria-hidden="true" style={cssVar('--water', `${water + 2}`)} />
       </div>
 
       <ul className={styles.townLegend} aria-label="区画の色">
         {DISTRICT_ORDER.map((d) => (
           <li key={d}>
             <span className={`${styles.townSwatch} ${styles[`d_${d}`]}`} aria-hidden="true" />
-            {DISTRICTS[d].name}
+            {districtName(game, d)}
           </li>
         ))}
         {hasRival ? (
@@ -137,7 +151,7 @@ export function TownPanel({ game, dispatch }: Props) {
         {site !== null ? (
           <li>
             <span className={`${styles.townSwatch} ${styles.townSwatchSite}`} aria-hidden="true" />
-            「予」新駅の予定地（前兆の間）
+            「予」{siteName}（前兆の間）
           </li>
         ) : null}
         {lit.size > 0 ? (
@@ -158,10 +172,10 @@ export function TownPanel({ game, dispatch }: Props) {
           <div key={d} className={styles.assetRow}>
             <span>
               <span className={styles.jobName}>
-                <span className={`${styles.townSwatch} ${styles[`d_${d}`]}`} aria-hidden="true" /> {DISTRICTS[d].name}
+                <span className={`${styles.townSwatch} ${styles[`d_${d}`]}`} aria-hidden="true" /> {districtName(game, d)}
               </span>
               <span className={styles.jobReq}>
-                人通り {DISTRICTS[d].footfall}
+                人通り {footfall[d].footfall}
                 {DISTRICTS[d].building ? '' : '。建物がないので、住む・貸すはできない（持っておくだけ）'}
               </span>
             </span>
@@ -178,25 +192,27 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
   const district = tileDistrict(tileId, game)
   if (district === null) return null
   const def = DISTRICTS[district]
+  const name = districtName(game, district)
+  const siteEvent = LANDS[game.player.land].siteEvent
   const act = (op: TownOp): Action => ({ type: 'TOWN_ACTION', tileId, op })
-  const traffic = trafficText(tileTraffic(game, tileId))
+  const traffic = trafficText(tileTraffic(game, tileId), game)
   const shop = game.player.shop
   // What buying costs now: listed at its price, ×1.5 from a town owner, ×2 from the rival (rules §20.2.3).
   const price = buyPrice(game, tileId)
   const owner = tileOwner(game, tileId)
   const nearRivalShop = neighborTiles(tileId).some((id) => game.world.town.rivalShops.includes(id))
-  const siteOmen = stationSite(game) === tileId ? pendingEvents(game).find((p) => p.eventId === 'new_station') : undefined
+  const siteOmen = stationSite(game) === tileId ? pendingEvents(game).find((p) => p.eventId === siteEvent) : undefined
   return (
     <div className={styles.townDetail}>
       <div className={styles.townDetailHead}>
         <span className={styles.jobName}>
-          {def.name}
+          {name}
         </span>
         {tile ? <Badge tone="accent">{USE[tile.use]}</Badge> : null}
       </div>
       {stationSite(game) === tileId ? (
         <p className={styles.townMoved}>
-          新駅の予定地。前兆「{EVENTS.new_station.omen}」の結末で、ここが駅前になるかもしれない
+          {siteLabel(game)}。前兆「{siteOmenText(game)}」の結末で、ここが{districtName(game, 'station')}になるかもしれない
           {siteOmen ? `（あと${siteOmen.yearsLeft}年）` : ''}
         </p>
       ) : null}
@@ -271,7 +287,7 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
           <p className={styles.townOwnerLine}>
             {/* The planned station site in the rival's hands can be bought back before the outcome (rules §20.2.3). */}
             {owner === 'rival' && stationSite(game) === tileId && price !== null
-              ? siteBuybackLine(price)
+              ? siteBuybackLine(price, game.player.land)
               : tileOwnerLine(owner === 'rival' ? 'rival' : 'town', game.world.town.listed.includes(tileId))}
           </p>
           <div className={styles.townOps}>
@@ -323,7 +339,7 @@ function TileMoved({ game, tileId }: { game: GameState; tileId: number }) {
     <>
       {moves.map(({ e, t }) => (
         <p key={e.eventId} className={styles.townMoved}>
-          {movedText(e, t)}
+          {movedText(e, t, game)}
         </p>
       ))}
     </>
@@ -394,7 +410,7 @@ function OfferCard({ game, dispatch }: { game: GameState; dispatch: Props['dispa
   return (
     <div className={styles.offerCard} role="group" aria-label="買収の話">
       <SceneImage src={`/images/${RIVAL_TEXT.image}.webp`} alt={`${RIVAL_TEXT.name}（${RIVAL_TEXT.job}）`} fallbackClass={styles.sceneFallback} className={styles.partnerFace} />
-      <p className={styles.offerText}>{rivalOfferLine(district, offer.price)}</p>
+      <p className={styles.offerText}>{rivalOfferLine(district, offer.price, game.player.land)}</p>
       <div className={styles.townOps}>
         <ActButton game={game} action={{ type: 'TOWN_ACTION', tileId: offer.tileId, op: 'accept_offer' }} dispatch={dispatch} variant="secondary" showReason>
           {RIVAL_OFFER_ACCEPT}

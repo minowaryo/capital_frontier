@@ -1760,14 +1760,15 @@
   max-width: 440px;
   margin-inline: auto;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) 14px repeat(3, minmax(0, 1fr));
+  /* The water's place differs by land (rules §21.2); the panel sets --cols and --water. */
+  grid-template-columns: var(--cols, repeat(3, minmax(0, 1fr)) 14px repeat(3, minmax(0, 1fr)));
   grid-template-rows: repeat(6, auto);
   gap: 4px;
   margin-bottom: var(--sp-3);
 }
 
 .townRiver {
-  grid-column: 4;
+  grid-column: var(--water, 4);
   grid-row: 1 / span 6;
   border-radius: 7px;
   background: linear-gradient(180deg, var(--c-river-a), var(--c-river-b));

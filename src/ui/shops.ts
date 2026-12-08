@@ -1,4 +1,5 @@
-import { DISTRICTS } from '../data/town.ts'
+import { LAND_TEXT } from '../data/landText.ts'
+import { districtName } from './land.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { ECONOMY, EVENTS, SHIFTS, TRENDS } from '../data/rules.ts'
 import { currentEras } from '../engine/game.ts'
@@ -32,14 +33,14 @@ export function shopFitNow(game: GameState, shopId: ShopId): { tone: 'up' | 'dow
 }
 
 /** 「客足 120%（観光の時代 ↑・不況 ↓）」 for the turn report (rules §15.9). */
-export function shopFlowText(report: ShopReport): string {
+export function shopFlowText(report: ShopReport, game: GameState): string {
   const reasons = report.flowFactors
     .filter((f) => f.multiplier !== 1)
-    .map((f) => `${factorName(f.source, f.id)} ${f.multiplier > 1 ? '↑' : '↓'}`)
+    .map((f) => `${factorName(f.source, f.id, game)} ${f.multiplier > 1 ? '↑' : '↓'}`)
   return `客足 ${Math.round(report.flow * 100)}%${reasons.length ? `（${reasons.join('・')}）` : ''}`
 }
 
-function factorName(source: ShopReport['flowFactors'][number]['source'], id: string): string {
+function factorName(source: ShopReport['flowFactors'][number]['source'], id: string, game: GameState): string {
   // 'rival' (rules §20.2.3) is compared as a string so this builds before and after the engine adds it.
   if ((source as string) === 'rival') return '隣のライバルの店'
   // 'land' (rules §21.4): another land's town event brings people and goods for one turn.
@@ -54,7 +55,7 @@ function factorName(source: ShopReport['flowFactors'][number]['source'], id: str
     case 'event':
       return EVENTS[id as EventId] ? `「${EVENTS[id as EventId].omen}」の結末` : '業種の出来事'
     case 'traffic':
-      return `人通り（${DISTRICTS[id as DistrictId]?.name ?? '町'}）`
+      return `人通り（${id in LAND_TEXT[game.player.land].districts ? districtName(game, id as DistrictId) : '町'}）`
     case 'vigor':
       return '町の活気'
     default:

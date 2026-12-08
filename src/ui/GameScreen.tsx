@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SKILLS, START_AGE, YEARS_PER_TURN } from '../data/rules.ts'
+import { ECONOMY, END_AGE, INDUSTRY_IDS, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SKILLS, START_AGE, YEARS_PER_TURN } from '../data/rules.ts'
 import { currentEras, isCompanyJob, isRetired, netWorth, pendingEvents, stockValue } from '../engine/game.ts'
 import type { Action, EconomyState, GameState, TurnReport } from '../engine/types.ts'
 import { ActTabs } from './ActTabs.tsx'
@@ -15,6 +15,7 @@ import { townRevealEvents } from './lifeImages.ts'
 import { regionName } from './regions.ts'
 import { shopFlowText } from './shops.ts'
 import { historyEra, stageAt } from './history.ts'
+import { landScene, placementName, placementNoun, stakeWords } from './land.ts'
 import { omenImage } from './omenImages.ts'
 import { Badge, Card, Delta, Meter, OmenThumb, Stat, type BadgeTone } from './parts.tsx'
 import styles from './ui.module.css'
@@ -54,7 +55,7 @@ export function GameScreen({ game, error, changes, dispatch, onDismissError }: P
           <div className={styles.readColumn}>
             <NewsCard game={game} />
             <PillarsCard game={game} />
-            {report ? <ReportCard game={game} report={report} /> : <FirstTurnHint />}
+            {report ? <ReportCard game={game} report={report} /> : <FirstTurnHint game={game} />}
           </div>
           <div ref={actRef} className={styles.actColumn}>
             <ActTabs game={game} dispatch={dispatch} />
@@ -129,7 +130,7 @@ function StatusBar({ game, inert }: { game: GameState; inert: boolean }) {
           <Stat label="現金" className={game.player.cash < 0 ? styles.danger : ''}>
             {cr(game.player.cash)}
           </Stat>
-          <Stat label="株式" className={styles.hideSp}>
+          <Stat label={game.player.land === 'town' ? '株式' : '持ち分'} className={styles.hideSp}>
             {cr(stockValue(game))}
           </Stat>
           <Stat label="時代" className={styles.hideSp}>
@@ -160,7 +161,7 @@ function NewsCard({ game }: { game: GameState }) {
   const inNews = new Set(game.news.map((n) => n.eventId).filter(Boolean))
   const pending = all.filter((p) => !inNews.has(p.eventId))
   return (
-    <Card title="ニュース" aside={`${historyEra(game).name}・${game.age}歳の時点`} image={historyEra(game).image}>
+    <Card title="ニュース" aside={`${historyEra(game).name}・${game.age}歳の時点`} image={landScene(game, historyEra(game).image)}>
       <EraList game={game} />
       <NewsList news={game.news} yearsLeft={yearsLeft} />
       {pending.length > 0 ? (
@@ -173,7 +174,7 @@ function NewsCard({ game }: { game: GameState }) {
                 <Badge tone="omen">前兆</Badge>
                 <span className={styles.newsText}>
                   {p.omen}
-                  <span className={styles.newsSub}>関係する業種：{p.industries.map((id) => INDUSTRIES[id].name).join('・')}</span>
+                  <span className={styles.newsSub}>関係する{game.player.land === 'town' ? '業種' : '置き場所'}：{p.industries.map((id) => placementName(game, id)).join('・')}</span>
                   {p.clue ? (
                     <span className={styles.newsSub}>
                       {p.clueSource === 'rumor' ? '噂' : '続報'}：{p.clue}
@@ -195,11 +196,11 @@ function NewsCard({ game }: { game: GameState }) {
   )
 }
 
-function FirstTurnHint() {
+function FirstTurnHint({ game }: { game: GameState }) {
   return (
     <Card title="最初の3年">
       <p className={styles.note}>
-        まず町を見てみましょう。どこに住み、どのマスを持つかで、健康やつながりが変わります。時間の配分と人生の行動で、どんな人生にするかを決めます。株は割合を決めておけば、3 年ごとに自動で整います。
+        まず町を見てみましょう。どこに住み、どのマスを持つかで、健康やつながりが変わります。時間の配分と人生の行動で、どんな人生にするかを決めます。{stakeWords(game).word}は割合を決めておけば、3 年ごとに自動で整います。
       </p>
       <p className={styles.note}>
         毎ターン10時間を、仕事・学習・人脈・副業に配分します。学習で能力を上げると年収の高い職に転職でき、人脈を育てると続報が当たりやすくなります。
@@ -245,7 +246,7 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
         <p className={styles.note}>
           <Badge tone="neutral">お店</Badge> 店の時間 {report.shop.hours}・売上 {cr(report.shop.sales)}・固定費 {cr(report.shop.fixedCost)}・利益{' '}
           <Delta value={report.shop.profit} text={signedCr(report.shop.profit)} />。評判 {report.shop.reputationBefore.toFixed(1)} →{' '}
-          {report.shop.reputationAfter.toFixed(1)}。{shopFlowText(report.shop)}
+          {report.shop.reputationAfter.toFixed(1)}。{shopFlowText(report.shop, game)}
         </p>
       ) : null}
       {report.propose ? (
@@ -257,14 +258,14 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
       {report.portfolio && report.portfolio.trades.length > 0 ? (
         <p className={styles.note}>
           <Badge tone="neutral">運用</Badge> 運用の整え：
-          {report.portfolio.trades.map((t) => `${INDUSTRIES[t.industryId].name} ${t.quantity > 0 ? '+' : '−'}${num(Math.abs(t.quantity))}株`).join('、')}
+          {report.portfolio.trades.map((t) => `${placementName(game, t.industryId)} ${t.quantity > 0 ? '+' : '−'}${num(Math.abs(t.quantity))}${stakeWords(game).unit}`).join('、')}
           、手数料 {cr(report.portfolio.fee)}
           {report.portfolio.refill > 0 ? `。うち手元の備えを埋めるために ${cr(report.portfolio.refill)} 分を売った` : ''}
         </p>
       ) : null}
       {report.town.tiles.map((t) => (
         <p key={t.tileId} className={styles.note}>
-          <Badge tone="neutral">町</Badge> {tileName(t.tileId, game.world.town.layout)}：値段 {cr(t.priceBefore)} → {cr(t.priceAfter)}
+          <Badge tone="neutral">町</Badge> {tileName(t.tileId, game)}：値段 {cr(t.priceBefore)} → {cr(t.priceAfter)}
           {t.damageAfter !== t.damageBefore ? `・傷み ${t.damageBefore} → ${t.damageAfter}` : ''}
           {t.rent > 0 ? `・家賃 ${cr(t.rent)}` : ''}
         </p>
@@ -299,18 +300,18 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
               <Delta
                 key={w.industryId}
                 value={w.modifier}
-                text={`${INDUSTRIES[w.industryId].name}に${w.modifier > 0 ? '追い風' : '逆風'}${w.held > 0 ? `（${num(w.held)}株保有）` : ''}`}
+                text={`${placementName(game, w.industryId)}に${w.modifier > 0 ? '追い風' : '逆風'}${w.held > 0 ? `（${num(w.held)}${stakeWords(game).unit}保有）` : ''}`}
               />
             ))}
           </span>
         </p>
       ))}
       <div>
-        <h3 className={styles.subTitle}>株価の動き</h3>
+        <h3 className={styles.subTitle}>{game.player.land === 'town' ? '株価の動き' : '置き場所の値の動き'}</h3>
         <div className={styles.chips}>
           {INDUSTRY_IDS.map((id) => {
             const c = report.priceChanges[id]
-            return <Delta key={id} value={c.after - c.before} text={`${INDUSTRIES[id].name} ${pctChange(c.before, c.after)}`} />
+            return <Delta key={id} value={c.after - c.before} text={`${placementName(game, id)} ${pctChange(c.before, c.after)}`} />
           })}
         </div>
       </div>
@@ -323,7 +324,7 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
         ))}
       <table className={styles.ledger}>
         <tbody>
-          <Row label="うち保有株の値動き" value={report.holdingsPnl} />
+          <Row label={`うち${game.player.land === 'town' ? '保有株' : '持ち分'}の値動き`} value={report.holdingsPnl} />
           <tr className={styles.ledgerTotal}>
             <th>純資産</th>
             <td className="num">
@@ -380,7 +381,7 @@ function eraForPlayer(game: GameState, era: Era): string {
   if (f.pensionMultiplier !== 1) parts.push(`年金が${f.pensionMultiplier > 1 ? '増える' : '減る'}`)
   for (const id of INDUSTRY_IDS) {
     const g = f.industryGrowth[id] ?? 0
-    if (g !== 0) parts.push(`${INDUSTRIES[id].name}株に${g > 0 ? '追い風' : '逆風'}`)
+    if (g !== 0) parts.push(`${placementNoun(game, id)}に${g > 0 ? '追い風' : '逆風'}`)
   }
   return parts.length > 0 ? parts.join('、') : '今のあなたには直接の影響は小さい'
 }

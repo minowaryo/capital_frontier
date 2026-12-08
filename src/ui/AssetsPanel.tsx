@@ -41,7 +41,7 @@ export function AssetsPanel({ game, dispatch }: Props) {
           <span>
             <span className={styles.jobName}>{SHOPS[shop.shopId].name}</span>
             <span className={styles.jobReq}>
-              {shop.openedAge}歳で開店。評判 {shop.reputation.toFixed(1)}。今の時代：{shopFitNow(game, shop.shopId).text}。店の時間は「時間と仕事」で、閉めるのは「町」の{tileName(shop.tileId, game.world.town.layout)}のマスで
+              {shop.openedAge}歳で開店。評判 {shop.reputation.toFixed(1)}。今の時代：{shopFitNow(game, shop.shopId).text}。店の時間は「時間と仕事」で、閉めるのは「町」の{tileName(shop.tileId, game)}のマスで
             </span>
           </span>
           <span className={styles.salary}>

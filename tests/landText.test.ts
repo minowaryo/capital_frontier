@@ -36,3 +36,13 @@ describe('生まれの土地の文面（rules §21）', () => {
     expect(names.filter((n) => others.includes(n))).toEqual([])
   })
 })
+
+// rules §21.3: the placements follow the world industries under the land's names; only the town counts them in 株.
+test('お金の置き場所の数え方は、町は株、海と谷は口と持ち分で呼ぶ', async () => {
+  const { LAND_TEXT } = await import('../src/data/landText.ts')
+  expect(LAND_TEXT.town.stake).toEqual({ unit: '株', price: '株価', word: '株' })
+  for (const land of ['sea', 'valley'] as const) {
+    expect(LAND_TEXT[land].stake.unit).toBe('口')
+    expect(Object.values(LAND_TEXT[land].placements).every((p) => !p.name.includes('株'))).toBe(true)
+  }
+})

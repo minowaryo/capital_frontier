@@ -1,11 +1,12 @@
 import { FLAG_TEXT } from '../data/linkText.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { EVENTS, INDUSTRIES, JOBS, MILESTONES, SKILLS } from '../data/rules.ts'
+import { landEventWords } from '../data/landText.ts'
 import { townEventLead } from '../data/townEventText.ts'
 import type { Change, PillarChange, TownChange } from '../engine/changes.ts'
-import { DISTRICTS, TOWN_LAYOUT } from '../data/town.ts'
-import type { DistrictId, GameState, ModifierTarget } from '../engine/types.ts'
+import type { GameState, ModifierTarget } from '../engine/types.ts'
 import { cr, signedCr } from './format.ts'
+import { districtName, placementNoun, stakeWords } from './land.ts'
 import { PILLAR_NAME } from './pillarText.ts'
 
 /** One chip of the 「ポン」 popup: the words, and whether it is good, bad or neither for the player. */
@@ -21,11 +22,11 @@ const tone = (d: number): ChangeChip['tone'] => (d > 0 ? 'up' : d < 0 ? 'down' :
 const signed = (d: number) => (d > 0 ? `+${d}` : `−${Math.abs(d)}`)
 
 /** What a choice changed, in the player's words (backlog P3-6). Order follows `stateChanges`. */
-export function changeChips(changes: Change[]): ChangeChip[] {
-  return changes.map(chipOf).filter((c) => c.text !== '')
+export function changeChips(changes: Change[], game?: GameState): ChangeChip[] {
+  return changes.map((c) => chipOf(c, game)).filter((c) => c.text !== '')
 }
 
-function chipOf(c: Change): ChangeChip {
+function chipOf(c: Change, game?: GameState): ChangeChip {
   switch (c.kind) {
     case 'cash':
       return { text: `現金 ${signedCr(c.delta)}`, tone: tone(c.delta) }
@@ -38,7 +39,9 @@ function chipOf(c: Change): ChangeChip {
     case 'job':
       return { text: `${JOBS[c.from].name} → ${JOBS[c.to].name}`, tone: 'flat' }
     case 'holding':
-      return { text: `${INDUSTRIES[c.industryId].name}株 ${signed(c.delta)}株`, tone: 'flat' }
+      return game
+        ? { text: `${placementNoun(game, c.industryId)} ${signed(c.delta)}${stakeWords(game).unit}`, tone: 'flat' }
+        : { text: `${INDUSTRIES[c.industryId].name}株 ${signed(c.delta)}株`, tone: 'flat' }
     case 'home':
       // The home is now a tile lived in (rules §16.4): told by the town chips instead.
       return { text: '', tone: 'flat' }
@@ -59,8 +62,8 @@ function chipOf(c: Change): ChangeChip {
 }
 
 /** 「住宅地」: tiles are named by district only; which tile is shown by highlighting it on the grid (rules §16.6). */
-export function tileName(tileId: number, layout: readonly DistrictId[] = TOWN_LAYOUT): string {
-  return DISTRICTS[layout[tileId]].name
+export function tileName(tileId: number, game: GameState): string {
+  return districtName(game, game.world.town.layout[tileId])
 }
 
 type Use = 'none' | 'live' | 'rent' | 'shop'
@@ -75,9 +78,9 @@ function useText(name: string, from: Use, to: Use): string {
 }
 
 /** Town changes of a single action (rules §16): bought, sold, put to another use, repaired. */
-export function townChips(changes: TownChange[], layout?: readonly DistrictId[]): ChangeChip[] {
+export function townChips(changes: TownChange[], game: GameState): ChangeChip[] {
   return changes.map((c): ChangeChip => {
-    const name = tileName(c.tileId, layout)
+    const name = tileName(c.tileId, game)
     if (c.kind === 'tileDamage') return { text: c.delta < 0 ? `${name}を直した（傷み ${signed(c.delta)}）` : `${name} 傷み ${signed(c.delta)}`, tone: c.delta < 0 ? 'up' : 'down' }
     if (c.from === null) return { text: `${name}を買った`, tone: 'flat' }
     if (c.to === null) return { text: `${name}を売った`, tone: 'flat' }
@@ -96,12 +99,14 @@ type TownEventReport = NonNullable<GameState['lastReport']>['town']['events'][nu
  * One tile's change in running prose (f1): 「新しい駅が開業し、空き地から駅前になった。値段 A → B、人通り a → b」,
  * or 「灯石が見つかり、値段が A → B、人通りが a → b に」 when the district stays.
  */
-export function movedText(e: TownEventReport, t: TownEventReport['myTiles'][number]): string {
-  const lead = townEventLead(e) || `${EVENTS[e.eventId].outcomes[e.outcomeIndex].text}ことで`
+export function movedText(e: TownEventReport, t: TownEventReport['myTiles'][number], game: GameState): string {
+  const land = game.player.land
+  const result = landEventWords(land, e.eventId)?.outcomes[e.outcomeIndex]?.text ?? EVENTS[e.eventId].outcomes[e.outcomeIndex].text
+  const lead = townEventLead(e, land) || `${result}ことで`
   const district = t.districtBefore !== t.districtAfter
   const price = t.priceBefore !== t.priceAfter ? `値段${district ? ' ' : 'が '}${cr(t.priceBefore)} → ${cr(t.priceAfter)}` : null
   const traffic = t.trafficBefore !== t.trafficAfter ? `人通り${district ? ' ' : 'が '}${t.trafficBefore} → ${t.trafficAfter}` : null
   const rest = [price, traffic].filter((x) => x !== null).join('、')
-  if (district) return `${lead}、${DISTRICTS[t.districtBefore].name}から${DISTRICTS[t.districtAfter].name}になった。${rest}`
+  if (district) return `${lead}、${districtName(game, t.districtBefore)}から${districtName(game, t.districtAfter)}になった。${rest}`
   return rest ? `${lead}、${rest}に` : lead
 }

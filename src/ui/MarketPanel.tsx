@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { INDUSTRIES, INDUSTRY_IDS, YEARS_PER_TURN } from '../data/rules.ts'
+import { INDUSTRY_IDS, YEARS_PER_TURN } from '../data/rules.ts'
 import {
   averageCost,
   cashReserve,
@@ -13,6 +13,8 @@ import {
 } from '../engine/game.ts'
 import type { Action, GameState, IndustryId, PortfolioWeights } from '../engine/types.ts'
 import { cr, num, pct, pctChange, signedCr } from './format.ts'
+import { LAND_TEXT } from '../data/landText.ts'
+import { placementName, placementsEraLine, stakeWords } from './land.ts'
 import { ActButton, Badge, Card, Delta, Meter } from './parts.tsx'
 import styles from './ui.module.css'
 
@@ -45,6 +47,7 @@ function PolicyEditor({ game, dispatch }: Props) {
   const reserve = cashReserve(game)
   const targets = portfolioTargets(game, draft)
   const changed = !same(draft, current ?? ALL_CASH)
+  const stake = stakeWords(game)
 
   const step = (id: IndustryId, delta: number) => {
     const next = draft[id] + delta
@@ -56,7 +59,7 @@ function PolicyEditor({ game, dispatch }: Props) {
   return (
     <Card title="お金の置き場所" aside="割合を決めると、今すぐと 3 年ごとに、その割合に整える">
       {/* The means of keeping money change with the era and the people (rules §18.3); this era's are shares and cash. */}
-      <p className={styles.policyEra}>今の時代：4 業種の株と現金</p>
+      <p className={styles.policyEra}>{placementsEraLine(game)}</p>
       {/* Phones only: the news card is far above, so say how many omens are waiting (f1 review). */}
       {pending.length > 0 ? (
         <p className={styles.omenSummary}>
@@ -64,12 +67,12 @@ function PolicyEditor({ game, dispatch }: Props) {
         </p>
       ) : null}
       <p className={styles.note}>
-        ニュースの前兆を読んで、株の割合を決めるのが基本。上がりそうな業種を厚く、下がりそうな業種を薄くする。割合は 3 年ごとに自動で整う。
+        ニュースの前兆を読んで、{stake.word}の割合を決めるのが基本。{game.player.land === 'town' ? '上がりそうな業種を厚く、下がりそうな業種を薄くする。' : '上がりそうなものを厚く、下がりそうなものを薄くする。'}割合は 3 年ごとに自動で整う。
         6年先に結果が出る前兆には途中で「続報」が入り、結末の手掛かりになる（外れることもある）。
       </p>
       <p className={styles.muted}>
-        運用に回す額 <strong className="num">{cr(money)}</strong>（株の評価額 {cr(stockValue(game))} と現金から、手元の備え {cr(reserve)}{' '}
-        を除いた分。現金が備えを下回ったら、株を売って埋める）。売買の手数料 {(tradeFeeRate(game) * 100).toFixed(1)}%
+        運用に回す額 <strong className="num">{cr(money)}</strong>（{stake.word}の評価額 {cr(stockValue(game))} と現金から、手元の備え {cr(reserve)}{' '}
+        を除いた分。現金が備えを下回ったら、{stake.word}を売って埋める）。売買の手数料 {(tradeFeeRate(game) * 100).toFixed(1)}%
       </p>
       {money === 0 ? (
         <p className={styles.policyGoal}>
@@ -96,7 +99,7 @@ function PolicyEditor({ game, dispatch }: Props) {
         <div className={styles.marketRow}>
           <div>
             <div className={styles.marketName}>現金</div>
-            <div className={styles.holding}>株に回さない分。手元の備えは、これとは別に残す</div>
+            <div className={styles.holding}>{stake.word}に回さない分。手元の備えは、これとは別に残す</div>
           </div>
           <div className={styles.policyWeight}>
             <span className={styles.policyValue}>{draft.cash}%</span>
@@ -119,7 +122,7 @@ function PolicyEditor({ game, dispatch }: Props) {
           </>
         ) : (
           <p className={styles.note}>
-            {current ? '今の方針。3 年ごとに、この割合に自動で整える。前兆を見て、いつでも変えられる。' : 'まだ方針を決めていない（すべて現金）。＋で株の割合を決める。'}
+            {current ? '今の方針。3 年ごとに、この割合に自動で整える。前兆を見て、いつでも変えられる。' : `まだ方針を決めていない（すべて現金）。＋で${stake.word}の割合を決める。`}
           </p>
         )}
       </div>
@@ -156,7 +159,9 @@ function PolicyRow({
   const held = game.player.holdings[industryId]
   const change = game.lastReport?.priceChanges[industryId]
   const params = industryParams(game.world.nationId, industryId)
-  const name = INDUSTRIES[industryId].name
+  const name = placementName(game, industryId)
+  const stake = stakeWords(game)
+  const land = game.player.land
   const diff = target - held
 
   return (
@@ -164,10 +169,11 @@ function PolicyRow({
       <div className={`${styles.marketName} ${styles.policyName}`}>
         {name}
         <Badge tone="neutral">配当 {pct(params.dividendYield)}/3年</Badge>
+        {land !== 'town' ? <span className={styles.holding}>{LAND_TEXT[land].placements[industryId].description}</span> : null}
       </div>
       <div>
         <div className={styles.policyPrice}>
-          <span className={styles.holding}>株価</span>
+          <span className={styles.holding}>{stake.price}</span>
           <span className={styles.price}>{num(price)}</span>
           {change ? <Delta value={change.after - change.before} text={pctChange(change.before, change.after)} /> : null}
         </div>
@@ -191,11 +197,11 @@ function PolicyRow({
         <Meter value={weight / STEP} max={100 / STEP} label={`${name}の割合`} />
         {investing && weight > 0 && target === 0 ? (
           <span className={styles.holding}>
-            この割合だと {cr(budget)}。1株 {cr(price)} に届かない
+            この割合だと {cr(budget)}。1{stake.unit} {cr(price)} に届かない
           </span>
         ) : investing ? (
           <span className={styles.holding}>
-            この割合だと {num(target)}株{diff !== 0 ? `（今 ${num(held)}株から ${diff > 0 ? '+' : '−'}${num(Math.abs(diff))}）` : ''}
+            この割合だと {num(target)}{stake.unit}{diff !== 0 ? `（今 ${num(held)}${stake.unit}から ${diff > 0 ? '+' : '−'}${num(Math.abs(diff))}）` : ''}
           </span>
         ) : null}
       </div>
@@ -214,7 +220,7 @@ function Holding({ game, industryId }: { game: GameState; industryId: IndustryId
   const dividends = game.player.dividendsReceived[industryId]
   return (
     <div className={`${styles.holdBox} ${styles.policyHold}`}>
-      <span className={styles.holdQty}>保有 {num(held)}株</span>
+      <span className={styles.holdQty}>保有 {num(held)}{stakeWords(game).unit}</span>
       <span className={styles.holding}>評価額 {cr(held * price)}</span>
       {avg !== null ? <span className={styles.holding}>平均 {num(Math.floor(avg))}で取得</span> : null}
       <span className={styles.holding}>

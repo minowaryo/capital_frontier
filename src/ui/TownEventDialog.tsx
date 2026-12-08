@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { EVENTS } from '../data/rules.ts'
-import { townChangeLine } from '../data/townEventText.ts'
+import { townChangeLineIn } from '../data/townEventText.ts'
 import type { GameState, TurnReport } from '../engine/types.ts'
 import { movedText } from './changeText.ts'
 import { DialogHead } from './DecisionDialog.tsx'
@@ -28,10 +28,10 @@ export function TownEventDialog({ game, events, onClose }: { game: GameState; ev
         {events.map((e, i) => (
           <div key={e.eventId}>
             {i > 0 ? <p className={styles.dialogTitleSmall}>{EVENTS[e.eventId].outcomes[e.outcomeIndex].text}</p> : null}
-            {townChangeLine(e) ? <p className={styles.note}>{townChangeLine(e)}</p> : null}
+            {townChangeLineIn(game.player.land)(e) ? <p className={styles.note}>{townChangeLineIn(game.player.land)(e)}</p> : null}
             {e.myTiles.map((t) => (
               <p key={t.tileId} className={styles.townMoved}>
-                {movedText(e, t)}
+                {movedText(e, t, game)}
               </p>
             ))}
           </div>

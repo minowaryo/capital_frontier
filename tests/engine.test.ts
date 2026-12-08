@@ -2310,12 +2310,15 @@ describe('Fable §15 レビューの再発防止', () => {
 })
 
 describe('人生の記録の区分', () => {
+  // Every land's district names (rules §21.2): a life born by the sea logs 「港のマスを買った」.
   const rivalLines = new Set(
-    (Object.keys(DISTRICTS) as (keyof typeof DISTRICTS)[]).flatMap((d) => [
-      rivalBoughtLine(d, false),
-      ...(['new_station', 'new_route', 'new_spring'] as const).map((site) => rivalBoughtLine(d, true, site)),
-      rivalShopOpenedLine(d),
-    ]),
+    LAND_IDS.flatMap((land) =>
+      (Object.keys(DISTRICTS) as (keyof typeof DISTRICTS)[]).flatMap((d) => [
+        rivalBoughtLine(d, false, land),
+        ...(['new_station', 'new_route', 'new_spring'] as const).map((site) => rivalBoughtLine(d, true, site)),
+        rivalShopOpenedLine(d, land),
+      ]),
+    ),
   )
   test('前兆の結末・時代の流れと転換・ライバルの動きは world、自分の選択や暮らしは self', () => {
     let worlds = 0

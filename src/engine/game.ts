@@ -63,6 +63,7 @@ import {
 import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from '../data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import { pillarTitle } from '../data/pillarText.ts'
+import { landEventWords } from '../data/landText.ts'
 import { townEventLine } from '../data/townEventText.ts'
 import { ALL_TILES_LINE, type SiteEventId, rivalBoughtLine, rivalOfferAcceptedLine, rivalShopOpenedLine, TOWN_FACE_LINE } from '../data/pathsText.ts'
 import {
@@ -620,7 +621,7 @@ function townMarket(state: GameState, rng: Rng, age: number = state.age): TownMa
       rivalBuys(next)
       town.rivalShops = [...town.rivalShops, next].sort((a, b) => a - b)
       report.rivalShop = { tileId: next, nearTileId: refused.tileId }
-      state.lifeLog.push({ kind: 'world', age, text: rivalShopOpenedLine(town.layout[refused.tileId]) })
+      state.lifeLog.push({ kind: 'world', age, text: rivalShopOpenedLine(town.layout[refused.tileId], p.land) })
     }
   }
 
@@ -643,7 +644,8 @@ function townMarket(state: GameState, rng: Rng, age: number = state.age): TownMa
   if (bought !== null) {
     rivalBuys(bought)
     report.rivalBought.push({ tileId: bought, stationSite: isSite })
-    const site = isSite && siteEvent ? (siteEvent as SiteEventId) : undefined
+    // The site names the land's site; other tiles are named in the land lived in (rules §21.2).
+    const site = isSite && siteEvent ? (siteEvent as SiteEventId) : p.land
     state.lifeLog.push({ kind: 'world', age, text: rivalBoughtLine(town.layout[bought], isSite, site) })
   }
 
@@ -1505,7 +1507,7 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
     np.tiles = np.tiles.filter((t) => t.tileId !== tileId)
     next.world.town.rivalTiles = [...next.world.town.rivalTiles, tileId].sort((a, b) => a - b)
     next.world.town.offer = null
-    next.lifeLog.push({ kind: 'self', age, text: rivalOfferAcceptedLine(district, offer.price) })
+    next.lifeLog.push({ kind: 'self', age, text: rivalOfferAcceptedLine(district, offer.price, next.player.land) })
     return { ok: true, state: next }
   }
   if (op === 'repair_all') {
@@ -2206,7 +2208,8 @@ function advanceTime(state: GameState): GameState {
     next.lifeLog.push({
       kind: 'world',
       age: toAge,
-      text: `${yearsAgo}年前の「${def.omen}」→ ${townReport ? townEventLine(townReport) : outcome.text}${seen ? '' : exposure}`,
+      // Read in the land lived in (rules §21.3): by the sea the big store is a shipping company's warehouse.
+      text: `${yearsAgo}年前の「${landEventWords(player.land, active.eventId)?.omen ?? def.omen}」→ ${townReport ? townEventLine(townReport, player.land) : (landEventWords(player.land, active.eventId)?.outcomes[active.outcomeIndex]?.text ?? outcome.text)}${seen ? '' : exposure}`,
     })
     if (outcome.trend) startTrend(next, outcome.trend, toAge, news)
     if (outcome.shift) startShift(next, outcome.shift, toAge, news)

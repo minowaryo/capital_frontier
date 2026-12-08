@@ -8,6 +8,7 @@ import { CareerPanel } from './CareerPanel.tsx'
 import { LifeActionsPanel } from './LifeActionsPanel.tsx'
 import { MarketPanel } from './MarketPanel.tsx'
 import { PlanCard } from './PlanCard.tsx'
+import { stakeWords } from './land.ts'
 import { regionName } from './regions.ts'
 import { TownPanel } from './TownPanel.tsx'
 import styles from './ui.module.css'
@@ -38,7 +39,7 @@ export function ActTabs({ game, dispatch }: Props) {
     },
     { id: 'time', label: '時間と仕事', state: `仕事${p.plan.work}・学習${p.plan.study}` },
     { id: 'assets', label: '持ちもの', state: owned.length > 0 ? owned.join('・') : '店・PC・宝くじ' },
-    { id: 'market', label: '蓄え', state: p.portfolio ? `株${100 - p.portfolio.cash}%` : held > 0 ? `${held}業種を保有` : '方針なし' },
+    { id: 'market', label: '蓄え', state: p.portfolio ? `${stakeWords(game).word}${100 - p.portfolio.cash}%` : held > 0 ? `${held}${game.player.land === 'town' ? '業種' : 'つ'}を保有` : '方針なし' },
   ]
 
   let panel: ReactNode

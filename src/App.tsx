@@ -60,8 +60,8 @@ function reducer(state: AppState, action: AppAction): AppState {
       const list = single
         ? [
             ...pillarChips(pillarChanges(state.game, result.state)),
-            ...changeChips(stateChanges(state.game, result.state)),
-            ...townChips(townChanges(state.game, result.state), result.state.world.town.layout),
+            ...changeChips(stateChanges(state.game, result.state), result.state),
+            ...townChips(townChanges(state.game, result.state), result.state),
           ]
         : []
       return { ...state, game: result.state, error: null, changes: { id: state.changes.id + 1, list } }

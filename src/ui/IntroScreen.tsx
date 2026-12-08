@@ -1,7 +1,10 @@
+import { LAND_TEXT } from '../data/landText.ts'
 import { JOBS, NATIONS, ORIGINS, SKILL_IDS, SKILL_MAX, SKILLS } from '../data/rules.ts'
 import { annualSalary, pendingEvents } from '../engine/game.ts'
 import type { GameState, PartnerPreference } from '../engine/types.ts'
 import { cr } from './format.ts'
+import { historyEra } from './history.ts'
+import { landScene } from './land.ts'
 import { NewsList } from './NewsList.tsx'
 import { Card, Meter, SceneImage } from './parts.tsx'
 import styles from './ui.module.css'
@@ -18,11 +21,13 @@ const PREFERENCES: { id: PartnerPreference; label: string }[] = [
   { id: 'any', label: 'こだわらない' },
 ]
 
-/** Shows the drawn nation and birth before the life begins (rules §3). Focus: the nation. */
+/** Shows the drawn land, birth and nation before the life begins (rules §3, §21.1). Focus: the land and its day. */
 export function IntroScreen({ game, onPreference, onStart }: Props) {
   const nationId = game.world.nationId
   const nation = NATIONS[nationId]
   const origin = ORIGINS[game.player.originId]
+  const land = LAND_TEXT[game.player.land]
+  const scene = landScene(game, historyEra(game).image)
 
   return (
     <>
@@ -32,15 +37,24 @@ export function IntroScreen({ game, onPreference, onStart }: Props) {
           <p className={styles.lead}>生まれる環境は選べない。しかし、与えられた資本を何に投じ、どう生きるかは選べる。</p>
         </header>
 
+        {/* Rules §21.1: the land comes first, with its day in three lines; the nation follows as the backdrop. */}
         <section className={`${styles.card} ${styles.hero}`}>
-          <SceneImage src={`/images/nation-${nationId}.webp`} alt={`${nation.name}の情景`} fallbackClass={styles[`scene_${nationId}`]} className={styles.sceneIntro} />
+          <SceneImage src={scene.src} alt={scene.alt} fallbackClass={styles.sceneFallback} className={styles.sceneIntro} />
           <div className={styles.heroBody}>
-            <span className={styles.eyebrow}>あなたが生まれた国</span>
-            <h1 className={styles.heroName}>{nation.name}</h1>
-            <p className={styles.lead}>{nation.tagline}</p>
-            <p className={styles.note}>{nation.description}</p>
+            <span className={styles.eyebrow}>あなたが生まれた土地</span>
+            <h1 className={styles.heroName}>{land.name}</h1>
+            {land.day.map((line) => (
+              <p key={line} className={styles.lead}>
+                {line}
+              </p>
+            ))}
           </div>
         </section>
+
+        <Card title="国の様子" aside={nation.name} image={{ src: `/images/nation-${nationId}.webp`, alt: `${nation.name}の情景` }}>
+          <p className={styles.lead}>{nation.tagline}</p>
+          <p className={styles.note}>{nation.description}</p>
+        </Card>
 
         <div className={styles.grid2}>
           <Card title="生まれた家">
@@ -104,7 +118,7 @@ export function IntroScreen({ game, onPreference, onStart }: Props) {
       <footer className={styles.bottombar}>
         <div className={styles.bottombarInner}>
           <span className={styles.bottomNote}>
-            {nation.name}・{origin.name}に生まれた
+            {land.name}・{origin.name}に生まれた（{nation.name}）
           </span>
           <button type="button" className={styles.primary} onClick={onStart}>
             この人生を始める

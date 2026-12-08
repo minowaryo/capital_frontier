@@ -1,6 +1,6 @@
 import { PEOPLE } from '../data/people.ts'
 import { useState } from 'react'
-import { ECONOMY, END_AGE, INDUSTRIES, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SHIFTS, SKILL_IDS, SKILLS, TRENDS } from '../data/rules.ts'
+import { ECONOMY, END_AGE, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SHIFTS, SKILL_IDS, SKILLS, TRENDS } from '../data/rules.ts'
 import { lifeScores, netWorth } from '../engine/game.ts'
 import type { ShiftId, TrendId } from '../engine/types.ts'
 import type { GameState } from '../engine/types.ts'
@@ -8,6 +8,7 @@ import { cr, cssVar, num, signedCr } from './format.ts'
 import { LifeLinesCard } from './LifeLinesCard.tsx'
 import { PILLAR_NAME } from './pillarText.ts'
 import { PILLAR_IDS } from '../data/pillars.ts'
+import { placementName, stakeWords } from './land.ts'
 import { regionName } from './regions.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { Badge, Card, SceneImage, type BadgeTone } from './parts.tsx'
@@ -256,11 +257,11 @@ function PredictionReview({ game }: { game: GameState }) {
               </Badge>
             ))}
           </div>
-          <ReviewList rows={rows.filter((x) => x.kind === 'caught' || x.kind === 'hit')} />
+          <ReviewList game={game} rows={rows.filter((x) => x.kind === 'caught' || x.kind === 'hit')} />
           {rows.some((x) => x.kind === 'missed' || x.kind === 'dodged') ? (
             <details className={styles.howto}>
               <summary>見逃した波・かわした波（{count('missed') + count('dodged')}件）</summary>
-              <ReviewList rows={rows.filter((x) => x.kind === 'missed' || x.kind === 'dodged')} />
+              <ReviewList game={game} rows={rows.filter((x) => x.kind === 'missed' || x.kind === 'dodged')} />
             </details>
           ) : null}
         </>
@@ -272,19 +273,21 @@ function PredictionReview({ game }: { game: GameState }) {
 type ReviewRow = { r: GameState['eventRecords'][number]; w: GameState['eventRecords'][number]['waves'][number]; kind: WaveKind }
 
 /** One list of classified waves. Hits and misses that touched holdings come first (f1 review S11). */
-function ReviewList({ rows }: { rows: ReviewRow[] }) {
-  if (rows.length === 0) return <p className={styles.muted}>保有していた株に関わる波はなかった。</p>
+function ReviewList({ game, rows }: { game: GameState; rows: ReviewRow[] }) {
+  // Named in the land the life ended in (rules §21.3); the values follow the world industries either way.
+  const stake = stakeWords(game)
+  if (rows.length === 0) return <p className={styles.muted}>保有していた{stake.word}に関わる波はなかった。</p>
   return (
           <ul className={styles.reviewList}>
             {rows.map(({ r, w, kind }, i) => (
               <li key={i} className={styles.reviewItem}>
                 <Badge tone={WAVE[kind].tone}>{WAVE[kind].label}</Badge>
                 <span>
-                  {INDUSTRIES[w.industryId].name} {w.modifier > 0 ? '+' : ''}
+                  {placementName(game, w.industryId)} {w.modifier > 0 ? '+' : ''}
                   {Math.round(w.modifier * 100)}%
                   <span className={styles.newsSub}>
                     前兆は{r.omenAge}歳のニュース「{r.omenText}」→ {r.resolvedAge}歳「{r.outcomeText}」
-                    {w.held > 0 ? `、保有${num(w.held)}株` : ''}
+                    {w.held > 0 ? `、保有${num(w.held)}${stake.unit}` : ''}
                   </span>
                 </span>
               </li>

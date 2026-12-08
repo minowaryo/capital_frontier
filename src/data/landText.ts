@@ -18,6 +18,8 @@ export interface LandText {
   bigStore: string
   /** The money placements, by the world industry they follow (rules §21.3, §18.3). */
   placements: Record<IndustryId, { name: string; description: string }>
+  /** How the placements are counted and named in prose (rules §21.3): 株・株価・株 in the town, 口・1口の値・持ち分 elsewhere. */
+  stake: { unit: string; price: string; word: string }
   /** The land's pull on the pillars every turn, for 「この3年のあなた」 (rules §21.3). */
   pillarReason: string
   /** As a move destination (rules §21.4). */
@@ -41,6 +43,7 @@ export const LAND_TEXT: Record<LandId, LandText> = {
       energy: { name: 'エネルギーの株', description: '燃料と電気の会社。資源の出来事で大きく動く' },
       tech: { name: 'テクノロジーの株', description: '新しい技術の会社。伸びも落ち込みも大きい' },
     },
+    stake: { unit: '株', price: '株価', word: '株' },
     pillarReason: '',
     moveLabel: '川沿いの町へ移り住む',
   },
@@ -60,6 +63,7 @@ export const LAND_TEXT: Record<LandId, LandText> = {
       energy: { name: '交易の組合', description: '遠くの町へ品を運ぶ組合。燃料と航路の出来事で大きく動く' },
       tech: { name: '網と舟の工房', description: '新しい網や舟を作る工房。当たれば大きいが、外れも大きい' },
     },
+    stake: { unit: '口', price: '1口の値', word: '持ち分' },
     pillarReason: '浜は皆で働く',
     moveLabel: '浜と舟の港へ移り住む',
   },
@@ -79,6 +83,7 @@ export const LAND_TEXT: Record<LandId, LandText> = {
       energy: { name: '坑道の持ち分', description: '鉱を掘る坑道の持ち分。資源の出来事で大きく動く' },
       tech: { name: '灯石の研究所', description: '光る石の使い道を探る研究所。当たれば大きいが、外れも大きい' },
     },
+    stake: { unit: '口', price: '1口の値', word: '持ち分' },
     pillarReason: '体を張る谷の仕事',
     moveLabel: '石と湯の谷へ移り住む',
   },
