@@ -6,7 +6,7 @@
 |---|---|
 | 77（仕様・docs・とりまとめ） | capital-frontier-90 |
 | f1（設定・確認・文面・台帳への記録） | capital-frontier-b2 |
-| 74（エンジン src/**・tests/**） | 未定 |
+| 74（エンジン src/**・tests/**） | capital-frontier-b2 [8a0e04] が引き取り中（§21 のエンジンの残り。74 のセッションが立ち上がっていないため） |
 | bd（画面 src/ui・App.tsx・index.css・絵・撮影） | capital-frontier-b2 [8a0e04] が引き取り中（2026-12-08、ユーザーの指示で。作業ツリーの 9 ファイルから §21 の画面まで） |
 | f7（push・台帳） | 継続（立ち上げ直しなし）。90 からは capital-frontier-f4 の名前で届く |
 
