@@ -204,7 +204,9 @@ export const OTHER_LAND_NEWS: Record<'new_station' | 'new_route' | 'new_spring' 
 }
 
 /** The news line: 「港に新しい航路が開いた。人と物が行き来し、次の3年は店の客足が少し増えそうだ」. */
-export function otherLandNewsLine(eventId: keyof typeof OTHER_LAND_NEWS): string {
+export type OtherLandNewsId = keyof typeof OTHER_LAND_NEWS
+
+export function otherLandNewsLine(eventId: OtherLandNewsId): string {
   return `${OTHER_LAND_NEWS[eventId]}。人と物が行き来し、次の3年は店の客足が少し増えそうだ`
 }
 

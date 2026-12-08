@@ -43,6 +43,13 @@ const townDistricts = Object.fromEntries(
 
 export const LAND_IDS: readonly LandId[] = ['town', 'sea', 'valley']
 
+/**
+ * Town events that reach the other lands as news when their first outcome happens (rules §21.4): the shop's
+ * customers take OTHER_LAND_NEWS_FLOW for the next time advance, as people and goods come and go.
+ */
+export const OTHER_LAND_NEWS_EVENTS: readonly EventId[] = ['new_station', 'new_route', 'new_spring', 'lumistone']
+export const OTHER_LAND_NEWS_FLOW = 1.1
+
 export const LANDS: Record<LandId, LandDef> = {
   // The town keeps the values of §16 (a life born in the town plays as before).
   town: {

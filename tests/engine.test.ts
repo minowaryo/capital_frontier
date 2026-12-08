@@ -9,6 +9,7 @@ import { EVENTS, INDUSTRY_IDS, JOBS, ORIGINS, RANKS } from '../src/data/rules.ts
 import { PEOPLE, PERSON_IDS } from '../src/data/people.ts'
 import { DISTRICTS, TOWN_LAYOUT } from '../src/data/town.ts'
 import { LAND_IDS, LANDS } from '../src/data/lands.ts'
+import { otherLandNewsLine } from '../src/data/landText.ts'
 import { ALL_TILES_LINE, rivalBoughtLine, rivalOfferAcceptedLine, rivalShopOpenedLine, TOWN_FACE_LINE } from '../src/data/pathsText.ts'
 import {
   annualLivingCost,
@@ -4092,5 +4093,28 @@ describe('生まれの土地（rules §21）', () => {
       { pillar: 'health', amount: -1, reason: 'land' },
     ])
     expect(landSteps('town')).toEqual([])
+  })
+
+  test('ほかの土地の町の出来事が起きると、ニュースに届き、次の3年は店の客足 ×1.1（理由 land、rules §21.4）', () => {
+    // Born by the sea, the town's new station and the valley's spring are news from other lands
+    const station = resolvingIn('sea', 'new_station', 0)
+    expect(station.news).toContainEqual({ kind: 'land', eventId: 'new_station', text: otherLandNewsLine('new_station') })
+    expect(station.player.landNewsAge).toBe(station.age)
+    expect(resolvingIn('town', 'new_spring', 0).news.some((n) => n.kind === 'land' && n.eventId === 'new_spring')).toBe(true)
+    // The land's own town event, an outcome that did not happen, or a storm, is not news from elsewhere
+    for (const n of [resolvingIn('sea', 'new_route', 0), resolvingIn('sea', 'new_station', 1), resolvingIn('town', 'storm', 0), resolvingIn('valley', 'lumistone', 0)]) {
+      expect(n.news.some((x) => x.kind === 'land')).toBe(false)
+      expect(n.player.landNewsAge).toBeNull()
+    }
+    // A sea life hears of the lumistone found in the valley
+    expect(resolvingIn('sea', 'lumistone', 0).player.landNewsAge).not.toBeNull()
+
+    // The next time advance only: the shop's flow takes ×1.1
+    const plan = { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } as const
+    const shop = act(openShop(calm('novaria', (x) => ((x.player.cash = 9000), (x.player.landNewsAge = x.age))), 'diner'), { type: 'SET_PLAN', plan })
+    expect(shopProjection(shop)!.flowFactors).toContainEqual({ source: 'land', id: 'land', multiplier: 1.1 })
+    const after = advance(shop)
+    expect(after.lastReport!.shop!.flowFactors).toContainEqual({ source: 'land', id: 'land', multiplier: 1.1 })
+    expect(shopProjection(after)!.flowFactors.some((f) => f.source === 'land')).toBe(false)
   })
 })

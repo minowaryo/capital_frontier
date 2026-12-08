@@ -63,7 +63,7 @@ import {
 import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from '../data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import { pillarTitle } from '../data/pillarText.ts'
-import { landEventWords } from '../data/landText.ts'
+import { landEventWords, otherLandNewsLine, type OtherLandNewsId } from '../data/landText.ts'
 import { townEventLine } from '../data/townEventText.ts'
 import { ALL_TILES_LINE, type SiteEventId, rivalBoughtLine, rivalOfferAcceptedLine, rivalShopOpenedLine, TOWN_FACE_LINE } from '../data/pathsText.ts'
 import {
@@ -202,7 +202,7 @@ import {
   STARTUP_TURNS,
 } from '../data/possessions.ts'
 import { PARTNER_TYPE_IDS, PARTNER_TYPES, PEOPLE, PERSON_AGE_BASE, PERSON_AGE_MIN, PERSON_IDS } from '../data/people.ts'
-import { LAND_IDS, LANDS } from '../data/lands.ts'
+import { LAND_IDS, LANDS, OTHER_LAND_NEWS_EVENTS, OTHER_LAND_NEWS_FLOW } from '../data/lands.ts'
 import { hashSeed, Rng } from './rng.ts'
 import type {
   Action,
@@ -786,6 +786,8 @@ function shopFlow(state: GameState, shopId: ShopId, eventMods: Partial<Record<In
   if (tileId !== undefined && neighborTiles(tileId).some((id) => state.world.town.rivalShops.includes(id))) {
     factors.push({ source: 'rival', id: 'rival', multiplier: RIVAL_SHOP_FLOW })
   }
+  // News from another land brought people and goods for the time advance after it (rules §21.4).
+  if (state.player.landNewsAge === state.age) factors.push({ source: 'land', id: 'land', multiplier: OTHER_LAND_NEWS_FLOW })
   return { flow: factors.reduce((acc, f) => acc * f.multiplier, 1), factors }
 }
 
@@ -1117,6 +1119,7 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
     player: {
       originId,
       land,
+      landNewsAge: null,
       cash: origin.initialCash,
       skills,
       studyXp: { finance: 0, tech: 0, social: 0 },
@@ -2205,6 +2208,11 @@ function advanceTime(state: GameState): GameState {
       if (LANDS[land].siteEvent === active.eventId) townOf(world, player, land).stationSite = null
     }
     if (townReport) townEvents.push(townReport)
+    // Another land's town event that happened reaches here as news (rules §21.4).
+    if (active.outcomeIndex === 0 && OTHER_LAND_NEWS_EVENTS.includes(active.eventId) && !LANDS[player.land].townEvents.includes(active.eventId)) {
+      news.push({ kind: 'land', eventId: active.eventId, text: otherLandNewsLine(active.eventId as OtherLandNewsId) })
+      player.landNewsAge = toAge
+    }
     next.lifeLog.push({
       kind: 'world',
       age: toAge,

@@ -247,7 +247,7 @@ export interface ActiveShift {
   startAge: number
 }
 
-export type NewsKind = 'omen' | 'followup' | 'result' | 'economy' | 'trend' | 'shift' | 'rumor' | 'personal'
+export type NewsKind = 'omen' | 'followup' | 'result' | 'economy' | 'trend' | 'shift' | 'rumor' | 'personal' | 'land'
 
 export interface NewsItem {
   kind: NewsKind
@@ -489,7 +489,7 @@ export interface ShopReport {
   /** Combined customer flow and the factors behind it. */
   flow: number
   /** 'traffic': the tile's foot traffic, id = its district (rules §16.5.2). */
-  flowFactors: { source: 'trend' | 'shift' | 'economy' | 'event' | 'region' | 'traffic' | 'vigor' | 'rival'; id: string; multiplier: number }[]
+  flowFactors: { source: 'trend' | 'shift' | 'economy' | 'event' | 'region' | 'traffic' | 'vigor' | 'rival' | 'land'; id: string; multiplier: number }[]
 }
 
 /** One era the player lived through, for 「あなたが生きた時代」 (rules §12.5). */
@@ -652,6 +652,8 @@ export interface PlayerState {
   originId: OriginId
   /** Drawn once at the start from its own stream (rules §21.1, §21.3.1); a move to another land changes it. */
   land: LandId
+  /** The age news of another land's town event arrived at: the next time advance's shop flow takes ×1.1 (rules §21.4). */
+  landNewsAge: number | null
   cash: number
   skills: Skills
   /** Study hours accumulated towards the next level of each skill. */

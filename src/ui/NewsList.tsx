@@ -13,6 +13,7 @@ const TAG: Partial<Record<NewsItem['kind'], { label: string; tone: BadgeTone }>>
   shift: { label: '時代の転換', tone: 'accent' },
   rumor: { label: '噂', tone: 'neutral' },
   personal: { label: '人生', tone: 'neutral' },
+  land: { label: 'ほかの土地', tone: 'accent' },
 }
 
 const FALLBACK = { label: 'ニュース', tone: 'neutral' as BadgeTone }
