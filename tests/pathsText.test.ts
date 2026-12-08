@@ -1,0 +1,53 @@
+import { describe, expect, test } from 'vitest'
+import {
+  CHILD_NAMES,
+  PARTNER_DREAM_BODY,
+  RIVAL_TEXT,
+  fromSavingsLine,
+  legacyLines,
+  rivalBoughtLine,
+  rivalOfferLine,
+} from '../src/data/pathsText.ts'
+import { PEOPLE } from '../src/data/people.ts'
+
+describe('株以外の勝ち筋の文面（rules §20）', () => {
+  test('蓄えから払う前の案内は、出す額と手数料を桁区切りで出す（§20.1）', () => {
+    expect(fromSavingsLine(1240, 12)).toBe('蓄えから 1,240万Cr を出します（手数料 12万Cr）')
+  })
+
+  test('ライバルの文は名前と区画の名前で書き、行と列の番号を出さない（§20.2.3）', () => {
+    expect(rivalBoughtLine('shops', false)).toBe(`${RIVAL_TEXT.name}が、商店街のマスを買った。`)
+    expect(rivalBoughtLine('vacant', true)).toBe(`${RIVAL_TEXT.name}が、新しい駅の予定地を先に買った。`)
+    expect(rivalOfferLine('station', 3500)).toContain('駅前のマスを 3,500万Cr で')
+  })
+
+  test('相手の夢は型で中身が変わる：地元は店、挑戦は会社、安定は畑（§20.4.1）', () => {
+    expect(PARTNER_DREAM_BODY.local).toContain('店')
+    expect(PARTNER_DREAM_BODY.venture).toContain('会社')
+    expect(PARTNER_DREAM_BODY.steady).toContain('畑')
+  })
+
+  test('子どもの名前は重ならず、出会う人やライバルの名前とも重ならない（§20.4.3）', () => {
+    const names = CHILD_NAMES.map((c) => c.name)
+    const others = [...Object.values(PEOPLE).map((p) => p.name), RIVAL_TEXT.name]
+    expect(new Set(names).size).toBe(names.length)
+    expect(names.filter((n) => others.includes(n))).toEqual([])
+    expect(CHILD_NAMES.some((c) => c.gender === 'man')).toBe(true)
+    expect(CHILD_NAMES.some((c) => c.gender === 'woman')).toBe(true)
+  })
+
+  test('残したもの：店を手伝う子がいれば継いだと語り、マス・店・家族の数を1行にまとめる（§20.4.4）', () => {
+    const lines = legacyLines({
+      heir: { name: 'ミナ', gender: 'woman', shopId: 'diner', district: 'station' },
+      tiles: 5,
+      shops: 2,
+      children: 2,
+      grandchildren: 1,
+    })
+    expect(lines).toEqual(['娘のミナが、駅前の小さな食堂を継いだ。', '残したもの：町のマス 5、店 2 軒、子ども 2 人、孫 1 人'])
+  })
+
+  test('残したものが何もなければ、行を出さない', () => {
+    expect(legacyLines({ tiles: 0, shops: 0, children: 0, grandchildren: 0 })).toEqual([])
+  })
+})
