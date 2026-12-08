@@ -69,6 +69,12 @@ export const RIVAL_TEXT = {
   image: 'person-jin',
 } as const
 
+/** The rival's job by the age shown (he ages with the player): no longer 「若社長」 past 40. */
+export function rivalJob(age: number): string {
+  if (age < 40) return RIVAL_TEXT.job
+  return age < 65 ? '不動産屋の社長' : '不動産屋の会長'
+}
+
 /** Who holds a tile the player does not own, for the tile's note. */
 export function tileOwnerLine(owner: 'town' | 'rival', forSale: boolean): string {
   if (owner === 'rival') return `${RIVAL_TEXT.name}のマス。売ってもらうには値段の 2 倍がいる`

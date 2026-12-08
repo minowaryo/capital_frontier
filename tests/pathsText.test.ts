@@ -7,6 +7,7 @@ import {
   legacyLines,
   rivalBoughtLine,
   rivalOfferLine,
+  rivalJob,
   siteBuybackLine,
   vigorLine,
   vigorStage,
@@ -53,7 +54,11 @@ describe('株以外の勝ち筋の文面（rules §20）', () => {
     ])
   })
 
-  test('相手の夢は型で中身が変わる：地元は店、挑戦は会社、安定は畑（§20.4.1）', () => {
+  test('ライバルの肩書きは年とともに変わる：40 歳未満は若社長、65 歳未満は社長、その後は会長', () => {
+    expect([34, 39, 40, 64, 65].map(rivalJob)).toEqual(['不動産屋の若社長', '不動産屋の若社長', '不動産屋の社長', '不動産屋の社長', '不動産屋の会長'])
+  })
+
+    test('相手の夢は型で中身が変わる：地元は店、挑戦は会社、安定は畑（§20.4.1）', () => {
     expect(PARTNER_DREAM_BODY.local).toContain('店')
     expect(PARTNER_DREAM_BODY.venture).toContain('会社')
     expect(PARTNER_DREAM_BODY.steady).toContain('畑')
