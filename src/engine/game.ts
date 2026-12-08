@@ -2710,6 +2710,8 @@ function pillarDrift(state: GameState, plan: Plan, age: number, promoted: boolea
       row.when === 'otherwise' ? !steps.some((x) => x.pillar === row.pillar) : applies[row.when]
     if (hit) steps.push({ pillar: row.pillar, amount: row.amount, reason: row.when })
   }
+  // The land lived in pulls on the pillars every time advance (rules §21.3); the town has no pull.
+  for (const d of LANDS[p.land].pillarDrift) steps.push({ pillar: d.pillar, amount: d.amount, reason: 'land' })
   return steps
 }
 

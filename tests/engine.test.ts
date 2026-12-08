@@ -4083,4 +4083,14 @@ describe('生まれの土地（rules §21）', () => {
     }
     expect(found).toBe(true)
   })
+
+  test('土地の柱の傾向：海はつながり +1、谷はやりがい +1・健康 −1。理由は land。町にはない（rules §21.3）', () => {
+    const landSteps = (land: LandId) => advance(bornIn(land)).lastReport!.pillars.steps.filter((x) => x.reason === 'land')
+    expect(landSteps('sea')).toEqual([{ pillar: 'bonds', amount: 1, reason: 'land' }])
+    expect(landSteps('valley')).toEqual([
+      { pillar: 'purpose', amount: 1, reason: 'land' },
+      { pillar: 'health', amount: -1, reason: 'land' },
+    ])
+    expect(landSteps('town')).toEqual([])
+  })
 })

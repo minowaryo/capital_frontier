@@ -10,6 +10,7 @@ import {
   PURPOSE_LOW,
   type DriftWhen,
 } from '../data/pillars.ts'
+import { LAND_TEXT } from '../data/landText.ts'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import { LIFE_EVENTS } from '../data/lifeEvents.ts'
 import type { GameState, PillarId, Pillars } from '../engine/types.ts'
@@ -24,7 +25,7 @@ export { PILLAR_NAME } from '../data/pillarText.ts'
  * They do not name the partner's type (rules §19: the type is not shown before choosing).
  */
 export const DRIFT_TEXT: Record<DriftWhen | 'nearFactory' | 'nearOwnShop' | 'townFigure' | 'land', string> = {
-  // The land's own lean (rules §21.3); f1's LAND_TEXT[land].pillarReason can replace it once the land is known here.
+  // The land's own lean (rules §21.3); pillarReasons names it with LAND_TEXT[land].pillarReason.
   land: '生まれた土地の暮らし',
   nearFactory: '隣に工場',
   nearOwnShop: '隣に自分の店',
@@ -96,7 +97,11 @@ export interface PillarReason {
 export function pillarReasons(game: GameState, id: PillarId): PillarReason[] {
   const report = game.lastReport
   if (!report) return []
-  const out: PillarReason[] = report.pillars.steps.filter((s) => s.pillar === id).map((s) => ({ text: driftText(s.reason), amount: s.amount }))
+  const out: PillarReason[] = report.pillars.steps.filter((s) => s.pillar === id).map((s) => ({
+    // The land's pull reads in its own words: 「浜は皆で働く」 (rules §21.3).
+    text: s.reason === 'land' && LAND_TEXT[game.player.land].pillarReason ? LAND_TEXT[game.player.land].pillarReason : driftText(s.reason),
+    amount: s.amount,
+  }))
   for (const e of game.player.lifeEvents) {
     if (e.age !== game.age || e.optionId === null) continue
     const option = LIFE_EVENTS[e.eventId].options.find((o) => o.id === e.optionId)
