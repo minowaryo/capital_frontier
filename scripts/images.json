@@ -543,6 +543,14 @@
       "prompt": "A man in his sixties of the riverside town: pale skin, a neat grey moustache, a waistcoat over a shirt with rolled sleeves, a folded newspaper under one arm and a cup of coffee in hand. A wry, knowing smile. Background: the riverside town with the station, shop fronts and a stone bridge, softly blurred. Clothing, tools and ornaments are invented for this world and do not copy any real ethnic or religious costume; the difference between peoples comes from land, work and custom only."
     },
     {
+      "id": "person-jin",
+      "kind": "person",
+      "file": "person-jin.webp",
+      "alt": "ジン（34、不動産屋の若社長）",
+      "size": "1024x1024",
+      "prompt": "A man of 34 who runs a young, fast-growing real-estate business in a small town and wants to buy up the town: warm olive skin with Middle Eastern features, a lean sharp build, dark wavy hair swept back neatly, a short trimmed beard, a well-cut charcoal jacket over an open-collared shirt, a slim watch. A confident, slightly challenging half-smile, one hand resting on a rolled-up town plan as if he has already made his move; ambitious and energetic, a rival rather than a villain. Background: his small office above the shopping street, a window looking down on the street, a desk with folders and a model of buildings, softly blurred, one warm amber lamp."
+    },
+    {
       "id": "townev-station",
       "kind": "townEvent",
       "file": "townev-station.webp",

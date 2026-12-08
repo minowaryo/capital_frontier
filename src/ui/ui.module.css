@@ -1911,6 +1911,70 @@
   display: block;
 }
 
+/* The rival's tiles (rules §20.2.3): a red frame and his initial, 「店」 for his shops. */
+.townRival {
+  border: 2px solid var(--c-danger);
+}
+
+.townRivalMark {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  color: var(--c-on-image);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  background: var(--c-danger);
+}
+
+/* Listed for sale this turn: a green inner frame, so the district letter stays readable. */
+.townSale {
+  box-shadow: inset 0 0 0 3px var(--c-up);
+}
+
+.townSwatchRival {
+  border: 2px solid var(--c-danger);
+}
+
+.townSwatchSale {
+  box-shadow: inset 0 0 0 2px var(--c-up);
+}
+
+.townOwnerLine {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.rivalRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.offerCard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-2) var(--sp-3);
+  align-items: center;
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-3);
+  border: 2px solid var(--c-danger);
+  border-radius: var(--radius-sm);
+  background: var(--c-danger-soft);
+}
+
+.offerText {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.offerCard .townOps {
+  grid-column: 1 / -1;
+}
+
 .townSel {
   outline: 3px solid var(--c-ink);
   outline-offset: 1px;

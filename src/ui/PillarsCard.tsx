@@ -1,7 +1,7 @@
 import { PILLAR_IDS } from '../data/pillars.ts'
-import { vigorLine } from '../data/pathsText.ts'
+import { rivalBoughtLine, rivalShopOpenedLine, vigorLine } from '../data/pathsText.ts'
 import { townChangeLine } from '../data/townEventText.ts'
-import { netWorth } from '../engine/game.ts'
+import { netWorth, tileDistrict } from '../engine/game.ts'
 import type { GameState, PillarId } from '../engine/types.ts'
 import { cr, cssVar, signedCr } from './format.ts'
 import { Card, Delta } from './parts.tsx'
@@ -22,7 +22,17 @@ export function PillarsCard({ game }: { game: GameState }) {
   const townEvents = report?.town.events ?? []
   const vigor = report?.town.vigor
   // The town's vigor and what the world did to it (rules §16.6, §20.2.1), in one 「町」 row.
-  const townLines = [...townEvents.map(townChangeLine), vigor ? vigorLine(vigor.before, vigor.after, vigor.steps) : ''].filter((line) => line !== '')
+  const market = report?.town.market
+  const district = (id: number) => tileDistrict(id, game)
+  // What the rival did in these three years (rules §20.2.3): tiles bought first, a shop after a refused offer.
+  const rivalLines = [
+    ...(market?.rivalBought ?? []).map((b) => {
+      const d = district(b.tileId)
+      return d ? rivalBoughtLine(d, b.stationSite) : ''
+    }),
+    ((d) => (d ? rivalShopOpenedLine(d) : ''))(market?.rivalShop ? district(market.rivalShop.nearTileId) : null),
+  ]
+  const townLines = [...townEvents.map(townChangeLine), ...rivalLines, vigor ? vigorLine(vigor.before, vigor.after, vigor.steps) : ''].filter((line) => line !== '')
   const townLit = townEvents.some((e) => e.changedTiles.length > 0 || e.myTiles.length > 0)
 
   return (

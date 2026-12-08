@@ -1,13 +1,25 @@
 import { useState } from 'react'
 import { SHOP_IDS, SHOPS } from '../data/possessions.ts'
 import { EVENTS, SKILLS } from '../data/rules.ts'
-import { fromSavingsLine, VIGOR_HINT, VIGOR_NAME, vigorStage } from '../data/pathsText.ts'
+import {
+  fromSavingsLine,
+  RIVAL_OFFER_ACCEPT,
+  RIVAL_OFFER_IGNORE,
+  RIVAL_SHOP_NEAR,
+  RIVAL_TEXT,
+  rivalOfferLine,
+  TOWN_FACE_NAME,
+  tileOwnerLine,
+  VIGOR_HINT,
+  VIGOR_NAME,
+  vigorStage,
+} from '../data/pathsText.ts'
 import { DISTRICTS, TOWN_WIDTH } from '../data/town.ts'
-import { districtPrice, pendingEvents, repairCost, savingsDraw, shopFixedCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileTraffic, tileValue } from '../engine/game.ts'
+import { buyPrice, districtPrice, isTownFigure, neighborTiles, pendingEvents, repairCost, savingsDraw, shopFixedCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileOwner, tileTraffic, tileValue } from '../engine/game.ts'
 import type { Action, DistrictId, GameState, OwnedTile, TownOp, TrafficBreakdown } from '../engine/types.ts'
 import { movedText } from './changeText.ts'
 import { cr, cssVar } from './format.ts'
-import { ActButton, Badge, Card, Meter } from './parts.tsx'
+import { ActButton, Badge, Card, Meter, SceneImage } from './parts.tsx'
 import { regionName } from './regions.ts'
 import { SHOP_PITCH, shopFitNow } from './shops.ts'
 import styles from './ui.module.css'
@@ -55,10 +67,14 @@ export function TownPanel({ game, dispatch }: Props) {
   // Tiles a town event changed in the last three years glow, so the news reads on the map (rules §16.6).
   const townEvents = game.lastReport?.town.events ?? []
   const site = stationSite(game)
+  const rivalShops = new Set(game.world.town.rivalShops)
+  const listed = new Set(game.world.town.listed)
+  const hasRival = game.world.town.rivalTiles.length > 0
   const lit = new Set(townEvents.flatMap((e) => [...e.changedTiles, ...e.myTiles.map((t) => t.tileId)]))
 
   return (
-    <Card title="町" aside={`${regionName(game.player.region)}の町。あなたのマス ${tiles.length}`}>
+    <Card title="町" aside={`${regionName(game.player.region)}の町。あなたのマス ${tiles.length}${isTownFigure(game) ? `・${TOWN_FACE_NAME}` : ''}`}>
+      <OfferCard game={game} dispatch={dispatch} />
       {/* The town's vigor (rules §20.2.1): one value for the whole town that moves prices, rent and footfall. */}
       <div className={styles.vigorRow}>
         <span className={styles.vigorName}>{VIGOR_NAME}</span>
@@ -67,25 +83,30 @@ export function TownPanel({ game, dispatch }: Props) {
         <span className={styles.vigorStage}>{vigorStage(game.world.town.vigor)}</span>
         <span className={styles.vigorHint}>{VIGOR_HINT}</span>
       </div>
+      <RivalRow game={game} />
       <div className={styles.townGrid} role="grid" aria-label="町のマス目">
         {layout.map((district, id) => {
           const col = id % TOWN_WIDTH
           const row = Math.floor(id / TOWN_WIDTH)
           const t = own(id)
+          const owner = t ? 'me' : tileOwner(game, id)
+          const rivalShop = rivalShops.has(id)
+          const forSale = !t && listed.has(id)
           return (
             <button
               key={id}
               type="button"
               role="gridcell"
               aria-selected={selected === id}
-              aria-label={`${DISTRICTS[district].name} ${row + 1}行${col + 1}列${t ? `・${USE[t.use]}` : ''}${lit.has(id) ? '・この3年で変わった' : ''}${site === id ? '・新駅の予定地' : ''}`}
-              className={`${styles.townCell} ${styles[`d_${district}`]} ${t ? styles.townOwn : ''} ${lit.has(id) ? styles.townLit : ''} ${site === id ? styles.townSite : ''} ${selected === id ? styles.townSel : ''}`}
+              aria-label={`${DISTRICTS[district].name} ${row + 1}行${col + 1}列${t ? `・${USE[t.use]}` : ''}${lit.has(id) ? '・この3年で変わった' : ''}${site === id ? '・新駅の予定地' : ''}${owner === 'rival' ? `・${RIVAL_TEXT.name}の${rivalShop ? '店' : 'マス'}` : ''}${forSale ? '・売り出し中' : ''}`}
+              className={`${styles.townCell} ${styles[`d_${district}`]} ${t ? styles.townOwn : ''} ${lit.has(id) ? styles.townLit : ''} ${site === id ? styles.townSite : ''} ${owner === 'rival' ? styles.townRival : ''} ${forSale ? styles.townSale : ''} ${selected === id ? styles.townSel : ''}`}
               style={cssVar('--cell', `${row + 1} / ${col + 1 + (col > RIVER_AFTER_COLUMN ? 1 : 0)}`)}
               onClick={() => setSelected(id)}
             >
               <span className={styles.townShort}>{SHORT[district]}</span>
               {t ? <span className={styles.townMark}>{MARK[t.use]}</span> : null}
               {site === id ? <span className={styles.townSiteMark}>予定</span> : null}
+              {owner === 'rival' ? <span className={styles.townRivalMark}>{rivalShop ? '店' : RIVAL_TEXT.name.slice(0, 1)}</span> : null}
             </button>
           )
         })}
@@ -99,6 +120,18 @@ export function TownPanel({ game, dispatch }: Props) {
             {DISTRICTS[d].name}
           </li>
         ))}
+        {hasRival ? (
+          <li>
+            <span className={`${styles.townSwatch} ${styles.townSwatchRival}`} aria-hidden="true" />
+            {RIVAL_TEXT.name}のマス（店は「店」）
+          </li>
+        ) : null}
+        {listed.size > 0 ? (
+          <li>
+            <span className={`${styles.townSwatch} ${styles.townSwatchSale}`} aria-hidden="true" />
+            売り出し中（この3年だけ、値段のまま買える）
+          </li>
+        ) : null}
         {site !== null ? (
           <li>
             <span className={`${styles.townSwatch} ${styles.townSwatchSite}`} aria-hidden="true" />
@@ -146,6 +179,10 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
   const act = (op: TownOp): Action => ({ type: 'TOWN_ACTION', tileId, op })
   const traffic = trafficText(tileTraffic(game, tileId))
   const shop = game.player.shop
+  // What buying costs now: listed at its price, ×1.5 from a town owner, ×2 from the rival (rules §20.2.3).
+  const price = buyPrice(game, tileId)
+  const owner = tileOwner(game, tileId)
+  const nearRivalShop = neighborTiles(tileId).some((id) => game.world.town.rivalShops.includes(id))
   const siteOmen = stationSite(game) === tileId ? pendingEvents(game).find((p) => p.eventId === 'new_station') : undefined
   return (
     <div className={styles.townDetail}>
@@ -168,6 +205,7 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
             {cr(tileSellValue(game, tile))}）。{traffic}
           </p>
           <TileMoved game={game} tileId={tileId} />
+          {tile.use === 'shop' && nearRivalShop ? <p className={styles.townMoved}>{RIVAL_SHOP_NEAR}</p> : null}
           {tile.use === 'shop' && shop ? (
             <p className={styles.jobReq}>
               {SHOPS[shop.shopId].name}（{shop.openedAge}歳で開店、評判 {shop.reputation.toFixed(1)}）。人通りが客足に効く。傷みが進むと評判の上限が下がる。売るとマスごと手放し、店も閉める
@@ -228,11 +266,12 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
             今の値段 {cr(tilePrice(game, tileId))}・{traffic}。
             {def.building ? '買ったら住む・貸す・店を開くができる（古い建物なので傷み 20 から）。' : '建物がない。持っておくだけ。'}
           </p>
+          <p className={styles.townOwnerLine}>{tileOwnerLine(owner === 'rival' ? 'rival' : 'town', game.world.town.listed.includes(tileId))}</p>
           <div className={styles.townOps}>
             <ActButton game={game} action={act('buy')} dispatch={dispatch} variant="secondary" showReason>
-              {cr(tilePrice(game, tileId))}で買う
+              {cr(price ?? tilePrice(game, tileId))}で買う
             </ActButton>
-            <SavingsNote game={game} amount={tilePrice(game, tileId)} />
+            <SavingsNote game={game} amount={price ?? tilePrice(game, tileId)} />
           </div>
         </>
       )}
@@ -305,6 +344,54 @@ function RepairAll({ game, dispatch }: { game: GameState; dispatch: Props['dispa
         傷んだマス {damaged.length} つをまとめて直す（{cr(cost)}）
       </ActButton>
       <SavingsNote game={game} amount={cost} />
+    </div>
+  )
+}
+
+/** The rival (rules §20.2.3, f1's words): face, name, work and one line, with how many tiles he holds. */
+function RivalRow({ game }: { game: GameState }) {
+  const held = game.world.town.rivalTiles.length
+  if (held === 0) return null
+  return (
+    <div className={styles.rivalRow}>
+      <SceneImage src={`/images/${RIVAL_TEXT.image}.webp`} alt={`${RIVAL_TEXT.name}（${RIVAL_TEXT.job}）`} fallbackClass={styles.sceneFallback} className={styles.partnerFace} />
+      <span>
+        <span className={styles.jobName}>
+          ライバル：{RIVAL_TEXT.name}（{RIVAL_TEXT.age}、{RIVAL_TEXT.job}）
+        </span>
+        <span className={styles.jobReq}>
+          {RIVAL_TEXT.values}。持っているマス {held}
+          {game.world.town.rivalShops.length > 0 ? `・店 ${game.world.town.rivalShops.length}` : ''}
+        </span>
+      </span>
+    </div>
+  )
+}
+
+/**
+ * The rival's buy-out offer on one of my tiles (rules §20.2.3), until the next time advance: sell, or leave it
+ * (then his shop opens next to it). Leaving it only puts the card away; the engine treats no answer as no.
+ */
+function OfferCard({ game, dispatch }: { game: GameState; dispatch: Props['dispatch'] }) {
+  const offer = game.world.town.offer
+  const [hidden, setHidden] = useState<string | null>(null)
+  if (!offer) return null
+  const key = `${game.age}-${offer.tileId}`
+  if (hidden === key) return null
+  const district = tileDistrict(offer.tileId, game)
+  if (district === null) return null
+  return (
+    <div className={styles.offerCard} role="group" aria-label="買収の話">
+      <SceneImage src={`/images/${RIVAL_TEXT.image}.webp`} alt={`${RIVAL_TEXT.name}（${RIVAL_TEXT.job}）`} fallbackClass={styles.sceneFallback} className={styles.partnerFace} />
+      <p className={styles.offerText}>{rivalOfferLine(district, offer.price)}</p>
+      <div className={styles.townOps}>
+        <ActButton game={game} action={{ type: 'TOWN_ACTION', tileId: offer.tileId, op: 'accept_offer' }} dispatch={dispatch} variant="secondary" showReason>
+          {RIVAL_OFFER_ACCEPT}
+        </ActButton>
+        <button type="button" className={styles.ghost} onClick={() => setHidden(key)}>
+          {RIVAL_OFFER_IGNORE}
+        </button>
+      </div>
     </div>
   )
 }
