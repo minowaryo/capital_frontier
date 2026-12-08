@@ -518,8 +518,13 @@ export interface WorldState {
   shifts: ActiveShift[]
   /** Omen history used for the "not within the last 3 turns" exclusion. */
   omenHistory: { eventId: EventId; age: number }[]
-  /** The home town, changed by town events (rules §16.5–16.6). */
+  /** The town of the land the player lives in, changed by town events (rules §16.5–16.6). */
   town: TownState
+  /**
+   * The towns of the other lands (rules §21.3.1): their town events change them too, so a move finds the routes
+   * and springs that came while away. The player's own land has no entry here.
+   */
+  otherTowns: Partial<Record<LandId, TownState>>
 }
 
 /** How a town event's outcome changes the town; it lasts for the rest of the life (rules §16.6). */
@@ -631,8 +636,13 @@ export interface TrafficBreakdown {
   total: number
 }
 
+/** The land the player was born in (rules §21.1): it swaps the town's districts, layout and town events. */
+export type LandId = 'town' | 'sea' | 'valley'
+
 export interface PlayerState {
   originId: OriginId
+  /** Drawn once at the start from its own stream (rules §21.1, §21.3.1); a move to another land changes it. */
+  land: LandId
   cash: number
   skills: Skills
   /** Study hours accumulated towards the next level of each skill. */

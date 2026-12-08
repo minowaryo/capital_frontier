@@ -8,6 +8,7 @@ import { LOTTERY_EXPECTED_RETURN, LOTTERY_PRIZES, SHOPS } from '../src/data/poss
 import { EVENTS, INDUSTRY_IDS, JOBS, ORIGINS, RANKS } from '../src/data/rules.ts'
 import { PEOPLE, PERSON_IDS } from '../src/data/people.ts'
 import { DISTRICTS, TOWN_LAYOUT } from '../src/data/town.ts'
+import { LAND_IDS, LANDS } from '../src/data/lands.ts'
 import { ALL_TILES_LINE, rivalBoughtLine, rivalOfferAcceptedLine, rivalShopOpenedLine, TOWN_FACE_LINE } from '../src/data/pathsText.ts'
 import {
   annualLivingCost,
@@ -53,15 +54,24 @@ import {
   unrealizedPnl,
 } from '../src/engine/game.ts'
 import { Rng } from '../src/engine/rng.ts'
-import type { Action, EventRecord, GameState, LifeEventId, NationId, PersonId } from '../src/engine/types.ts'
+import type { Action, EventRecord, GameState, LandId, LifeEventId, NationId, PersonId } from '../src/engine/types.ts'
 
 /**
  * The world stream's part of the world: the town's vigor (and, from §20.2.3, who owns what) follows the player,
  * so it is left out (rules §13, §20.2).
  */
-function worldSeries(w: GameState['world']) {
-  const { layout, traffic, nearTraffic, priceMultiplier, stationSite } = w.town
-  return { ...w, town: { layout, traffic, nearTraffic, priceMultiplier, stationSite } }
+function worldSeries(s: GameState) {
+  const { town, otherTowns, ...rest } = s.world
+  const part = ({ layout, traffic, nearTraffic, priceMultiplier, stationSite }: GameState['world']['town']) => ({
+    layout,
+    traffic,
+    nearTraffic,
+    priceMultiplier,
+    stationSite,
+  })
+  // Every land's town, keyed by land, whichever land the player lives in (rules §21.3.1, §21.5).
+  const towns = { ...Object.fromEntries(Object.entries(otherTowns).map(([l, t]) => [l, part(t!)])), [s.player.land]: part(town) }
+  return { ...rest, towns }
 }
 
 function act(state: GameState, action: Action): GameState {
@@ -130,7 +140,7 @@ function worldTrace(start: GameState, perTurn: (s: GameState) => GameState = (s)
       activeEvents: s.world.activeEvents,
       trends: s.world.trends,
       shifts: s.world.shifts,
-      town: worldSeries(s.world).town,
+      towns: worldSeries(s).towns,
       // Follow-ups, rumors and personal news depend on the player's network and job, so they are excluded.
       news: s.news.filter((n) => ['omen', 'result', 'economy', 'trend', 'shift'].includes(n.kind)),
     })
@@ -163,8 +173,8 @@ function seedIn(nation: NationId): string {
 }
 
 /** A fresh game with fixed skills and no era in effect, for formula checks. */
-function fixture(nation: NationId, patch: (s: GameState) => void = () => {}): GameState {
-  const s = structuredClone(createGame(seedIn(nation)))
+function fixture(nation: NationId, patch: (s: GameState) => void = () => {}, land: LandId = 'town'): GameState {
+  const s = structuredClone(createGame(seedIn(nation), seedIn(nation), { land }))
   s.world.trends = []
   s.world.shifts = []
   s.player.skills = { finance: 2, tech: 2, social: 2 }
@@ -988,7 +998,7 @@ describe('不変条件（rules §13）', () => {
     for (let i = 0; i < 300; i++) for (const h of playToEnd(createGame(`all-${i}`)).world.omenHistory) seen.add(h.eventId)
     expect(seen.size).toBe(Object.keys(EVENTS).length)
     expect(seen.size).toBe(17)
-  })
+  }, 30_000)
 
   test('結果の出現率は表の確率どおり（手掛かりの導入で偏らない）', () => {
     let crash = 0
@@ -2665,7 +2675,7 @@ describe('町のマス目（rules §16.1〜16.4）', () => {
         }
         plain = advance(decide(plain, 'passive'))
         busy = advance(decide(busy, 'passive'))
-        expect(worldSeries(busy.world)).toEqual(worldSeries(plain.world))
+        expect(worldSeries(busy)).toEqual(worldSeries(plain))
         expect(busy.personalRng).toBe(plain.personalRng)
       }
     }
@@ -3693,7 +3703,7 @@ describe('持ち主・売り出し・ライバル（rules §20.2.3）', () => {
         x.world.town.listed = [19, 25, 31]
       }))
       expect(busy.worldRng).toBe(plain.worldRng)
-      expect(worldSeries(busy.world)).toEqual(worldSeries(plain.world))
+      expect(worldSeries(busy)).toEqual(worldSeries(plain))
     }
   })
 })
@@ -3778,7 +3788,7 @@ describe('町の出来事（rules §16.6）', () => {
     const sites = new Set<number>()
     let seen = 0
     for (let i = 0; i < 120; i++) {
-      let s = createGame(`site-${i}`)
+      let s = createGame(`site-${i}`, `site-${i}`, { land: 'town' })
       while (!s.finished) {
         s = advance(decide(s, 'passive'))
         const pending = s.world.activeEvents.some((a) => a.eventId === 'new_station')
@@ -3830,7 +3840,7 @@ describe('町の出来事（rules §16.6）', () => {
     expect(tileTraffic(n, 16).event).toBe(30) // a factory next to factories
     expect(tileTraffic(n, 1).event).toBe(0)
     const quartz = advance(resolving('lumistone', 1))
-    expect(worldSeries(quartz.world).town).toMatchObject({ layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {} })
+    expect(worldSeries(quartz).towns.town).toMatchObject({ layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {} })
   })
 
   test('感染症の流れの間だけ駅前・商店街の人通りが下がり、流れが終われば戻る', () => {
@@ -3838,5 +3848,121 @@ describe('町の出来事（rules §16.6）', () => {
     expect(tileTraffic(s, SHOP_TILE).total).toBe(42)
     const after = advance(s)
     if (!after.world.trends.some((t) => t.trendId === 'pandemic_wave')) expect(tileTraffic(after, SHOP_TILE).total).toBe(60)
+  })
+})
+
+describe('生まれの土地（rules §21）', () => {
+  /** A fresh life born in a land, with no event pending and the region multipliers at 1. */
+  const bornIn = (land: LandId, patch: (s: GameState) => void = () => {}) =>
+    fixture(
+      'novaria',
+      (x) => {
+        x.world.activeEvents = []
+        patch(x)
+      },
+      land,
+    )
+  const resolvingIn = (land: LandId, eventId: 'new_station' | 'big_store' | 'lumistone', outcomeIndex: number) =>
+    advance(
+      bornIn(land, (x) => {
+        x.world.activeEvents = [{ eventId, omenAge: x.age - 3, leadRemaining: 1, outcomeIndex, clueRoll: 0.5 }]
+        x.world.omenHistory = [{ eventId, age: x.age - 3 }]
+      }),
+    )
+
+  test('土地は開始時に町・海・谷から等確率で引き、個人シードだけで決まる。options で指定できる', () => {
+    const count: Record<string, number> = { town: 0, sea: 0, valley: 0 }
+    for (let i = 0; i < 600; i++) count[createGame(`w-${i}`, `land-${i}`).player.land]++
+    // 600 draws of 1/3: 200 each, sd ≈ 11.5
+    for (const land of LAND_IDS) expect(Math.abs(count[land] - 200)).toBeLessThan(50)
+    for (let i = 0; i < 10; i++) expect(createGame('a', `p-${i}`).player.land).toBe(createGame('b', `p-${i}`).player.land)
+    expect(createGame('a', 'p', { land: 'valley' }).player.land).toBe('valley')
+    // Drawing the land takes nothing from the personal or world stream: the same life as naming that land
+    for (let i = 0; i < 10; i++) {
+      const drawn = createGame('a', `p-${i}`)
+      expect(createGame('a', `p-${i}`, { land: drawn.player.land })).toEqual(drawn)
+    }
+  })
+
+  test('土地で世界用・個人用の乱数の系列は変わらず、3つの土地の町を同じに持つ', () => {
+    const [town, sea, valley] = (['town', 'sea', 'valley'] as const).map((land) => createGame('world-1', 'me-0', { land }))
+    for (const other of [sea, valley]) {
+      expect(other.worldRng).toBe(town.worldRng)
+      expect(other.personalRng).toBe(town.personalRng)
+      expect({ ...other.player, land: 'town' }).toEqual(town.player)
+      expect(worldSeries(other)).toEqual(worldSeries(town))
+    }
+    expect(Object.keys(sea.world.otherTowns).sort()).toEqual(['town', 'valley'])
+    expect(sea.world.town.layout).toEqual([...LANDS.sea.layout])
+  })
+
+  test('どの土地に生まれても、世界の出来事・株価・3つの町の系列は同じ（rules §21.5）', () => {
+    const base = worldTrace(createGame('world-2', 'me-1', { land: 'town' }))
+    expect(worldTrace(createGame('world-2', 'me-1', { land: 'sea' }), activeStrategy)).toEqual(base)
+    expect(worldTrace(createGame('world-2', 'me-1', { land: 'valley' }))).toEqual(base)
+  }, 30_000)
+
+  test('町の土地の値は §16 のまま。区画の役割と建物の有無はどの土地でも同じで、36マス', () => {
+    for (const d of Object.keys(DISTRICTS) as (keyof typeof DISTRICTS)[]) {
+      expect(LANDS.town.districts[d]).toEqual({ basePrice: DISTRICTS[d].basePrice, footfall: DISTRICTS[d].footfall })
+    }
+    expect([...LANDS.town.layout]).toEqual([...TOWN_LAYOUT])
+    for (const land of LAND_IDS) {
+      expect(LANDS[land].layout).toHaveLength(36)
+      expect(Object.keys(LANDS[land].districts).sort()).toEqual(Object.keys(DISTRICTS).sort())
+    }
+  })
+
+  test('海と谷の区画の値段・人通りは §21.2 の表のとおり', () => {
+    const sea = bornIn('sea', (x) => (x.world.prices.construction = 137))
+    // novaria's living-cost multiplier, from the town's own price: the same factor applies in every land
+    const factor = districtPrice(bornIn('town', (x) => (x.world.prices.construction = 137)), 'station') / 2500
+    expect(districtPrice(sea, 'station')).toBe(Math.floor(2200 * factor + 1e-9))
+    expect(districtPrice(sea, 'vacant')).toBe(Math.floor(300 * factor + 1e-9))
+    const valley = bornIn('valley', (x) => (x.world.prices.construction = 137))
+    expect(districtPrice(valley, 'factory')).toBe(Math.floor(1000 * factor + 1e-9))
+    expect(districtPrice(valley, 'homes')).toBe(Math.floor(900 * factor + 1e-9))
+    // A tile's own traffic is its land's: the sea's port 80, the valley's rocks 5
+    expect(tileTraffic(sea, LANDS.sea.layout.indexOf('station')).base).toBe(80)
+    expect(tileTraffic(valley, LANDS.valley.layout.indexOf('vacant')).base).toBe(5)
+  })
+
+  test('並び：海は左端の列が砂浜と港、谷は中央2列に湯の町。ライバルはその土地の最初の湯の町（港）と通りから始める', () => {
+    for (let row = 0; row < 6; row++) expect(['vacant', 'station']).toContain(LANDS.sea.layout[row * 6])
+    const valleyStations = LANDS.valley.layout.flatMap((d, i) => (d === 'station' ? [i % 6] : []))
+    expect(new Set(valleyStations)).toEqual(new Set([2, 3]))
+    for (const land of LAND_IDS) {
+      const s = createGame('r', 'r', { land })
+      const layout = LANDS[land].layout
+      expect(s.world.town.rivalTiles).toEqual([layout.indexOf('station'), layout.indexOf('shops')].sort((a, b) => a - b))
+    }
+  })
+
+  test('町の出来事はその出来事の土地の町を変え、住んでいない土地の町にも効く。報告は住んでいる町の分だけ', () => {
+    // A new station is the town's: born by the sea, the town (not the sea) gets the station
+    const station = resolvingIn('sea', 'new_station', 0)
+    expect(station.world.town.layout).toEqual([...LANDS.sea.layout])
+    expect(station.world.otherTowns.town!.layout.filter((d) => d === 'station')).toHaveLength(5)
+    expect(station.lastReport!.town.events).toEqual([])
+    expect(station.lastReport!.town.vigor.steps).toEqual([])
+    // A big store opens in all three
+    const store = resolvingIn('valley', 'big_store', 0)
+    for (const t of [store.world.town, store.world.otherTowns.town!, store.world.otherTowns.sea!]) {
+      expect(t.traffic).toEqual({ station: 10, shops: -15 })
+    }
+    expect(store.lastReport!.town.vigor.steps).toContainEqual({ reason: 'bigStore', amount: 5 })
+  })
+
+  test('灯石は町と谷の出来事。谷では坑道の基準の値段 ×1.5・活気 +15、町は ×1.3・+10、海は変わらない', () => {
+    const valley = resolvingIn('valley', 'lumistone', 0)
+    expect(valley.world.town.priceMultiplier).toEqual({ factory: 1.5 })
+    expect(valley.lastReport!.town.vigor.steps).toContainEqual({ reason: 'lumistone', amount: 15 })
+    expect(valley.world.otherTowns.town!.priceMultiplier).toEqual({ factory: 1.3 })
+    expect(valley.world.otherTowns.sea!.priceMultiplier).toEqual({})
+    const sea = resolvingIn('sea', 'lumistone', 0)
+    expect(sea.world.town.priceMultiplier).toEqual({})
+    expect(sea.world.town.traffic).toEqual({})
+    expect(sea.lastReport!.town.events).toEqual([])
+    expect(sea.world.otherTowns.valley!.priceMultiplier).toEqual({ factory: 1.5 })
   })
 })

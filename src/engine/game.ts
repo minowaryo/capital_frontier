@@ -201,6 +201,7 @@ import {
   STARTUP_TURNS,
 } from '../data/possessions.ts'
 import { PARTNER_TYPE_IDS, PARTNER_TYPES, PEOPLE, PERSON_AGE_BASE, PERSON_AGE_MIN, PERSON_IDS } from '../data/people.ts'
+import { LAND_IDS, LANDS } from '../data/lands.ts'
 import { hashSeed, Rng } from './rng.ts'
 import type {
   Action,
@@ -219,6 +220,7 @@ import type {
   Holdings,
   IndustryId,
   JobId,
+  LandId,
   LifeActionId,
   LifeEventId,
   LifeEventSize,
@@ -237,6 +239,7 @@ import type {
   SavingsDraw,
   TileOwner,
   TownMarketReport,
+  TownState,
   VigorReason,
   VigorReport,
   PillarId,
@@ -398,7 +401,12 @@ export function neighborTiles(tileId: number): number[] {
  * Applies a town event's outcome to the world's town (mutates `state`) and reports what it did to the player's
  * tiles, priced at this moment (rules §16.6).
  */
-function applyTownEffects(state: GameState, eventId: EventId, outcomeIndex: number, effects: TownEffect[]): TownEventReport {
+function applyTownEffects(
+  state: GameState,
+  eventId: EventId,
+  outcomeIndex: number,
+  effects: readonly TownEffect[],
+): TownEventReport {
   const town = state.world.town
   const look = (tileId: number) => ({
     district: town.layout[tileId],
@@ -406,6 +414,26 @@ function applyTownEffects(state: GameState, eventId: EventId, outcomeIndex: numb
     traffic: tileTraffic(state, tileId).total,
   })
   const before = state.player.tiles.map((t) => ({ tileId: t.tileId, ...look(t.tileId) }))
+  const changedTiles = changeTown(town, effects)
+  const myTiles = before
+    .map((b) => {
+      const a = look(b.tileId)
+      return {
+        tileId: b.tileId,
+        districtBefore: b.district,
+        districtAfter: a.district,
+        priceBefore: b.price,
+        priceAfter: a.price,
+        trafficBefore: b.traffic,
+        trafficAfter: a.traffic,
+      }
+    })
+    .filter((t) => t.districtBefore !== t.districtAfter || t.priceBefore !== t.priceAfter || t.trafficBefore !== t.trafficAfter)
+  return { eventId, outcomeIndex, changedTiles, myTiles }
+}
+
+/** Changes a town by a town event's effects (mutates `town`); returns the tiles whose district changed. */
+function changeTown(town: TownState, effects: readonly TownEffect[]): number[] {
   const changedTiles: number[] = []
   for (const e of effects) {
     switch (e.kind) {
@@ -431,21 +459,17 @@ function applyTownEffects(state: GameState, eventId: EventId, outcomeIndex: numb
         break
     }
   }
-  const myTiles = before
-    .map((b) => {
-      const a = look(b.tileId)
-      return {
-        tileId: b.tileId,
-        districtBefore: b.district,
-        districtAfter: a.district,
-        priceBefore: b.price,
-        priceAfter: a.price,
-        trafficBefore: b.traffic,
-        trafficAfter: a.traffic,
-      }
-    })
-    .filter((t) => t.districtBefore !== t.districtAfter || t.priceBefore !== t.priceAfter || t.trafficBefore !== t.trafficAfter)
-  return { eventId, outcomeIndex, changedTiles, myTiles }
+  return changedTiles
+}
+
+/** A land's town: the one lived in, or one of the others (rules §21.3.1). */
+function townOf(world: WorldState, player: PlayerState, land: LandId): TownState {
+  return land === player.land ? world.town : world.otherTowns[land]!
+}
+
+/** What a town event's outcome does to a land's town: the land's own effects, else the event's (rules §21.3). */
+function landTownEffects(land: LandId, eventId: EventId, outcomeIndex: number): readonly TownEffect[] | undefined {
+  return LANDS[land].townEffects[eventId]?.[outcomeIndex] ?? EVENTS[eventId].outcomes[outcomeIndex].town
 }
 
 /** The first shopping-street tile not owned, which shop_offer hands over (rules §16.5.1), or null. */
@@ -458,6 +482,11 @@ function shopOfferTile(state: GameState): number | null {
 export function shopOfferCost(state: GameState): number {
   const id = shopOfferTile(state)
   return id === null ? 0 : SHOP_OFFER_BASE + floorAmount(tilePrice(state, id) * SHOP_OFFER_TILE_SHARE)
+}
+
+/** A district's base price and foot traffic in the player's land (rules §21.2). */
+function landDistrict(state: GameState, district: DistrictId) {
+  return LANDS[state.player.land].districts[district]
 }
 
 /** A tile's foot traffic now: district + town events + neighbours, ×0.7 in a pandemic for some, 0–100 (rules §16.5.3). */
@@ -475,7 +504,7 @@ export function tileTraffic(state: GameState, tileId: number): TrafficBreakdown 
   }
   if (sums.has('station')) sums.set('station', Math.min(NEIGHBOR_STATION_MAX, sums.get('station')!))
   const neighbors = [...sums].map(([d, amount]) => ({ district: d, amount }))
-  const base = DISTRICTS[district].footfall
+  const base = landDistrict(state, district).footfall
   const pandemic = PANDEMIC_DISTRICTS.includes(district) && state.world.trends.some((t) => t.trendId === 'pandemic_wave')
   const raw = base + event + neighbors.reduce((sum, n) => sum + n.amount, 0)
   const total = clamp(Math.floor(raw * (pandemic ? PANDEMIC_TRAFFIC : 1) + 1e-9), TRAFFIC_MIN, TRAFFIC_MAX)
@@ -488,7 +517,7 @@ export function tileTraffic(state: GameState, tileId: number): TrafficBreakdown 
  */
 export function districtPrice(state: GameState, district: DistrictId, region: RegionId = state.player.region): number {
   return floorAmount(
-    (DISTRICTS[district].basePrice *
+    (landDistrict(state, district).basePrice *
       (state.world.town.priceMultiplier[district] ?? 1) *
       state.world.prices.construction *
       NATIONS[state.world.nationId].livingCostMultiplier *
@@ -507,7 +536,7 @@ export function tilePrice(state: GameState, tileId: number): number {
   const traffic = tileTraffic(state, tileId).total
   return floorAmount(
     (districtPrice(state, d) * (traffic + TRAFFIC_PRICE_OFFSET) * vigorMultiplier(state)) /
-      (DISTRICTS[d].footfall + TRAFFIC_PRICE_OFFSET),
+      (landDistrict(state, d).footfall + TRAFFIC_PRICE_OFFSET),
   )
 }
 
@@ -582,15 +611,16 @@ function townMarket(state: GameState, rng: Rng, age: number = state.age): TownMa
   }
 
   // The rival buys first: the station site at the first update after the omen, else a tile left in the listing.
-  const omen = state.world.activeEvents.find((a) => a.eventId === 'new_station')
+  const siteEvent = LANDS[state.player.land].siteEvent
+  const omen = state.world.activeEvents.find((a) => a.eventId === siteEvent)
   const site = town.stationSite
-  const siteDue = omen !== undefined && omen.leadRemaining === EVENTS.new_station.lead - 1 && site !== null
+  const siteDue = omen !== undefined && omen.leadRemaining === EVENTS[omen.eventId].lead - 1 && site !== null
   const left = town.listed.filter((id) => tileOwner(state, id) === 'town')
   let bought: number | null = null
   let isSite = false
   if (siteDue && tileOwner(state, site) === 'town') {
     // The life's first new-station omen gives the player more of a chance (rules §20.2.3).
-    const first = state.world.omenHistory.filter((h) => h.eventId === 'new_station').length <= 1
+    const first = state.world.omenHistory.filter((h) => h.eventId === siteEvent).length <= 1
     const chance = first ? RIVAL_SITE_FIRST_CHANCE : RIVAL_SITE_CHANCE
     if (prebuyRoll < chance && rivalRoom()) [bought, isSite] = [site, true]
   } else if (left.length > 0 && prebuyRoll < RIVAL_PREBUY_CHANCE && rivalRoom()) {
@@ -1004,8 +1034,28 @@ export function lifeScores(state: GameState) {
  * the personal stream (birth, abilities, layoffs, offers) from `personalSeed` (rules §10).
  */
 /** Choices made before the life starts: they draw no random number (rules §19.1). */
+/** A land's town as a life finds it on arriving (rules §16, §20.2, §21.2). */
+function newTown(land: LandId): TownState {
+  const layout = LANDS[land].layout
+  return {
+    layout: [...layout],
+    traffic: {},
+    nearTraffic: {},
+    priceMultiplier: {},
+    stationSite: null,
+    vigor: VIGOR_START,
+    // The rival starts with the first tile of each of its districts (rules §20.2.3).
+    rivalTiles: RIVAL_START_DISTRICTS.map((d) => layout.indexOf(d)).sort((a, b) => a - b),
+    rivalShops: [],
+    listed: [],
+    offer: null,
+  }
+}
+
 export interface GameOptions {
   partnerPreference?: PartnerPreference
+  /** The birth land, for tests and bots; otherwise drawn from `${personalSeed}:land` (rules §21.3.1). */
+  land?: LandId
 }
 
 export function createGame(seed: string, personalSeed: string = seed, options: GameOptions = {}): GameState {
@@ -1015,6 +1065,8 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
   const nationId = NATION_IDS[worldRng.int(NATION_IDS.length)]
   const originId = ORIGIN_IDS[personalRng.int(ORIGIN_IDS.length)]
   const origin = ORIGINS[originId]
+  // The land has a stream of its own, so neither the world nor the personal stream moves with it (rules §21.5).
+  const land = options.land ?? LAND_IDS[new Rng(hashSeed(`${personalSeed}:land`)).int(LAND_IDS.length)]
 
   const skills = allocateSkills(personalRng)
   skills[origin.skillBonus] = Math.min(SKILL_MAX, skills[origin.skillBonus] + origin.skillBonusAmount)
@@ -1031,19 +1083,8 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
     trends: [],
     shifts: [],
     omenHistory: [],
-    town: {
-      layout: [...TOWN_LAYOUT],
-      traffic: {},
-      nearTraffic: {},
-      priceMultiplier: {},
-      stationSite: null,
-      vigor: VIGOR_START,
-      // The rival starts with the first tile of each of its districts (rules §20.2.3).
-      rivalTiles: RIVAL_START_DISTRICTS.map((d) => TOWN_LAYOUT.indexOf(d)).sort((a, b) => a - b),
-      rivalShops: [],
-      listed: [],
-      offer: null,
-    },
+    town: newTown(land),
+    otherTowns: Object.fromEntries(LAND_IDS.filter((l) => l !== land).map((l) => [l, newTown(l)])),
   }
 
   const state: GameState = {
@@ -1058,6 +1099,7 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
     world,
     player: {
       originId,
+      land,
       cash: origin.initialCash,
       skills,
       studyXp: { finance: 0, tech: 0, social: 0 },
@@ -2134,10 +2176,18 @@ function advanceTime(state: GameState): GameState {
     const exposure = exposureText(state, outcome.modifiers)
     const seen = exposure !== '' && next.lifeLog.some((e) => e.text.endsWith(exposure))
     // A town event's line also says what it did to the player's tiles (rules §16.6).
-    const townReport = outcome.town ? applyTownEffects(next, active.eventId, active.outcomeIndex, outcome.town) : null
+    // Every land's town that the event belongs to changes; only the one lived in reports (rules §21.3.1).
+    let townReport: TownEventReport | null = null
+    for (const land of LAND_IDS) {
+      if (!LANDS[land].townEvents.includes(active.eventId)) continue
+      const effects = landTownEffects(land, active.eventId, active.outcomeIndex)
+      if (effects && land === player.land) {
+        townReport = applyTownEffects(next, active.eventId, active.outcomeIndex, effects)
+        for (const e of effects) if (e.kind === 'vigor') vigor.steps.push({ reason: e.reason, amount: e.amount })
+      } else if (effects) changeTown(townOf(world, player, land), effects)
+      if (LANDS[land].siteEvent === active.eventId) townOf(world, player, land).stationSite = null
+    }
     if (townReport) townEvents.push(townReport)
-    for (const e of outcome.town ?? []) if (e.kind === 'vigor') vigor.steps.push({ reason: e.reason, amount: e.amount })
-    if (active.eventId === 'new_station') world.town.stationSite = null
     next.lifeLog.push({
       kind: 'world',
       age: toAge,
@@ -2863,10 +2913,13 @@ function drawOmen(world: WorldState, player: PlayerState, rng: Rng, age: number,
   world.activeEvents.push(active)
   world.omenHistory.push({ eventId, age })
   // The new station's site is drawn with the omen, so the player can read it (rules §16.6): one more world draw.
-  if (eventId === 'new_station') {
-    const vacant = world.town.layout.flatMap((d, i) => (d === 'vacant' ? [i] : []))
+  // Each land whose site event this is draws its site from its own vacant tiles (rules §21.3.1).
+  for (const land of LAND_IDS) {
+    if (LANDS[land].siteEvent !== eventId) continue
+    const town = townOf(world, player, land)
+    const vacant = town.layout.flatMap((d, i) => (d === 'vacant' ? [i] : []))
     const roll = rng.next()
-    world.town.stationSite = vacant.length > 0 ? vacant[Math.floor(roll * vacant.length)] : null
+    town.stationSite = vacant.length > 0 ? vacant[Math.floor(roll * vacant.length)] : null
   }
   const items: NewsItem[] = [{ kind: 'omen', eventId, text: def.omen }]
   if (def.lead === 1 && player.network >= RUMOR_MIN_NETWORK) {
