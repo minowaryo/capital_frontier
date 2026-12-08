@@ -28,9 +28,10 @@ describe('株以外の勝ち筋の文面（rules §20）', () => {
       { reason: 'ownShops', amount: 2 },
       { reason: 'keptBuildings', amount: 3 },
       { reason: 'epidemic', amount: 0 },
-      { reason: 'decay', amount: -3 },
+      { reason: 'neglected', amount: -1 },
+      { reason: 'rival', amount: 1 },
     ]
-    expect(vigorLine(30, 32, steps)).toBe('町の活気 30 → 32（あなたの店 +2、手入れされた建物 +3、手を入れないと町は寂れる −3）')
+    expect(vigorLine(30, 35, steps)).toBe('町の活気 30 → 35（あなたの店 +2、手入れされた建物 +3、放っておかれた建物 −1、ライバルも町を育てる +1）')
     expect(vigorLine(30, 30, [])).toBe('')
   })
 

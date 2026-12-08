@@ -35,7 +35,10 @@ export function vigorStage(vigor: number): string {
 
 /** Why the vigor moved this turn (rules §20.2.1), in the same style as the pillar reasons. */
 export const VIGOR_REASON_TEXT: Record<string, string> = {
-  decay: '手を入れないと町は寂れる',
+  // rules §20.2.1 (a544563): no flat decay any more; 'decay' is kept for the engine's key until 74 renames it.
+  decay: '放っておかれた建物',
+  neglected: '放っておかれた建物',
+  rival: 'ライバルも町を育てる',
   keptBuildings: '手入れされた建物',
   ownShops: 'あなたの店',
   partnerLocal: 'パートナーがつなぐ地元の縁',
