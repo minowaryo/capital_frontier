@@ -7,6 +7,7 @@ import {
   RIVAL_OFFER_IGNORE,
   RIVAL_SHOP_NEAR,
   RIVAL_TEXT,
+  rivalJob,
   rivalOfferLine,
   siteBuybackLine,
   TOWN_FACE_NAME,
@@ -360,13 +361,14 @@ function RepairAll({ game, dispatch }: { game: GameState; dispatch: Props['dispa
  */
 function RivalRow({ game }: { game: GameState }) {
   const held = game.world.town.rivalTiles.length
+  const age = RIVAL_TEXT.age + game.age - START_AGE
   if (held === 0) return null
   return (
     <div className={styles.rivalRow}>
       <SceneImage src={`/images/${RIVAL_TEXT.image}.webp`} alt={`${RIVAL_TEXT.name}（${RIVAL_TEXT.job}）`} fallbackClass={styles.sceneFallback} className={styles.partnerFace} />
       <span>
         <span className={styles.jobName}>
-          ライバル：{RIVAL_TEXT.name}（{RIVAL_TEXT.age + game.age - START_AGE}、{RIVAL_TEXT.job}）
+          ライバル：{RIVAL_TEXT.name}（{age}、{rivalJob(age)}）
         </span>
         <span className={styles.jobReq}>
           {RIVAL_TEXT.values}。持っているマス {held}
