@@ -23,7 +23,8 @@
     "omen": "Mid-distance view of a district that stands for a whole field of the economy (several different news stories in this field will reuse this picture). It is an omen whose outcome is still unknown: late afternoon or overcast, hazy light; do not suggest success or disaster, boom or decline. People only as small distant figures. No main character.",
     "town": "One and the same town seen in different eras of its history, always with the same composition: viewed from a hillside, a river crosses the foreground under a single bridge, the town fills the middle, and a range of mountains stands behind. Keep the river, the bridge position and the mountain shapes the same; only buildings, vehicles, lights and colours change with the era. Not any real country or city. No war damage. People only as tiny distant figures. No main character. The time of day given below sets the mood of the era and overrides the omen lighting rules.",
     "person": "Portrait of one supporting character (never the protagonist). For this kind the face is the subject: this overrides the earlier rule about showing atmosphere rather than facial expressions. Style leans toward a gouache picture-book illustration rather than a realistic painting: simplified shapes and flatter planes of colour, gently simplified facial features (still believable, not cartoonish), soft rounded contours without hard edges or outlines, dry brush texture left visible, little fine detail in hair, skin and cloth, a limited palette of about five muted colours from the game palette plus the one amber light. Chest-up, body turned slightly (three-quarter view). Each person has their own expression and a small natural gesture of their own (as written in the prompt), caught in a candid everyday moment, never posed like a photo shoot; the mood stays calm and gentle. Believable proportions: no big anime eyes, no glamour retouching, no photorealism, no 3D. Plain everyday clothing true to the person's work and life. The background is the person's everyday place, softly blurred, with one warm amber light. No text, names, logos or badges. Alternative present-day Earth: appearance specific and varied, not tied to any one real country.",
-    "townEvent": "The outcome of a town event in the player's home town, a small riverside town with mountains behind: one district seen from a mid distance at the moment the change has happened, in clear, readable light (the omen's uncertainty is over). People only as small figures going about their day. No main character, no faces."
+    "townEvent": "The outcome of a town event in the player's home town, a small riverside town with mountains behind: one district seen from a mid distance at the moment the change has happened, in clear, readable light (the omen's uncertainty is over). People only as small figures going about their day. No main character, no faces.",
+    "land": "The land the player is born in (rules §21), seen whole from a hillside like the home-town pictures: a small settlement and its way of life in one wide view, in clear morning light. People only as small figures at their daily work. No main character. Alternative present-day Earth: not any real country, region or costume."
   },
   "images": [
     {
@@ -572,6 +573,22 @@
       "alt": "工場の区画の古い坑道から運び出される、淡く光る石",
       "quality": "high",
       "prompt": "At the factory district by the hills, the mouth of an old mine tunnel has been reopened: workers wheel out carts of rough stones that glow with a soft pale blue-green light from within, buyers in coats examine them at a wooden table under a canvas awning, the town and river below in the dusk. Quietly wondrous, still believable. No text."
+    },
+    {
+      "id": "land-sea",
+      "kind": "land",
+      "file": "land-sea.webp",
+      "alt": "浜と舟の港：入り江の港と魚市場、塩田と干し場が並ぶ浜の町",
+      "quality": "high",
+      "prompt": "A small fishing harbour town along one side of a sheltered bay: wooden fishing boats moored at a stone quay, a busy open-air fish market under canvas roofs, rows of drying racks with fish and nets, shallow salt pans glittering beyond the beach, whitewashed homes climbing the slope, a sandy beach at one end, gulls over the water, the open sea to the horizon."
+    },
+    {
+      "id": "land-valley",
+      "kind": "land",
+      "file": "land-valley.webp",
+      "alt": "石と湯の谷：川と湯けむりの谷あいに、石工の通りと段々畑",
+      "quality": "high",
+      "prompt": "A narrow mountain valley with a clear river through its middle: steam rising from hot springs along the riverbank and a cluster of bathhouse inns with wooden balconies, a street of stonemasons' workshops with cut stone blocks, the timbered mouth of an old mine tunnel in the cliff, terraced fields climbing the slopes, rocky outcrops, steep forested mountains on both sides."
     }
   ]
 }
