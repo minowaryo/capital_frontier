@@ -118,7 +118,6 @@ import {
   RIVAL_START_DISTRICTS,
   TOWN_FIGURE_TILES,
   TOWN_FIGURE_VIGOR,
-  VIGOR_DECAY,
   VIGOR_EPIDEMIC,
   VIGOR_KEPT_DAMAGE_BELOW,
   VIGOR_MAX,
@@ -127,6 +126,8 @@ import {
   VIGOR_MULTIPLIER_SLOPE,
   VIGOR_PARTNER_LOCAL,
   VIGOR_PER_KEPT_BUILDING,
+  VIGOR_PER_NEGLECTED_BUILDING,
+  VIGOR_RIVAL_TILES_PER_POINT,
   VIGOR_PER_SHOP,
   VIGOR_START,
   SHOP_TRAFFIC_BASE,
@@ -620,12 +621,15 @@ function townMarket(state: GameState, rng: Rng, age: number = state.age): TownMa
 /** The vigor steps of a time advance's step 10 (rules §20.2.1), from the town as it stands after the wear. */
 function vigorSteps(state: GameState): { reason: VigorReason; amount: number }[] {
   const p = state.player
-  const kept = p.tiles.filter(
-    (t) => DISTRICTS[state.world.town.layout[t.tileId]].building && t.damage < VIGOR_KEPT_DAMAGE_BELOW,
-  ).length
+  const buildings = p.tiles.filter((t) => DISTRICTS[state.world.town.layout[t.tileId]].building)
+  const kept = buildings.filter((t) => t.damage < VIGOR_KEPT_DAMAGE_BELOW).length
+  const neglected = buildings.length - kept
+  const rival = Math.floor(state.world.town.rivalTiles.length / VIGOR_RIVAL_TILES_PER_POINT)
   const shops = p.shop ? 1 : 0
-  const steps: { reason: VigorReason; amount: number }[] = [{ reason: 'decay', amount: -VIGOR_DECAY }]
+  const steps: { reason: VigorReason; amount: number }[] = []
   if (kept > 0) steps.push({ reason: 'keptBuildings', amount: kept * VIGOR_PER_KEPT_BUILDING })
+  if (neglected > 0) steps.push({ reason: 'neglected', amount: -neglected * VIGOR_PER_NEGLECTED_BUILDING })
+  if (rival > 0) steps.push({ reason: 'rival', amount: rival })
   if (shops > 0) steps.push({ reason: 'ownShops', amount: shops * VIGOR_PER_SHOP })
   if (p.partner?.status === 'living' && p.partner.type === 'local') {
     steps.push({ reason: 'partnerLocal', amount: VIGOR_PARTNER_LOCAL })

@@ -63,10 +63,14 @@ export const OWN_TILE_SHOP_FIXED_COST = 0.25
 export const VIGOR_START = 30
 export const VIGOR_MIN = 0
 export const VIGOR_MAX = 100
-/** Each time advance: −3, +1 per own building with damage under 50, +2 per own shop, +2 living with a local partner. */
-export const VIGOR_DECAY = 3
+/**
+ * Each time advance: +1 per own building with damage under 50, −1 per one with 50 or more, +1 per 4 rival tiles
+ * (floored), +2 per own shop, +2 living with a local partner.
+ */
 export const VIGOR_PER_KEPT_BUILDING = 1
+export const VIGOR_PER_NEGLECTED_BUILDING = 1
 export const VIGOR_KEPT_DAMAGE_BELOW = 50
+export const VIGOR_RIVAL_TILES_PER_POINT = 4
 export const VIGOR_PER_SHOP = 2
 export const VIGOR_PARTNER_LOCAL = 2
 /** While the pandemic wave lasts. */

@@ -3454,7 +3454,7 @@ describe('町の活気（rules §20.2.1）', () => {
     expect(shopProjection(plain)!.flowFactors.some((f) => f.source === 'vigor')).toBe(false)
   })
 
-  test('毎ターン −3、傷み 50 未満の建物 +1 ずつ、店 +2、地元の相手と暮らして +2。空き地と傷んだ建物は数えない', () => {
+  test('傷み 50 未満の建物 +1 ずつ・50 以上は −1 ずつ、ライバルのマス 4 つにつき +1、店 +2、地元の相手と暮らして +2。空き地は数えない', () => {
     const s = openShop(
       calm('novaria', (x) => {
         x.player.cash = 9000
@@ -3464,32 +3464,36 @@ describe('町の活気（rules §20.2.1）', () => {
           { tileId: 5, boughtAge: 20, price: 400, damage: 0, use: 'none' }, // vacant: no building
           { tileId: 7, boughtAge: 20, price: 500, damage: 45, use: 'none' }, // 53 after this turn's wear
         ]
+        x.world.town.rivalTiles = [2, 3, 8, 9, 14] // 5 tiles: +1
       }),
       'diner',
     )
     const n = advance(act(s, { type: 'SET_PLAN', plan }))
     expect(n.lastReport!.town.vigor).toEqual({
       before: 30,
-      after: 30 - 3 + 2 + 2 + 2,
+      after: 30 + 2 - 1 + 1 + 2 + 2,
       steps: [
-        { reason: 'decay', amount: -3 },
         { reason: 'keptBuildings', amount: 2 },
+        { reason: 'neglected', amount: -1 },
+        { reason: 'rival', amount: 1 },
         { reason: 'ownShops', amount: 2 },
         { reason: 'partnerLocal', amount: 2 },
       ],
     })
-    expect(n.world.town.vigor).toBe(33)
+    expect(n.world.town.vigor).toBe(36)
+    // Nothing owned, the rival's first 2 tiles: the town stays as it is
+    expect(advance(calm('novaria')).lastReport!.town.vigor).toEqual({ before: 30, after: 30, steps: [] })
     // A partner of another type brings nothing to the town
     const venture = structuredClone(s)
     venture.player.partner!.type = 'venture'
-    expect(advance(act(venture, { type: 'SET_PLAN', plan })).world.town.vigor).toBe(31)
+    expect(advance(act(venture, { type: 'SET_PLAN', plan })).world.town.vigor).toBe(34)
   })
 
   test('感染症の流れの間は −2。活気は 0〜100 に収まる', () => {
     const sick = advance(calm('novaria', (x) => (x.world.trends = [{ trendId: 'pandemic_wave', turnsLeft: 3, startAge: 20 }])))
     expect(sick.lastReport!.town.vigor.steps).toContainEqual({ reason: 'epidemic', amount: -2 })
-    expect(sick.world.town.vigor).toBe(25)
-    expect(advance(calm('novaria', (x) => (x.world.town.vigor = 2))).world.town.vigor).toBe(0)
+    expect(sick.world.town.vigor).toBe(28)
+    expect(advance(calm('novaria', (x) => ((x.world.town.vigor = 1), (x.world.trends = [{ trendId: 'pandemic_wave', turnsLeft: 3, startAge: 20 }])))).world.town.vigor).toBe(0)
     const full = openShop(calm('novaria', (x) => ((x.player.cash = 9000), (x.world.town.vigor = 100))), 'diner')
     full.player.tiles.push(...[1, 7, 13, 19].map((tileId) => ({ tileId, boughtAge: 20, price: 500, damage: 0, use: 'none' as const })))
     expect(advance(full).world.town.vigor).toBe(100)
@@ -3501,10 +3505,10 @@ describe('町の活気（rules §20.2.1）', () => {
     for (const [id, amount, reason] of [['new_station', 10, 'newStation'], ['big_store', 5, 'bigStore'], ['lumistone', 10, 'lumistone']] as const) {
       const n = resolving(id, 0)
       expect(n.lastReport!.town.vigor.steps).toContainEqual({ reason, amount })
-      expect(n.world.town.vigor).toBe(30 + amount - 3)
+      expect(n.world.town.vigor).toBe(30 + amount)
     }
-    expect(resolving('big_store', 1).world.town.vigor).toBe(27)
-    expect(resolving('new_station', 1).world.town.vigor).toBe(27)
+    expect(resolving('big_store', 1).world.town.vigor).toBe(30)
+    expect(resolving('new_station', 1).world.town.vigor).toBe(30)
   })
 
   test('まとめて直す：傷みのある自分のマスを全部直し、費用は合計。足りなければ蓄えから。傷みがなければ断られる', () => {
@@ -3629,8 +3633,11 @@ describe('持ち主・売り出し・ライバル（rules §20.2.3）', () => {
       const o = a.world.town.offer
       if (!o) continue
       offers++
-      // 9 is a station tile but the home; 26 (shops) is dearer than 1 (homes)
-      expect(o).toEqual({ tileId: 26, price: Math.floor(tilePrice(a, 26) * 1.4 + 1e-9) })
+      // 9 is a station tile but the home; 26 (shops) is dearer than 1 (homes). Priced at the market step, before
+      // step 10 moves the vigor.
+      const atMarket = structuredClone(a)
+      atMarket.world.town.vigor = a.lastReport!.town.vigor.before
+      expect(o).toEqual({ tileId: 26, price: Math.floor(tilePrice(atMarket, 26) * 1.4 + 1e-9) })
       expect(a.lastReport!.town.market.offer).toEqual(o)
     }
     expect(Math.abs(offers / n - 0.2)).toBeLessThan(0.06)

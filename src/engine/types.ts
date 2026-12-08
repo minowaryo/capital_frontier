@@ -537,8 +537,9 @@ export type TownEffect =
 
 /** Why the town's vigor moved (rules §20.2.1); the keys of VIGOR_REASON_TEXT. */
 export type VigorReason =
-  | 'decay'
+  | 'neglected'
   | 'keptBuildings'
+  | 'rival'
   | 'ownShops'
   | 'partnerLocal'
   | 'newStation'
