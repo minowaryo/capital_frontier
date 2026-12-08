@@ -33,6 +33,7 @@ export type DriftWhen =
   | 'partnerLocal'
   | 'partnerVenture'
   | 'partnerSteady'
+  | 'townFigure'
   | 'otherwise'
 
 export interface DriftRow {
@@ -62,12 +63,15 @@ export const PILLAR_DRIFT: readonly DriftRow[] = [
   { pillar: 'purpose', when: 'overworkNoPromotion', amount: -3 },
   { pillar: 'purpose', when: 'retiredIdle', amount: -3 },
   { pillar: 'purpose', when: 'partnerVenture', amount: 2 },
+  // The town figure (rules §20.2.4): 8 tiles or more and vigor 70 or more.
+  { pillar: 'purpose', when: 'townFigure', amount: 1 },
   { pillar: 'bonds', when: 'livingTogether', amount: 5 },
   { pillar: 'bonds', when: 'dating', amount: 2 },
   { pillar: 'bonds', when: 'networkTime', amount: 2 },
   { pillar: 'bonds', when: 'partnerLocal', amount: 2 },
   // Living next to one's own shop: the neighbours know you (rules §16.5.3).
   { pillar: 'bonds', when: 'nearOwnShop', amount: 1 },
+  { pillar: 'bonds', when: 'townFigure', amount: 2 },
   { pillar: 'bonds', when: 'overwork', amount: -4 },
   { pillar: 'bonds', when: 'otherwise', amount: -2 },
 ]

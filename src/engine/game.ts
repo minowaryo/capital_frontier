@@ -64,6 +64,7 @@ import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import { pillarTitle } from '../data/pillarText.ts'
 import { townEventLine } from '../data/townEventText.ts'
+import { ALL_TILES_LINE, rivalBoughtLine, rivalOfferAcceptedLine, rivalShopOpenedLine, TOWN_FACE_LINE } from '../data/pathsText.ts'
 import {
   BONDS_HIGH,
   BONDS_HIGH_EVENTS,
@@ -103,7 +104,20 @@ import {
   REPAIR_DIVISOR,
   SHOP_OFFER_BASE,
   SHOP_OFFER_TILE_SHARE,
+  ASK_OWNER_MULTIPLIER,
+  LISTED_PER_TURN,
+  MARKET_DRAWS,
+  OFFER_CHANCE,
+  OFFER_MULTIPLIER,
   OWN_TILE_SHOP_FIXED_COST,
+  RIVAL_MAX_TILES,
+  RIVAL_PREBUY_CHANCE,
+  RIVAL_PRICE_MULTIPLIER,
+  RIVAL_SHOP_FLOW,
+  RIVAL_SITE_CHANCE,
+  RIVAL_START_DISTRICTS,
+  TOWN_FIGURE_TILES,
+  TOWN_FIGURE_VIGOR,
   VIGOR_DECAY,
   VIGOR_EPIDEMIC,
   VIGOR_KEPT_DAMAGE_BELOW,
@@ -218,6 +232,8 @@ import type {
   PortfolioWeights,
   RebalanceReport,
   SavingsDraw,
+  TileOwner,
+  TownMarketReport,
   VigorReason,
   VigorReport,
   PillarId,
@@ -431,7 +447,7 @@ function applyTownEffects(state: GameState, eventId: EventId, outcomeIndex: numb
 
 /** The first shopping-street tile not owned, which shop_offer hands over (rules §16.5.1), or null. */
 function shopOfferTile(state: GameState): number | null {
-  const id = state.world.town.layout.findIndex((d, i) => d === 'shops' && !state.player.tiles.some((t) => t.tileId === i))
+  const id = state.world.town.layout.findIndex((d, i) => d === 'shops' && tileOwner(state, i) === 'town')
   return id < 0 ? null : id
 }
 
@@ -498,6 +514,108 @@ export function vigorMultiplier(state: GameState): number {
 }
 
 const clampVigor = (v: number) => Math.min(VIGOR_MAX, Math.max(VIGOR_MIN, Math.floor(v)))
+
+/** Who holds a tile (rules §20.2.3). */
+export function tileOwner(state: GameState, tileId: number): TileOwner {
+  if (state.player.tiles.some((t) => t.tileId === tileId)) return 'me'
+  return state.world.town.rivalTiles.includes(tileId) ? 'rival' : 'town'
+}
+
+/**
+ * What buying a tile costs now (rules §20.2.3): its price when listed, ×1.5 asking a town owner, ×2 from the rival.
+ * Null for one's own tile or a tile outside the grid.
+ */
+export function buyPrice(state: GameState, tileId: number): number | null {
+  if (tileDistrict(tileId, state) === null) return null
+  const price = tilePrice(state, tileId)
+  switch (tileOwner(state, tileId)) {
+    case 'me':
+      return null
+    case 'rival':
+      return floorAmount(price * RIVAL_PRICE_MULTIPLIER)
+    case 'town':
+      return state.world.town.listed.includes(tileId) ? price : floorAmount(price * ASK_OWNER_MULTIPLIER)
+  }
+}
+
+/** The town figure (rules §20.2.4): 8 tiles or more and vigor 70 or more. */
+export function isTownFigure(state: GameState): boolean {
+  return state.player.tiles.length >= TOWN_FIGURE_TILES && state.world.town.vigor >= TOWN_FIGURE_VIGOR
+}
+
+/**
+ * The town's market after the price update (rules §20.2.3): a refused offer brings the rival's shop, then the rival
+ * buys first (the new station's site at the first update after its omen, else a tile the player left in the last
+ * listing), then three town tiles go on sale, then maybe a new offer. Always MARKET_DRAWS world draws, whatever is
+ * used, so the world stream never depends on the player. Mutates `state`.
+ */
+function townMarket(state: GameState, rng: Rng, age: number = state.age): TownMarketReport {
+  const town = state.world.town
+  const p = state.player
+  const [prebuyRoll, ...rest] = Array.from({ length: MARKET_DRAWS }, () => rng.next())
+  const listRolls = rest.slice(0, LISTED_PER_TURN)
+  const offerRoll = rest[LISTED_PER_TURN]
+  const report: TownMarketReport = { rivalBought: [], rivalShop: null, offer: null, listed: [] }
+  const townTiles = () => town.layout.map((_, i) => i).filter((i) => tileOwner(state, i) === 'town')
+  const rivalRoom = () => town.rivalTiles.length < RIVAL_MAX_TILES
+  const rivalBuys = (tileId: number) => {
+    town.rivalTiles = [...town.rivalTiles, tileId].sort((a, b) => a - b)
+    town.listed = town.listed.filter((id) => id !== tileId)
+  }
+
+  // A refused offer: the rival opens its shop next to the player's tile, on the busiest town tile there.
+  const refused = town.offer
+  town.offer = null
+  if (refused && tileOwner(state, refused.tileId) === 'me' && rivalRoom()) {
+    const next = neighborTiles(refused.tileId)
+      .filter((id) => tileOwner(state, id) === 'town')
+      .sort((a, b) => tileTraffic(state, b).total - tileTraffic(state, a).total || a - b)[0]
+    if (next !== undefined) {
+      rivalBuys(next)
+      town.rivalShops = [...town.rivalShops, next].sort((a, b) => a - b)
+      report.rivalShop = { tileId: next, nearTileId: refused.tileId }
+      state.lifeLog.push({ kind: 'world', age, text: rivalShopOpenedLine(town.layout[refused.tileId]) })
+    }
+  }
+
+  // The rival buys first: the station site at the first update after the omen, else a tile left in the listing.
+  const omen = state.world.activeEvents.find((a) => a.eventId === 'new_station')
+  const site = town.stationSite
+  const siteDue = omen !== undefined && omen.leadRemaining === EVENTS.new_station.lead - 1 && site !== null
+  const left = town.listed.filter((id) => tileOwner(state, id) === 'town')
+  let bought: number | null = null
+  let isSite = false
+  if (siteDue && tileOwner(state, site) === 'town') {
+    if (prebuyRoll < RIVAL_SITE_CHANCE && rivalRoom()) [bought, isSite] = [site, true]
+  } else if (left.length > 0 && prebuyRoll < RIVAL_PREBUY_CHANCE && rivalRoom()) {
+    bought = left[Math.floor((prebuyRoll / RIVAL_PREBUY_CHANCE) * left.length)]
+  }
+  if (bought !== null) {
+    rivalBuys(bought)
+    report.rivalBought.push({ tileId: bought, stationSite: isSite })
+    state.lifeLog.push({ kind: 'world', age, text: rivalBoughtLine(town.layout[bought], isSite) })
+  }
+
+  // Three of the town's people's tiles go on sale until the next update.
+  town.listed = []
+  for (const roll of listRolls) {
+    const pool = townTiles().filter((id) => !town.listed.includes(id))
+    if (pool.length === 0) break
+    town.listed.push(pool[Math.floor(roll * pool.length)])
+  }
+  report.listed = [...town.listed]
+
+  // The rival's offer for the player's dearest tile that is not the home.
+  const offerable = p.tiles.filter((t) => t.use !== 'live')
+  if (offerRoll < OFFER_CHANCE && offerable.length > 0 && rivalRoom()) {
+    const target = offerable
+      .map((t) => ({ tileId: t.tileId, price: tilePrice(state, t.tileId) }))
+      .sort((a, b) => b.price - a.price || a.tileId - b.tileId)[0]
+    town.offer = { tileId: target.tileId, price: floorAmount(target.price * OFFER_MULTIPLIER) }
+    report.offer = { ...town.offer }
+  }
+  return report
+}
 
 /** The vigor steps of a time advance's step 10 (rules §20.2.1), from the town as it stands after the wear. */
 function vigorSteps(state: GameState): { reason: VigorReason; amount: number }[] {
@@ -606,6 +724,10 @@ function shopFlow(state: GameState, shopId: ShopId, eventMods: Partial<Record<In
   }
   const vigor = vigorMultiplier(state)
   if (vigor !== 1) factors.push({ source: 'vigor', id: 'vigor', multiplier: vigor })
+  // The rival's shop next door takes some customers, for as long as it stands (rules §20.2.3).
+  if (tileId !== undefined && neighborTiles(tileId).some((id) => state.world.town.rivalShops.includes(id))) {
+    factors.push({ source: 'rival', id: 'rival', multiplier: RIVAL_SHOP_FLOW })
+  }
   return { flow: factors.reduce((acc, f) => acc * f.multiplier, 1), factors }
 }
 
@@ -898,7 +1020,19 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
     trends: [],
     shifts: [],
     omenHistory: [],
-    town: { layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {}, stationSite: null, vigor: VIGOR_START },
+    town: {
+      layout: [...TOWN_LAYOUT],
+      traffic: {},
+      nearTraffic: {},
+      priceMultiplier: {},
+      stationSite: null,
+      vigor: VIGOR_START,
+      // The rival starts with the first tile of each of its districts (rules §20.2.3).
+      rivalTiles: RIVAL_START_DISTRICTS.map((d) => TOWN_LAYOUT.indexOf(d)).sort((a, b) => a - b),
+      rivalShops: [],
+      listed: [],
+      offer: null,
+    },
   }
 
   const state: GameState = {
@@ -974,6 +1108,8 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
 
   // The first turn always has one omen to read (rules §10).
   state.news.push(...drawOmen(world, state.player, worldRng, START_AGE, true))
+  // The first tiles for sale, so a twenty-year-old can buy at the price (rules §20.2.3).
+  townMarket(state, worldRng)
 
   state.worldRng = worldRng.state
   state.personalRng = personalRng.state
@@ -1239,7 +1375,18 @@ function sellAsset(state: GameState, assetId: string): ActionResult {
   return fail('DEPRECATED', '店は町のマスで閉めます')
 }
 
-const TOWN_OPS: readonly TownOp[] = ['buy', 'sell', 'live', 'rent', 'stop_rent', 'repair', 'repair_all', 'shop', 'close_shop']
+const TOWN_OPS: readonly TownOp[] = [
+  'buy',
+  'sell',
+  'live',
+  'rent',
+  'stop_rent',
+  'repair',
+  'repair_all',
+  'shop',
+  'close_shop',
+  'accept_offer',
+]
 const isTownOp = (op: string): op is TownOp => (TOWN_OPS as readonly string[]).includes(op)
 
 /** Buys, sells, lives in, rents out or repairs a tile of the town (rules §16.3–16.4). */
@@ -1268,11 +1415,29 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
   }
   if (op === 'buy') {
     if (owned) return fail('ALREADY_OWNED', 'このマスはもう持っています')
-    const price = tilePrice(state, tileId)
+    const price = buyPrice(state, tileId)!
     const short = payWithSavings(price)
     if (short) return short
+    // From the rival, its shop on the tile goes too; a tile for sale is no longer listed (rules §20.2.3).
+    const town = next.world.town
+    town.rivalTiles = town.rivalTiles.filter((id) => id !== tileId)
+    town.rivalShops = town.rivalShops.filter((id) => id !== tileId)
+    town.listed = town.listed.filter((id) => id !== tileId)
     np.tiles.push({ tileId, boughtAge: age, price, damage: def.building ? BOUGHT_DAMAGE : 0, use: 'none' })
     next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスを${num(price)}万Crで買った` })
+    checkLifeMilestones(next)
+    return { ok: true, state: next }
+  }
+  if (op === 'accept_offer') {
+    const offer = state.world.town.offer
+    if (!offer || offer.tileId !== tileId || !owned) return fail('ACTION_UNAVAILABLE', 'このマスへの買収の話はありません')
+    // Sold to the rival at the offer, no fee; a shop on it closes (rules §20.2.3).
+    if (owned.use === 'shop') closeShop(next)
+    np.cash += offer.price
+    np.tiles = np.tiles.filter((t) => t.tileId !== tileId)
+    next.world.town.rivalTiles = [...next.world.town.rivalTiles, tileId].sort((a, b) => a - b)
+    next.world.town.offer = null
+    next.lifeLog.push({ kind: 'self', age, text: rivalOfferAcceptedLine(district, offer.price) })
     return { ok: true, state: next }
   }
   if (op === 'repair_all') {
@@ -1699,7 +1864,8 @@ function applyEventEffect(
       break
     case 'buyHomeX': {
       // An acquaintance's residential tile: the first one not owned yet (rules §16.3).
-      const tileId = state.world.town.layout.findIndex((d, i) => d === 'homes' && !p.tiles.some((t) => t.tileId === i))
+      const tileId = state.world.town.layout.findIndex((d, i) => d === 'homes' && tileOwner(state, i) === 'town')
+      state.world.town.listed = state.world.town.listed.filter((id) => id !== tileId)
       p.cash -= x
       for (const t of p.tiles) if (t.use === 'live') t.use = 'none'
       p.tiles.push({ tileId, boughtAge: age, price: x, damage: BOUGHT_DAMAGE, use: 'live' })
@@ -1709,6 +1875,7 @@ function applyEventEffect(
       // The shopping-street tile and its shop (rules §16.5.1).
       const tileId = shopOfferTile(state)
       if (tileId === null) break
+      state.world.town.listed = state.world.town.listed.filter((id) => id !== tileId)
       p.cash -= x
       p.tiles.push({ tileId, boughtAge: age, price: tilePrice(state, tileId), damage: BOUGHT_DAMAGE, use: 'shop' })
       p.shop = { shopId: e.shopId, openedAge: age, tileId, reputation: 0 }
@@ -2015,6 +2182,9 @@ function advanceTime(state: GameState): GameState {
     player.cash += shopReport.profit
   }
 
+  // After 7: the town's market, with always MARKET_DRAWS world draws (rules §20.2.3, §20.5).
+  const market = townMarket(next, rng, toAge)
+
   // 8. Personal events: a proposal (rules §15.11), layoff, offer (rules §10.3), then a life event (rules §15.7).
   let propose: { success: boolean } | null = null
   if (player.actionsThisTurn.includes('propose') && player.partner?.status === 'dating') {
@@ -2131,6 +2301,7 @@ function advanceTime(state: GameState): GameState {
   vigor.steps.push(...steps)
   world.town.vigor = clampVigor(world.town.vigor + steps.reduce((sum, x) => sum + x.amount, 0))
   vigor.after = world.town.vigor
+  checkLifeMilestones(next)
   const tileReports: TileReport[] = player.tiles.map((t) => {
     return {
       tileId: t.tileId,
@@ -2193,7 +2364,7 @@ function advanceTime(state: GameState): GameState {
     networkAfter: player.network,
     partnerIncome,
     shop: shopReport,
-    town: { rent, tiles: tileReports, events: townEvents, vigor },
+    town: { rent, tiles: tileReports, events: townEvents, vigor, market },
     portfolio: portfolioReport,
     pillars: { before: pillarsBefore, after: { ...player.pillars }, steps: pillarSteps },
     lottery,
@@ -2450,6 +2621,7 @@ function pillarDrift(state: GameState, plan: Plan, age: number, promoted: boolea
     dating: p.partner?.status === 'dating',
     networkTime: plan.network >= NETWORK_TIME_HOURS,
     partnerLocal: p.partner?.type === 'local',
+    townFigure: isTownFigure(state),
     partnerVenture: p.partner?.type === 'venture',
     partnerSteady: p.partner?.type === 'steady',
   }
@@ -2744,9 +2916,15 @@ function checkLifeMilestones(state: GameState) {
   const reached: [MilestoneId, boolean][] = [
     ['home_owner', livingTile(p) !== null],
     ['partner', p.partner?.status === 'living'],
+    ['town_figure', isTownFigure(state)],
+    ['whole_town', p.tiles.length === state.world.town.layout.length],
   ]
   for (const [id, ok] of reached) {
-    if (ok && !state.milestones.some((m) => m.id === id)) state.milestones.push({ id, age: state.age })
+    if (ok && !state.milestones.some((m) => m.id === id)) {
+      state.milestones.push({ id, age: state.age })
+      if (id === 'town_figure') state.lifeLog.push({ kind: 'self', age: state.age, text: TOWN_FACE_LINE })
+      if (id === 'whole_town') state.lifeLog.push({ kind: 'self', age: state.age, text: ALL_TILES_LINE })
+    }
   }
 }
 

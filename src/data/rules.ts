@@ -15,6 +15,7 @@ import type {
   Skills,
   TrendId,
 } from '../engine/types.ts'
+import { ALL_TILES_LINE, TOWN_FACE_NAME } from './pathsText.ts'
 
 export const START_AGE = 20
 export const END_AGE = 80
@@ -543,6 +544,8 @@ export const MILESTONES: Record<MilestoneId, { name: string }> = {
   home_owner: { name: '家を持った' },
   shop_fame: { name: '店の評判が最高になった' },
   partner: { name: '誰かと暮らし始めた' },
+  town_figure: { name: TOWN_FACE_NAME },
+  whole_town: { name: ALL_TILES_LINE },
 }
 
 /** Titles per result axis (rules §12.4). The first entry whose condition holds is used. */

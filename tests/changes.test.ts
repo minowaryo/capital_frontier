@@ -54,7 +54,7 @@ describe('選んだ結果の差分（P3-6）', () => {
   })
 
   test('住宅地のマスを買って住むと、現金の減り・持ち家・達成が差分になり、マスの変化は町の差分に出る', () => {
-    const before = base()
+    const before = base((s) => (s.world.town.listed = [1]))
     const price = tilePrice(before, 1)
     const bought = act(before, { type: 'TOWN_ACTION', tileId: 1, op: 'buy' })
     expect(stateChanges(before, bought)).toEqual([{ kind: 'cash', delta: -price }])

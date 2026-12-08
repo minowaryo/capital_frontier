@@ -55,6 +55,8 @@ export type MilestoneId =
   | 'home_owner'
   | 'shop_fame'
   | 'partner'
+  | 'town_figure'
+  | 'whole_town'
 export type DecisionKind = 'layoff' | 'offer' | 'event'
 /** Shop kinds (possessions spec §3). Data rows add more. */
 export type ShopId = 'diner' | 'grocery' | 'online_shop' | 'classroom' | 'inn' | 'home_service' | 'food_truck'
@@ -120,7 +122,20 @@ export type RegionId = 'city' | 'suburb' | 'rural'
 export type DistrictId = 'station' | 'shops' | 'homes' | 'factory' | 'outskirts' | 'vacant'
 /** What the player does with an owned tile (rules §16.4). */
 export type TileUse = 'none' | 'live' | 'rent' | 'shop'
-export type TownOp = 'buy' | 'sell' | 'live' | 'rent' | 'stop_rent' | 'repair' | 'repair_all' | 'shop' | 'close_shop'
+export type TownOp =
+  | 'buy'
+  | 'sell'
+  | 'live'
+  | 'rent'
+  | 'stop_rent'
+  | 'repair'
+  | 'repair_all'
+  | 'shop'
+  | 'close_shop'
+  | 'accept_offer'
+
+/** Who holds a tile (rules §20.2.3): the player, the town's people or the rival. */
+export type TileOwner = 'me' | 'town' | 'rival'
 /** Self-chosen life actions (rules §15.11). */
 export type LifeActionId = 'move' | 'seek_partner' | 'propose' | 'checkup' | 'exercise'
 /** Marks left by choices that change later events (rules §15.12). */
@@ -274,7 +289,7 @@ export interface TurnReport {
   partnerIncome: number
   shop: ShopReport | null
   /** Rent received, each owned tile's change (rules §16.4.2) and the town events resolved (rules §16.6). */
-  town: { rent: number; tiles: TileReport[]; events: TownEventReport[]; vigor: VigorReport }
+  town: { rent: number; tiles: TileReport[]; events: TownEventReport[]; vigor: VigorReport; market: TownMarketReport }
   /** The rebalance at the end of the turn, or null without a portfolio policy (rules §18.2). */
   portfolio: RebalanceReport | null
   /** The pillars before and after the turn's drift, with each step and its reason (rules §17.2). */
@@ -471,7 +486,7 @@ export interface ShopReport {
   /** Combined customer flow and the factors behind it. */
   flow: number
   /** 'traffic': the tile's foot traffic, id = its district (rules §16.5.2). */
-  flowFactors: { source: 'trend' | 'shift' | 'economy' | 'event' | 'region' | 'traffic' | 'vigor'; id: string; multiplier: number }[]
+  flowFactors: { source: 'trend' | 'shift' | 'economy' | 'event' | 'region' | 'traffic' | 'vigor' | 'rival'; id: string; multiplier: number }[]
 }
 
 /** One era the player lived through, for 「あなたが生きた時代」 (rules §12.5). */
@@ -579,6 +594,25 @@ export interface TownState {
    * events, so it is personal state kept with the town; it never moves the world stream.
    */
   vigor: number
+  /** Tiles the rival holds, at most RIVAL_MAX_TILES (rules §20.2.3). */
+  rivalTiles: number[]
+  /** Rival tiles with the rival's shop on them. */
+  rivalShops: number[]
+  /** The town's people's tiles for sale at their price until the next time advance. */
+  listed: number[]
+  /** The rival's offer for one of the player's tiles, until the next time advance; left alone, it is refused. */
+  offer: { tileId: number; price: number } | null
+}
+
+/** What the town's market did in a time advance (rules §20.2.3). */
+export interface TownMarketReport {
+  /** Tiles the rival bought before the player could, in order; `stationSite` for the planned station. */
+  rivalBought: { tileId: number; stationSite: boolean }[]
+  /** The rival's shop opened after a refused offer, next to the player's tile `nearTileId`. */
+  rivalShop: { tileId: number; nearTileId: number } | null
+  /** The new offer, if one came. */
+  offer: { tileId: number; price: number } | null
+  listed: number[]
 }
 
 /** A tile's foot traffic and where it comes from (rules §16.5.3), for the town screen. */

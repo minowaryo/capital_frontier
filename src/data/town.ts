@@ -75,6 +75,28 @@ export const VIGOR_EPIDEMIC = 2
 export const VIGOR_MULTIPLIER_BASE = 85
 export const VIGOR_MULTIPLIER_SLOPE = 0.5
 
+/** Owners and the market (rules §20.2.3). */
+export const LISTED_PER_TURN = 3
+/** Buying a town tile that is not for sale: asking its owner. */
+export const ASK_OWNER_MULTIPLIER = 1.5
+export const RIVAL_PRICE_MULTIPLIER = 2
+/** The rival starts with the first station tile and the first shopping-street tile in layout order. */
+export const RIVAL_START_DISTRICTS: readonly DistrictId[] = ['station', 'shops']
+export const RIVAL_MAX_TILES = 12
+/** The rival buys one of the last listing's tiles the player left. */
+export const RIVAL_PREBUY_CHANCE = 0.5
+/** The rival buys the new station's site at the first update after the omen. */
+export const RIVAL_SITE_CHANCE = 0.6
+export const OFFER_CHANCE = 0.2
+export const OFFER_MULTIPLIER = 1.4
+/** A player's shop next to the rival's shop. */
+export const RIVAL_SHOP_FLOW = 0.9
+/** World draws of the market each time advance: prebuy, 3 listings, offer (always all of them). */
+export const MARKET_DRAWS = 5
+/** The town figure (rules §20.2.4): this many tiles and this much vigor. */
+export const TOWN_FIGURE_TILES = 8
+export const TOWN_FIGURE_VIGOR = 70
+
 /** shop_offer: the shopping-street tile and its shop for 500 + 50% of the tile's price (rules §16.5.1). */
 export const SHOP_OFFER_BASE = 500
 export const SHOP_OFFER_TILE_SHARE = 0.5

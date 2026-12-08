@@ -7,7 +7,8 @@ import { LINE_ONLY_LINKS, LINK_WEIGHTS } from '../src/data/links.ts'
 import { LOTTERY_EXPECTED_RETURN, LOTTERY_PRIZES, SHOPS } from '../src/data/possessions.ts'
 import { EVENTS, INDUSTRY_IDS, JOBS, ORIGINS, RANKS } from '../src/data/rules.ts'
 import { PEOPLE, PERSON_IDS } from '../src/data/people.ts'
-import { TOWN_LAYOUT } from '../src/data/town.ts'
+import { DISTRICTS, TOWN_LAYOUT } from '../src/data/town.ts'
+import { ALL_TILES_LINE, rivalBoughtLine, rivalOfferAcceptedLine, rivalShopOpenedLine, TOWN_FACE_LINE } from '../src/data/pathsText.ts'
 import {
   annualLivingCost,
   annualSalary,
@@ -20,6 +21,8 @@ import {
   currentEras,
   eraEffects,
   districtPrice,
+  buyPrice,
+  tileOwner,
   vigorMultiplier,
   livingTile,
   repairCost,
@@ -990,16 +993,16 @@ describe('不変条件（rules §13）', () => {
   test('結果の出現率は表の確率どおり（手掛かりの導入で偏らない）', () => {
     let crash = 0
     let n = 0
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < 1200; i++) {
       for (const r of playToEnd(createGame(`dist-${i}`)).eventRecords) {
         if (r.eventId !== 'housing_heat') continue
         n++
         if (r.outcomeText === 'バブル崩壊') crash++
       }
     }
-    expect(n).toBeGreaterThan(300)
+    expect(n).toBeGreaterThan(600)
     expect(Math.abs(crash / n - 0.6)).toBeLessThan(0.07)
-  }, 30_000)
+  }, 60_000)
 })
 
 describe('前兆のタイミング（rules §8, §10）', () => {
@@ -1635,25 +1638,25 @@ describe('人生の出来事（rules §15.7）', () => {
 
   test('店を継ぐと、500＋商店街のマスの値段の50%で、そのマスごと評判1.3の食堂を持つ（rules §16.5.1）', () => {
     const base = calm('novaria', (x) => (x.player.cash = 5000))
-    // The first shopping-street tile in layout order is tile 2
-    const cost = 500 + Math.floor(tilePrice(base, 2) * 0.5)
+    // The first shopping-street tile of the town's people in layout order: tile 2 is the rival's, so tile 8
+    const cost = 500 + Math.floor(tilePrice(base, 8) * 0.5)
     const offer = withEvent(base, 'shop_offer')
     expect(offer.player.decision!.amount).toBe(cost)
     const s = choose(offer, 'take_over')
     expect(s.player.cash).toBe(5000 - cost)
-    expect(s.player.shop).toMatchObject({ shopId: 'diner', reputation: 1.3, tileId: 2 })
-    expect(s.player.tiles).toEqual([{ tileId: 2, boughtAge: s.age, price: tilePrice(base, 2), damage: 20, use: 'shop' }])
+    expect(s.player.shop).toMatchObject({ shopId: 'diner', reputation: 1.3, tileId: 8 })
+    expect(s.player.tiles).toEqual([{ tileId: 8, boughtAge: s.age, price: tilePrice(base, 8), damage: 20, use: 'shop' }])
     // Closing returns 30% of the diner's opening cost; the tile stays
     const closed = choose(withEvent(s, 'competitor'), 'close')
     expect(closed.player.shop).toBeNull()
     expect(closed.player.cash).toBe(s.player.cash + 300)
     expect(closed.player.tiles[0].use).toBe('none')
-    // With tile 2 owned, the next one along is offered; any number of tiles may take it (rules §20.2.2)
-    const owns2 = calm('novaria', (x) => {
+    // With tile 8 owned, the next one along is offered; any number of tiles may take it (rules §20.2.2)
+    const owns8 = calm('novaria', (x) => {
       x.player.cash = 5000
-      x.player.tiles = [{ tileId: 2, boughtAge: 20, price: 1000, damage: 0, use: 'none' }]
+      x.player.tiles = [{ tileId: 8, boughtAge: 20, price: 1000, damage: 0, use: 'none' }]
     })
-    expect(withEvent(owns2, 'shop_offer').player.decision!.amount).toBe(500 + Math.floor(tilePrice(owns2, 8) * 0.5))
+    expect(withEvent(owns8, 'shop_offer').player.decision!.amount).toBe(500 + Math.floor(tilePrice(owns8, 14) * 0.5))
     const full = calm('novaria', (x) => {
       x.player.cash = 5000
       x.player.tiles = [0, 1, 5].map((tileId) => ({ tileId, boughtAge: 20, price: 1000, damage: 0, use: 'none' as const }))
@@ -1920,6 +1923,7 @@ describe('自分から選ぶ人生の行動（rules §15.11）', () => {
         expect(errorCode(next, lifeAction('propose'))).toBe('ACTION_UNAVAILABLE')
         const later = advance(next)
         later.player.decision = null
+        later.player.cash = 1000 // the wait is the point here, not the turn's money
         if (later.player.partner?.status === 'dating') expect(errorCode(later, lifeAction('propose'))).toBeNull()
       }
     }
@@ -2296,12 +2300,16 @@ describe('Fable §15 レビューの再発防止', () => {
 })
 
 describe('人生の記録の区分', () => {
-  test('前兆の結末・時代の流れと転換は world、自分の選択や暮らしは self', () => {
+  const rivalLines = new Set(
+    (Object.keys(DISTRICTS) as (keyof typeof DISTRICTS)[]).flatMap((d) => [rivalBoughtLine(d, false), rivalBoughtLine(d, true), rivalShopOpenedLine(d)]),
+  )
+  test('前兆の結末・時代の流れと転換・ライバルの動きは world、自分の選択や暮らしは self', () => {
     let worlds = 0
     for (const seed of seeds) {
       const s = playToEnd(createGame(seed))
       for (const e of s.lifeLog) {
-        const isWorld = /年前の「|^時代の流れ「|^時代の転換「|の段階に入った$|の結末を見ないまま/.test(e.text)
+        // The rival's moves happen around the player (rules §20.2.3)
+        const isWorld = /年前の「|^時代の流れ「|^時代の転換「|の段階に入った$|の結末を見ないまま/.test(e.text) || rivalLines.has(e.text)
         expect(e.kind).toBe(isWorld ? 'world' : 'self')
         if (isWorld) worlds++
       }
@@ -2551,7 +2559,7 @@ describe('町のマス目（rules §16.1〜16.4）', () => {
   })
 
   test('買うと現金が値段だけ減り、傷み20（空き地は0）・使っていないマスとして持つ', () => {
-    const s = rich()
+    const s = rich((x) => (x.world.town.listed = [1, 5]))
     const a = act(s, town(1, 'buy'))
     expect(a.player.cash).toBe(20000 - tilePrice(s, 1))
     expect(a.player.tiles).toEqual([{ tileId: 1, boughtAge: 32, price: tilePrice(s, 1), damage: 20, use: 'none' }])
@@ -2863,6 +2871,7 @@ describe('蓄えから払う（rules §20.1）', () => {
       x.player.holdings = { tech: 100, energy: 100, construction: 0, consumer: 0 }
       x.player.costBasis = { tech: 100 * x.world.prices.tech, energy: 100 * x.world.prices.energy, construction: 0, consumer: 0 }
       x.player.portfolio = portfolio as GameState['player']['portfolio']
+      x.world.town.listed = [SHOP_TILE] // for sale at its price
     })
   const sold = (a: GameState, b: GameState) => ({ tech: a.player.holdings.tech - b.player.holdings.tech, energy: a.player.holdings.energy - b.player.holdings.energy })
 
@@ -3083,7 +3092,8 @@ describe('株の運用方針（rules §18）', () => {
   })
 
   test('時間進行の最後に、その回の価格・収支の後の額で整え、ターン結果に売買と手数料を出す', () => {
-    const s = setPortfolio(calm('novaria', (x) => (x.player.cash = 20000)), { tech: 60, consumer: 40 })
+    // Study tech, so finance (and the fee rate) stays at 2 through the turn
+    const s = setPortfolio(calm('novaria', (x) => ((x.player.cash = 20000), (x.player.plan.studyFocus = 'tech'))), { tech: 60, consumer: 40 })
     const without = structuredClone(s)
     without.player.portfolio = null
     // Rebalancing is the last step and draws no random number: the turn is otherwise the same.
@@ -3521,11 +3531,203 @@ describe('町の活気（rules §20.2.1）', () => {
   })
 })
 
+describe('持ち主・売り出し・ライバル（rules §20.2.3）', () => {
+  /** A calm state whose next world draws come from `i`. */
+  const roll = (i: number, patch: (s: GameState) => void = () => {}) =>
+    calm('novaria', (x) => {
+      x.player.cash = 50000
+      x.worldRng = new Rng(i * 2654435761 + 7).state
+      patch(x)
+    })
+  const mine = (...ids: number[]) => ids.map((tileId) => ({ tileId, boughtAge: 20, price: 500, damage: 0, use: 'none' as const }))
+
+  test('ライバルは駅前・商店街の最初のマスを持って始まり、町の人のマス 3 つが売り出されている', () => {
+    const s = createGame('market-1')
+    expect(s.world.town.rivalTiles).toEqual([2, 3])
+    expect(tileOwner(s, 3)).toBe('rival')
+    expect(tileOwner(s, 1)).toBe('town')
+    expect(s.world.town.listed).toHaveLength(3)
+    expect(new Set(s.world.town.listed).size).toBe(3)
+    for (const id of s.world.town.listed) expect(tileOwner(s, id)).toBe('town')
+    expect(s.world.town.offer).toBeNull()
+  })
+
+  test('買う値段：売り出し中は値段、町の人に頼むと ×1.5、ライバルからは ×2.0。ライバルから買えば店ごとなくなる', () => {
+    const s = calm('novaria', (x) => {
+      x.player.cash = 50000
+      x.world.town.listed = [1]
+      x.world.town.rivalShops = [3]
+    })
+    expect(buyPrice(s, 1)).toBe(tilePrice(s, 1))
+    expect(buyPrice(s, 7)).toBe(Math.floor(tilePrice(s, 7) * 1.5 + 1e-9))
+    expect(buyPrice(s, 3)).toBe(tilePrice(s, 3) * 2)
+    const a = act(s, { type: 'TOWN_ACTION', tileId: 7, op: 'buy' })
+    expect(a.player.cash).toBe(50000 - buyPrice(s, 7)!)
+    expect(buyPrice(a, 7)).toBeNull()
+    const b = act(a, { type: 'TOWN_ACTION', tileId: 3, op: 'buy' })
+    expect(b.player.cash).toBe(a.player.cash - buyPrice(a, 3)!)
+    expect(b.world.town.rivalTiles).toEqual([2])
+    expect(b.world.town.rivalShops).toEqual([])
+    const c = act(b, { type: 'TOWN_ACTION', tileId: 1, op: 'buy' })
+    expect(c.world.town.listed).toEqual([])
+  })
+
+  test('毎回の時間進行で売り出しは町の人のマス 3 つに入れ替わり、前の売り出しの残りを 50% でライバルが 1 つ買う', () => {
+    let bought = 0
+    const n = 400
+    for (let i = 0; i < n; i++) {
+      const s = roll(i, (x) => (x.world.town.listed = [1, 7, 13]))
+      const a = advance(s)
+      const m = a.lastReport!.town.market
+      expect(m.listed).toEqual(a.world.town.listed)
+      expect(a.world.town.listed).toHaveLength(3)
+      for (const id of a.world.town.listed) expect(tileOwner(a, id)).toBe('town')
+      if (m.rivalBought.length > 0) {
+        bought++
+        expect([1, 7, 13]).toContain(m.rivalBought[0].tileId)
+        expect(a.world.town.rivalTiles).toContain(m.rivalBought[0].tileId)
+        expect(a.lifeLog.at(-1)!.kind === 'world' || a.lifeLog.some((e) => e.text === rivalBoughtLine(TOWN_LAYOUT[m.rivalBought[0].tileId], false))).toBe(true)
+      }
+    }
+    expect(Math.abs(bought / n - 0.5)).toBeLessThan(0.07)
+    // Tiles the player bought are not taken; with nothing left, the rival buys nothing
+    const none = advance(roll(1, (x) => ((x.world.town.listed = []), (x.player.tiles = mine(1)))))
+    expect(none.lastReport!.town.market.rivalBought).toEqual([])
+  })
+
+  test('新駅の予定地が町の人のマスなら、前兆の次の更新で 60% でライバルが先に買う', () => {
+    let taken = 0
+    const n = 400
+    for (let i = 0; i < n; i++) {
+      const s = roll(i, (x) => {
+        x.world.activeEvents = [{ eventId: 'new_station', omenAge: x.age, leadRemaining: 2, outcomeIndex: 1, clueRoll: 0.5 }]
+        x.world.omenHistory = [{ eventId: 'new_station', age: x.age }]
+        x.world.town.stationSite = 29
+        x.world.town.listed = [1, 7, 13]
+      })
+      const m = advance(s).lastReport!.town.market
+      if (m.rivalBought.some((b) => b.tileId === 29 && b.stationSite)) taken++
+      // When the site is checked, no other tile is bought first that turn
+      expect(m.rivalBought.length).toBeLessThanOrEqual(1)
+    }
+    expect(Math.abs(taken / n - 0.6)).toBeLessThan(0.07)
+    // A site the player already owns is safe
+    const safe = advance(roll(3, (x) => {
+      x.world.activeEvents = [{ eventId: 'new_station', omenAge: x.age, leadRemaining: 2, outcomeIndex: 1, clueRoll: 0.5 }]
+      x.world.town.stationSite = 29
+      x.player.tiles = mine(29)
+    }))
+    expect(safe.player.tiles.map((t) => t.tileId)).toContain(29)
+  })
+
+  test('買収の話は 20%：住むマス以外で値段が一番高いマスを ×1.4 で。受ければ手数料なしで売れ、店は閉まる', () => {
+    let offers = 0
+    const n = 400
+    for (let i = 0; i < n; i++) {
+      const s = roll(i, (x) => (x.player.tiles = [...mine(1, 26), { tileId: 9, boughtAge: 20, price: 500, damage: 0, use: 'live' as const }]))
+      const a = advance(s)
+      const o = a.world.town.offer
+      if (!o) continue
+      offers++
+      // 9 is a station tile but the home; 26 (shops) is dearer than 1 (homes)
+      expect(o).toEqual({ tileId: 26, price: Math.floor(tilePrice(a, 26) * 1.4 + 1e-9) })
+      expect(a.lastReport!.town.market.offer).toEqual(o)
+    }
+    expect(Math.abs(offers / n - 0.2)).toBeLessThan(0.06)
+    const shop = openShop(calm('novaria', (x) => (x.player.cash = 9000)), 'diner')
+    shop.world.town.offer = { tileId: SHOP_TILE, price: 3000 }
+    expect(errorCode(shop, { type: 'TOWN_ACTION', tileId: 1, op: 'accept_offer' })).toBe('ACTION_UNAVAILABLE')
+    const sold = act(shop, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'accept_offer' })
+    expect(sold.player.cash).toBe(shop.player.cash + 3000 + 300) // + the diner's refund
+    expect(sold.player.shop).toBeNull()
+    expect(sold.player.tiles).toEqual([])
+    expect(sold.world.town.rivalTiles).toContain(SHOP_TILE)
+    expect(sold.world.town.offer).toBeNull()
+    expect(sold.lifeLog.at(-1)!.text).toBe(rivalOfferAcceptedLine('shops', 3000))
+  })
+
+  test('買収の話をそのままにすると、ライバルは隣の町の人のマスで人通りが一番多いものに店を開き、隣の自分の店は客足 ×0.9', () => {
+    const plan = { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' }
+    const s = act(openShop(calm('novaria', (x) => (x.player.cash = 9000)), 'diner'), { type: 'SET_PLAN', plan })
+    s.world.town.offer = { tileId: SHOP_TILE, price: 3000 }
+    const a = advance(s)
+    // Neighbours of 26: 20 (shops, next to the station: busiest), 32 (shops), 25 and 27 (homes)
+    expect(a.lastReport!.town.market.rivalShop).toEqual({ tileId: 20, nearTileId: SHOP_TILE })
+    expect(a.world.town.rivalShops).toEqual([20])
+    expect(a.world.town.rivalTiles).toContain(20)
+    expect(a.lifeLog.some((e) => e.text === rivalShopOpenedLine('shops') && e.kind === 'world')).toBe(true)
+    const b = advance(act(a, { type: 'SET_PLAN', plan }))
+    expect(b.lastReport!.shop!.flowFactors).toContainEqual({ source: 'rival', id: 'rival', multiplier: 0.9 })
+    // Buying the rival's tile removes its shop and the factor
+    const back = act(b, { type: 'TOWN_ACTION', tileId: 20, op: 'buy' })
+    expect(back.world.town.rivalShops).toEqual([])
+    expect(shopProjection(back)!.flowFactors.some((f) => f.source === 'rival')).toBe(false)
+  })
+
+  test('ライバルのマスは 12 まで。世界用乱数は毎回同じ回数だけ引き、持ちマスや買収の話で世界の系列は変わらない', () => {
+    const full = advance(roll(5, (x) => {
+      x.world.town.rivalTiles = [2, 3, 8, 9, 14, 15, 20, 21, 4, 10, 16, 22]
+      x.world.town.listed = [1, 7, 13]
+      x.player.tiles = mine(26)
+      x.world.town.offer = { tileId: 26, price: 1000 }
+    }))
+    expect(full.world.town.rivalTiles).toHaveLength(12)
+    expect(full.world.town.rivalShops).toEqual([])
+    for (let i = 0; i < 30; i++) {
+      const plain = advance(roll(i))
+      const busy = advance(roll(i, (x) => {
+        x.player.tiles = mine(1, 7, 26, 13)
+        x.world.town.offer = { tileId: 26, price: 1000 }
+        x.world.town.listed = [19, 25, 31]
+      }))
+      expect(busy.worldRng).toBe(plain.worldRng)
+      expect(worldSeries(busy.world)).toEqual(worldSeries(plain.world))
+    }
+  })
+})
+
+describe('町の顔役（rules §20.2.4）', () => {
+  const many = (n: number) =>
+    [1, 7, 13, 19, 25, 31, 0, 6, 12, 18, 24, 30].slice(0, n).map((tileId) => ({ tileId, boughtAge: 20, price: 500, damage: 0, use: 'none' as const }))
+
+  test('マス 8 以上かつ活気 70 以上で町の顔役：人生の線に記録し、毎ターン つながり +2・やりがい +1', () => {
+    const s = calm('novaria', (x) => {
+      x.player.tiles = many(8)
+      x.world.town.vigor = 80
+    })
+    const a = advance(s)
+    expect(a.milestones.some((m) => m.id === 'town_figure')).toBe(true)
+    expect(a.lifeLog.some((e) => e.text === TOWN_FACE_LINE)).toBe(true)
+    expect(a.lastReport!.pillars.steps).toContainEqual({ pillar: 'bonds', amount: 2, reason: 'townFigure' })
+    expect(a.lastReport!.pillars.steps).toContainEqual({ pillar: 'purpose', amount: 1, reason: 'townFigure' })
+    // Recorded once
+    expect(advance(a).lifeLog.filter((e) => e.text === TOWN_FACE_LINE)).toHaveLength(1)
+    const few = advance(calm('novaria', (x) => ((x.player.tiles = many(7)), (x.world.town.vigor = 80))))
+    expect(few.milestones.some((m) => m.id === 'town_figure')).toBe(false)
+    expect(few.lastReport!.pillars.steps.some((x) => x.reason === 'townFigure')).toBe(false)
+    const quiet = advance(calm('novaria', (x) => ((x.player.tiles = many(8)), (x.world.town.vigor = 40))))
+    expect(quiet.milestones.some((m) => m.id === 'town_figure')).toBe(false)
+  })
+
+  test('36 マス全部を持つと「町のすべてのマスを持った」', () => {
+    const s = calm('novaria', (x) => {
+      x.player.cash = 1_000_000
+      x.world.town.rivalTiles = []
+      x.player.tiles = TOWN_LAYOUT.map((_, tileId) => ({ tileId, boughtAge: 20, price: 500, damage: 0, use: 'none' as const })).filter((t) => t.tileId !== 35)
+    })
+    const a = act(s, { type: 'TOWN_ACTION', tileId: 35, op: 'buy' })
+    expect(a.milestones.some((m) => m.id === 'whole_town')).toBe(true)
+    expect(a.lifeLog.at(-1)!.text).toBe(ALL_TILES_LINE)
+  })
+})
+
 describe('町の出来事（rules §16.6）', () => {
   /** A calm state whose next advance resolves the given town event outcome. */
   const resolving = (eventId: 'new_station' | 'big_store' | 'lumistone', outcomeIndex: number, patch: (s: GameState) => void = () => {}) =>
     calm('novaria', (x) => {
       x.world.activeEvents = [{ eventId, omenAge: x.age - 3, leadRemaining: 1, outcomeIndex, clueRoll: 0.5 }]
+      // Its omen is in the history, so the same event is not drawn again right away
+      x.world.omenHistory = [{ eventId, age: x.age - 3 }]
       patch(x)
     })
 
@@ -3616,7 +3818,7 @@ describe('町の出来事（rules §16.6）', () => {
     expect(tileTraffic(n, 16).event).toBe(30) // a factory next to factories
     expect(tileTraffic(n, 1).event).toBe(0)
     const quartz = advance(resolving('lumistone', 1))
-    expect(worldSeries(quartz.world).town).toEqual({ layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {}, stationSite: null })
+    expect(worldSeries(quartz.world).town).toMatchObject({ layout: [...TOWN_LAYOUT], traffic: {}, nearTraffic: {}, priceMultiplier: {} })
   })
 
   test('感染症の流れの間だけ駅前・商店街の人通りが下がり、流れが終われば戻る', () => {
