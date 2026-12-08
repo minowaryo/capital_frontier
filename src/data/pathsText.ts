@@ -22,7 +22,7 @@ export const VIGOR_NAME = '町の活気'
 export const VIGOR_HINT = '活気が高いほど、マスの値段と家賃が上がり、店の客足が増える'
 
 /** Why the vigor moved this turn (rules §20.2.1), in the same style as the pillar reasons. */
-export const VIGOR_REASON_TEXT = {
+export const VIGOR_REASON_TEXT: Record<string, string> = {
   decay: '手を入れないと町は寂れる',
   keptBuildings: '手入れされた建物',
   ownShops: 'あなたの店',
@@ -31,11 +31,25 @@ export const VIGOR_REASON_TEXT = {
   bigStore: '大型店の開業',
   lumistone: '灯石の発見',
   epidemic: '感染症の流行',
-} as const
+}
+
+const signed = (d: number) => (d > 0 ? `+${d}` : `−${Math.abs(d)}`)
+
+/**
+ * The vigor's move for 「この3年のあなた」: 「町の活気 30 → 32（あなたの店 +2、手入れされた建物 +3、手を入れないと町は寂れる −3）」.
+ * Reasons without a word are shown by their key; reasons of 0 are left out. '' when nothing moved.
+ */
+export function vigorLine(before: number, after: number, steps: readonly { reason: string; amount: number }[]): string {
+  const parts = steps.filter((s) => s.amount !== 0).map((s) => `${VIGOR_REASON_TEXT[s.reason] ?? s.reason} ${signed(s.amount)}`)
+  if (before === after && parts.length === 0) return ''
+  return parts.length === 0 ? `${VIGOR_NAME} ${before} → ${after}` : `${VIGOR_NAME} ${before} → ${after}（${parts.join('、')}）`
+}
 
 /** The one named rival (rules §20.2.3). The person data lives in people.ts (74); these are the words. */
 export const RIVAL_TEXT = {
   name: 'ジン',
+  /** Age drawn in the picture (like PersonDef.age). */
+  age: 34,
   job: '不動産屋の若社長',
   values: '「この町はもっと稼げる。先に動いた者が勝つんだ」',
   /** Image id suggestion for bd: /images/<image>.webp */
@@ -51,8 +65,8 @@ export function tileOwnerLine(owner: 'town' | 'rival', forSale: boolean): string
 /** The rival bought a tile first (rules §20.2.3), for the life log and 「この3年のあなた」. */
 export function rivalBoughtLine(district: DistrictId, stationSite: boolean): string {
   return stationSite
-    ? `${RIVAL_TEXT.name}が、新しい駅の予定地を先に買った。`
-    : `${RIVAL_TEXT.name}が、${place(district)}のマスを買った。`
+    ? `ライバルの${RIVAL_TEXT.name}が、新しい駅の予定地を先に買った。`
+    : `ライバルの${RIVAL_TEXT.name}が、${place(district)}のマスを買った。`
 }
 
 /** The buy-out offer on one of the player's tiles, shown in the town tab until the next time advance. */

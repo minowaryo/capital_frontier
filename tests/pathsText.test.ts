@@ -7,6 +7,7 @@ import {
   legacyLines,
   rivalBoughtLine,
   rivalOfferLine,
+  vigorLine,
 } from '../src/data/pathsText.ts'
 import { PEOPLE } from '../src/data/people.ts'
 
@@ -16,9 +17,20 @@ describe('株以外の勝ち筋の文面（rules §20）', () => {
   })
 
   test('ライバルの文は名前と区画の名前で書き、行と列の番号を出さない（§20.2.3）', () => {
-    expect(rivalBoughtLine('shops', false)).toBe(`${RIVAL_TEXT.name}が、商店街のマスを買った。`)
-    expect(rivalBoughtLine('vacant', true)).toBe(`${RIVAL_TEXT.name}が、新しい駅の予定地を先に買った。`)
+    expect(rivalBoughtLine('shops', false)).toBe(`ライバルの${RIVAL_TEXT.name}が、商店街のマスを買った。`)
+    expect(rivalBoughtLine('vacant', true)).toBe(`ライバルの${RIVAL_TEXT.name}が、新しい駅の予定地を先に買った。`)
     expect(rivalOfferLine('station', 3500)).toContain('駅前のマスを 3,500万Cr で')
+  })
+
+  test('町の活気の1行は、前後の値と理由ごとの増減を出し、0の理由は省く（§20.2.1）', () => {
+    const steps = [
+      { reason: 'ownShops', amount: 2 },
+      { reason: 'keptBuildings', amount: 3 },
+      { reason: 'epidemic', amount: 0 },
+      { reason: 'decay', amount: -3 },
+    ]
+    expect(vigorLine(30, 32, steps)).toBe('町の活気 30 → 32（あなたの店 +2、手入れされた建物 +3、手を入れないと町は寂れる −3）')
+    expect(vigorLine(30, 30, [])).toBe('')
   })
 
   test('相手の夢は型で中身が変わる：地元は店、挑戦は会社、安定は畑（§20.4.1）', () => {
