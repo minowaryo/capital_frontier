@@ -8,6 +8,7 @@ import {
   RIVAL_SHOP_NEAR,
   RIVAL_TEXT,
   rivalOfferLine,
+  siteBuybackLine,
   TOWN_FACE_NAME,
   tileOwnerLine,
   VIGOR_HINT,
@@ -105,7 +106,7 @@ export function TownPanel({ game, dispatch }: Props) {
             >
               <span className={styles.townShort}>{SHORT[district]}</span>
               {t ? <span className={styles.townMark}>{MARK[t.use]}</span> : null}
-              {site === id ? <span className={styles.townSiteMark}>予定</span> : null}
+              {site === id ? <span className={styles.townSiteMark}>予</span> : null}
               {owner === 'rival' ? <span className={styles.townRivalMark}>{rivalShop ? '店' : RIVAL_TEXT.name.slice(0, 1)}</span> : null}
             </button>
           )
@@ -135,7 +136,7 @@ export function TownPanel({ game, dispatch }: Props) {
         {site !== null ? (
           <li>
             <span className={`${styles.townSwatch} ${styles.townSwatchSite}`} aria-hidden="true" />
-            新駅の予定地（前兆の間）
+            「予」新駅の予定地（前兆の間）
           </li>
         ) : null}
         {lit.size > 0 ? (
@@ -266,7 +267,12 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
             今の値段 {cr(tilePrice(game, tileId))}・{traffic}。
             {def.building ? '買ったら住む・貸す・店を開くができる（古い建物なので傷み 20 から）。' : '建物がない。持っておくだけ。'}
           </p>
-          <p className={styles.townOwnerLine}>{tileOwnerLine(owner === 'rival' ? 'rival' : 'town', game.world.town.listed.includes(tileId))}</p>
+          <p className={styles.townOwnerLine}>
+            {/* The planned station site in the rival's hands can be bought back before the outcome (rules §20.2.3). */}
+            {owner === 'rival' && stationSite(game) === tileId && price !== null
+              ? siteBuybackLine(price)
+              : tileOwnerLine(owner === 'rival' ? 'rival' : 'town', game.world.town.listed.includes(tileId))}
+          </p>
           <div className={styles.townOps}>
             <ActButton game={game} action={act('buy')} dispatch={dispatch} variant="secondary" showReason>
               {cr(price ?? tilePrice(game, tileId))}で買う

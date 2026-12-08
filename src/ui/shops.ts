@@ -42,6 +42,8 @@ export function shopFlowText(report: ShopReport): string {
 function factorName(source: ShopReport['flowFactors'][number]['source'], id: string): string {
   // 'rival' (rules §20.2.3) is compared as a string so this builds before and after the engine adds it.
   if ((source as string) === 'rival') return '隣のライバルの店'
+  // 'land' (rules §21.4): another land's town event brings people and goods for one turn.
+  if ((source as string) === 'land') return 'ほかの土地との行き来'
   switch (source) {
     case 'trend':
       return TRENDS[id as TrendId]?.name ?? id

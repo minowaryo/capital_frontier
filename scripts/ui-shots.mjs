@@ -302,6 +302,24 @@ async function run(cdp, vp) {
     await scrollToTabs(cdp)
     await wait(300)
     await viewShot(cdp, vp, scene)
+    // While the new station's omen is out, press its planned site and show the tile's note (rules §16.6, §20.2.3).
+    if (name === '町') {
+      const site = await evaluate(
+        cdp,
+        `(() => {
+          const c = document.querySelector('[aria-label*="新駅の予定地"]')
+          if (!c) return false
+          c.click()
+          return true
+        })()`,
+      )
+      if (site) {
+        await wait(200)
+        await evaluate(cdp, `document.querySelector('[class*="townDetail"]')?.scrollIntoView({ block: 'center' })`)
+        await wait(300)
+        await viewShot(cdp, vp, '2-site-detail')
+      }
+    }
   }
   await clickTab(cdp, '蓄え')
 
@@ -310,9 +328,21 @@ async function run(cdp, vp) {
   let tileBought = false
   let townEventShot = false
   let siteShot = false
+  let offerShot = false
   for (let i = 0; i < 9; i++) {
     await advance(cdp, vp)
     // The first turn a town event changed tiles: the whole page, with the glowing tiles and the 「町」 row (rules §16.6).
+    // The rival's buy-out offer (rules §20.2.3) sits at the top of the town tab when it comes.
+    if (!offerShot) {
+      await clickTab(cdp, '町')
+      offerShot = await evaluate(cdp, `!!document.querySelector('[aria-label="買収の話"]')`)
+      if (offerShot) {
+        await scrollToTabs(cdp)
+        await wait(300)
+        await viewShot(cdp, vp, '3-offer')
+      }
+      await clickTab(cdp, '蓄え')
+    }
     if (!siteShot) {
       await clickTab(cdp, '町')
       siteShot = await evaluate(cdp, `!!document.querySelector('[aria-label*="新駅の予定地"]')`)
