@@ -1,6 +1,6 @@
 // The birth lands (rules §21): each land swaps the town's district values, layout, pillar pull and town events.
 // Values mirror rules.md; change the doc first. Words are f1's (landText.ts).
-import type { DistrictId, EventId, LandId, PillarId, TownEffect } from '../engine/types.ts'
+import type { DistrictId, EventId, LandId, LifeEventId, PillarId, TownEffect } from '../engine/types.ts'
 import { DISTRICTS, TOWN_LAYOUT } from './town.ts'
 
 export interface LandDistrict {
@@ -26,8 +26,8 @@ export interface LandDef {
   coast: readonly number[]
   /** Town effects that differ from the event's own here, by event and outcome (rules §21.3). */
   townEffects: Partial<Record<EventId, readonly (readonly TownEffect[] | undefined)[]>>
-  /** The land's pull on the pillars every time advance (rules §21.3). */
-  pillarDrift: readonly { pillar: PillarId; amount: number }[]
+  /** The land's pull on the pillars every time advance, from `minAge` (the age at its start) when given (rules §21.3). */
+  pillarDrift: readonly { pillar: PillarId; amount: number; minAge?: number }[]
 }
 
 const O = 'outskirts'
@@ -49,6 +49,9 @@ export const LAND_IDS: readonly LandId[] = ['town', 'sea', 'valley']
  */
 export const OTHER_LAND_NEWS_EVENTS: readonly EventId[] = ['new_station', 'new_route', 'new_spring', 'lumistone']
 export const OTHER_LAND_NEWS_FLOW = 1.1
+
+/** Weights of the lands' own life events among their size's candidates (rules §21.3, 909f9b2). */
+export const LAND_EVENT_WEIGHTS: Partial<Record<LifeEventId, number>> = { big_catch: 0.5, rockfall: 0.5, poor_catch: 2, vein: 2 }
 
 export const LANDS: Record<LandId, LandDef> = {
   // The town keeps the values of §16 (a life born in the town plays as before).
@@ -119,7 +122,8 @@ export const LANDS: Record<LandId, LandDef> = {
     },
     pillarDrift: [
       { pillar: 'purpose', amount: 1 },
-      { pillar: 'health', amount: -1 },
+      // The body wears from 40 (rules §21.3, 909f9b2: from 20 the valley's health averaged 42).
+      { pillar: 'health', amount: -1, minAge: 40 },
     ],
   },
 }

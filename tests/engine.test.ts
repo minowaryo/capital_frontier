@@ -4087,14 +4087,26 @@ describe('生まれの土地（rules §21）', () => {
     expect(found).toBe(true)
   })
 
-  test('土地の柱の傾向：海はつながり +1、谷はやりがい +1・健康 −1。理由は land。町にはない（rules §21.3）', () => {
-    const landSteps = (land: LandId) => advance(bornIn(land)).lastReport!.pillars.steps.filter((x) => x.reason === 'land')
+  test('土地の柱の傾向：海はつながり +1、谷はやりがい +1、40歳からは健康 −1。理由は land。町にはない（rules §21.3）', () => {
+    const landSteps = (land: LandId, age = 20) =>
+      advance(bornIn(land, (x) => (x.age = age))).lastReport!.pillars.steps.filter((x) => x.reason === 'land')
     expect(landSteps('sea')).toEqual([{ pillar: 'bonds', amount: 1, reason: 'land' }])
-    expect(landSteps('valley')).toEqual([
+    expect(landSteps('valley')).toEqual([{ pillar: 'purpose', amount: 1, reason: 'land' }])
+    expect(landSteps('valley', 37)).toEqual([{ pillar: 'purpose', amount: 1, reason: 'land' }])
+    expect(landSteps('valley', 40)).toEqual([
       { pillar: 'purpose', amount: 1, reason: 'land' },
       { pillar: 'health', amount: -1, reason: 'land' },
     ])
-    expect(landSteps('town')).toEqual([])
+    expect(landSteps('town', 50)).toEqual([])
+  })
+
+  test('土地の出来事の重みは、大漁・落石が 0.5、不漁・鉱脈が 2（rules §21.3）', () => {
+    const sea = bornIn('sea', (x) => ((x.player.cash = 3000), (x.player.jobId = 'clerk')))
+    const valley = bornIn('valley', (x) => (x.player.cash = 3000))
+    expect(lifeEventWeight(sea, 'big_catch')).toBe(0.5)
+    expect(lifeEventWeight(sea, 'poor_catch')).toBe(2)
+    expect(lifeEventWeight(valley, 'rockfall')).toBe(0.5)
+    expect(lifeEventWeight(valley, 'vein')).toBe(2)
   })
 
   test('ほかの土地の町の出来事が起きると、ニュースに届き、次の3年は店の客足 ×1.1（理由 land、rules §21.4）', () => {

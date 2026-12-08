@@ -202,7 +202,7 @@ import {
   STARTUP_TURNS,
 } from '../data/possessions.ts'
 import { PARTNER_TYPE_IDS, PARTNER_TYPES, PEOPLE, PERSON_AGE_BASE, PERSON_AGE_MIN, PERSON_IDS } from '../data/people.ts'
-import { LAND_IDS, LANDS, OTHER_LAND_NEWS_EVENTS, OTHER_LAND_NEWS_FLOW } from '../data/lands.ts'
+import { LAND_EVENT_WEIGHTS, LAND_IDS, LANDS, OTHER_LAND_NEWS_EVENTS, OTHER_LAND_NEWS_FLOW } from '../data/lands.ts'
 import { hashSeed, Rng } from './rng.ts'
 import type {
   Action,
@@ -2699,7 +2699,7 @@ export function eventLinks(state: GameState, eventId: LifeEventId): FlagId[] {
 /** Weight of a life event among its candidates: base 1 × region × flags × checkup × exercise (rules §15.11–12). */
 export function lifeEventWeight(state: GameState, eventId: LifeEventId): number {
   const p = state.player
-  let w = REGIONS[p.region].eventWeight[eventId] ?? 1
+  let w = (REGIONS[p.region].eventWeight[eventId] ?? 1) * (LAND_EVENT_WEIGHTS[eventId] ?? 1)
   const links = eventLinks(state, eventId)
   for (const l of LINK_WEIGHTS) if (l.eventId === eventId && links.includes(l.flag)) w *= l.multiplier
   if (eventId === 'illness' && p.checkupTurnsLeft > 0) w *= CHECKUP_ILLNESS_WEIGHT
@@ -2768,7 +2768,9 @@ function pillarDrift(state: GameState, plan: Plan, age: number, promoted: boolea
     if (hit) steps.push({ pillar: row.pillar, amount: row.amount, reason: row.when })
   }
   // The land lived in pulls on the pillars every time advance (rules §21.3); the town has no pull.
-  for (const d of LANDS[p.land].pillarDrift) steps.push({ pillar: d.pillar, amount: d.amount, reason: 'land' })
+  for (const d of LANDS[p.land].pillarDrift) {
+    if (age >= (d.minAge ?? 0)) steps.push({ pillar: d.pillar, amount: d.amount, reason: 'land' })
+  }
   return steps
 }
 
