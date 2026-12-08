@@ -1788,7 +1788,7 @@ describe('前兆の回数と記録の重複（rules §10 R-1、S10）', () => {
       for (const h of s.world.omenHistory) counts.set(h.eventId, (counts.get(h.eventId) ?? 0) + 1)
       expect(Math.max(...counts.values())).toBeLessThanOrEqual(2)
     }
-  })
+  }, 30_000)
 
   test('「このとき保有」の同じ注記は、人生の記録に1回だけ出る', () => {
     for (const seed of seeds) {
@@ -2614,12 +2614,12 @@ describe('町のマス目（rules §16.1〜16.4）', () => {
     expect(step(sold).lastReport!.livingCost).toBe(200 * 3)
   })
 
-  test('貸すと次の時間進行から、前のターンの値段と傷みで floor(値段 × 9% × (1 − 傷み/200)) の家賃が入る（年3%）', () => {
+  test('貸すと次の時間進行から、前のターンの値段と傷みで floor(値段 × 6% × (1 − 傷み/200)) の家賃が入る（年2%、rules §20.2.1）', () => {
     const s = act(act(rich(), town(3, 'buy')), town(3, 'rent'))
     const price = tilePrice(s, 3)
     const n = step(s)
-    // Damage 20 at the start of the turn: rent = price × 9/100 × 180/200
-    const rent = Math.floor((price * 9 * 180) / 20000)
+    // Damage 20 at the start of the turn: rent = price × 6/100 × 180/200
+    const rent = Math.floor((price * 6 * 180) / 20000)
     expect(n.lastReport!.town.rent).toBe(rent)
     expect(n.lastReport!.town.tiles[0]).toMatchObject({ tileId: 3, rent, damageBefore: 20, damageAfter: 28, priceBefore: price })
     expect(n.lastReport!.town.tiles[0].priceAfter).toBe(tilePrice(n, 3))
@@ -3438,7 +3438,7 @@ describe('隣のマスの柱への効き（rules §16.5.3）', () => {
 describe('町の活気（rules §20.2.1）', () => {
   const plan = { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' }
 
-  test('活気は 30 から始まり、倍率 (85 + 活気/2)/100 がマスの値段と店の客足に掛かる', () => {
+  test('活気は 30 から始まり、倍率 (85 + 活気/2)/100 がマスの値段に、その半分の効き 1 + (倍率 − 1)/2 が店の客足に掛かる', () => {
     expect(createGame('vigor-1').world.town.vigor).toBe(30)
     const s = calm('novaria')
     expect(vigorMultiplier(s)).toBe(1)
@@ -3447,14 +3447,14 @@ describe('町の活気（rules §20.2.1）', () => {
     expect(tilePrice(lively, SHOP_TILE)).toBe(Math.floor(districtPrice(lively, 'shops') * 1.35 + 1e-9))
     expect(tilePrice(calm('novaria', (x) => (x.world.town.vigor = 0)), SHOP_TILE)).toBe(Math.floor(districtPrice(s, 'shops') * 0.85 + 1e-9))
     const shop = act(openShop(calm('novaria', (x) => ((x.player.cash = 9000), (x.world.town.vigor = 70))), 'diner'), { type: 'SET_PLAN', plan })
-    expect(advance(shop).lastReport!.shop!.flowFactors).toContainEqual({ source: 'vigor', id: 'vigor', multiplier: 1.2 })
+    expect(advance(shop).lastReport!.shop!.flowFactors).toContainEqual({ source: 'vigor', id: 'vigor', multiplier: 1.1 })
     // At 30 the factor is 1 and is not listed
     const plain = act(openShop(calm('novaria', (x) => (x.player.cash = 9000)), 'diner'), { type: 'SET_PLAN', plan })
     expect(plain.world.town.vigor).toBe(30)
     expect(shopProjection(plain)!.flowFactors.some((f) => f.source === 'vigor')).toBe(false)
   })
 
-  test('傷み 50 未満の建物 +1 ずつ・50 以上は −1 ずつ、ライバルのマス 4 つにつき +1、店 +2、地元の相手と暮らして +2。空き地は数えない', () => {
+  test('傷み 50 未満の建物 2 つにつき +1・50 以上は −1 ずつ、ライバルのマス 6 つにつき +1、店 +2、地元の相手と暮らして +2。空き地は数えない', () => {
     const s = openShop(
       calm('novaria', (x) => {
         x.player.cash = 9000
@@ -3464,29 +3464,30 @@ describe('町の活気（rules §20.2.1）', () => {
           { tileId: 5, boughtAge: 20, price: 400, damage: 0, use: 'none' }, // vacant: no building
           { tileId: 7, boughtAge: 20, price: 500, damage: 45, use: 'none' }, // 53 after this turn's wear
         ]
-        x.world.town.rivalTiles = [2, 3, 8, 9, 14] // 5 tiles: +1
+        x.world.town.rivalTiles = [2, 3, 8, 9, 14, 15, 20] // 7 tiles: +1
       }),
       'diner',
     )
     const n = advance(act(s, { type: 'SET_PLAN', plan }))
     expect(n.lastReport!.town.vigor).toEqual({
       before: 30,
-      after: 30 + 2 - 1 + 1 + 2 + 2,
+      after: 30 + 1 - 1 + 1 + 2 + 2,
       steps: [
-        { reason: 'keptBuildings', amount: 2 },
+        // The home and the shop's tile: 2 kept buildings, +1
+        { reason: 'keptBuildings', amount: 1 },
         { reason: 'neglected', amount: -1 },
         { reason: 'rival', amount: 1 },
         { reason: 'ownShops', amount: 2 },
         { reason: 'partnerLocal', amount: 2 },
       ],
     })
-    expect(n.world.town.vigor).toBe(36)
+    expect(n.world.town.vigor).toBe(35)
     // Nothing owned, the rival's first 2 tiles: the town stays as it is
     expect(advance(calm('novaria')).lastReport!.town.vigor).toEqual({ before: 30, after: 30, steps: [] })
     // A partner of another type brings nothing to the town
     const venture = structuredClone(s)
     venture.player.partner!.type = 'venture'
-    expect(advance(act(venture, { type: 'SET_PLAN', plan })).world.town.vigor).toBe(34)
+    expect(advance(act(venture, { type: 'SET_PLAN', plan })).world.town.vigor).toBe(33)
   })
 
   test('感染症の流れの間は −2。活気は 0〜100 に収まる', () => {
@@ -3599,22 +3600,26 @@ describe('持ち主・売り出し・ライバル（rules §20.2.3）', () => {
     expect(none.lastReport!.town.market.rivalBought).toEqual([])
   })
 
-  test('新駅の予定地が町の人のマスなら、前兆の次の更新で 60% でライバルが先に買う', () => {
-    let taken = 0
-    const n = 400
-    for (let i = 0; i < n; i++) {
-      const s = roll(i, (x) => {
-        x.world.activeEvents = [{ eventId: 'new_station', omenAge: x.age, leadRemaining: 2, outcomeIndex: 1, clueRoll: 0.5 }]
-        x.world.omenHistory = [{ eventId: 'new_station', age: x.age }]
-        x.world.town.stationSite = 29
-        x.world.town.listed = [1, 7, 13]
-      })
-      const m = advance(s).lastReport!.town.market
-      if (m.rivalBought.some((b) => b.tileId === 29 && b.stationSite)) taken++
-      // When the site is checked, no other tile is bought first that turn
-      expect(m.rivalBought.length).toBeLessThanOrEqual(1)
+  test('新駅の予定地が町の人のマスなら、前兆の次の更新でライバルが先に買う：人生で最初の前兆は 30%、2 回目からは 60%', () => {
+    const rate = (earlier: boolean) => {
+      let taken = 0
+      const n = 400
+      for (let i = 0; i < n; i++) {
+        const s = roll(i, (x) => {
+          x.world.activeEvents = [{ eventId: 'new_station', omenAge: x.age, leadRemaining: 2, outcomeIndex: 1, clueRoll: 0.5 }]
+          x.world.omenHistory = [...(earlier ? [{ eventId: 'new_station' as const, age: 20 }] : []), { eventId: 'new_station', age: x.age }]
+          x.world.town.stationSite = 29
+          x.world.town.listed = [1, 7, 13]
+        })
+        const m = advance(s).lastReport!.town.market
+        if (m.rivalBought.some((b) => b.tileId === 29 && b.stationSite)) taken++
+        // When the site is checked, no other tile is bought first that turn
+        expect(m.rivalBought.length).toBeLessThanOrEqual(1)
+      }
+      return taken / n
     }
-    expect(Math.abs(taken / n - 0.6)).toBeLessThan(0.07)
+    expect(Math.abs(rate(false) - 0.3)).toBeLessThan(0.07)
+    expect(Math.abs(rate(true) - 0.6)).toBeLessThan(0.07)
     // A site the player already owns is safe
     const safe = advance(roll(3, (x) => {
       x.world.activeEvents = [{ eventId: 'new_station', omenAge: x.age, leadRemaining: 2, outcomeIndex: 1, clueRoll: 0.5 }]

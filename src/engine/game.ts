@@ -115,6 +115,7 @@ import {
   RIVAL_PRICE_MULTIPLIER,
   RIVAL_SHOP_FLOW,
   RIVAL_SITE_CHANCE,
+  RIVAL_SITE_FIRST_CHANCE,
   RIVAL_START_DISTRICTS,
   TOWN_FIGURE_TILES,
   TOWN_FIGURE_VIGOR,
@@ -125,7 +126,8 @@ import {
   VIGOR_MULTIPLIER_BASE,
   VIGOR_MULTIPLIER_SLOPE,
   VIGOR_PARTNER_LOCAL,
-  VIGOR_PER_KEPT_BUILDING,
+  VIGOR_KEPT_BUILDINGS_PER_POINT,
+  VIGOR_SHOP_SHARE,
   VIGOR_PER_NEGLECTED_BUILDING,
   VIGOR_RIVAL_TILES_PER_POINT,
   VIGOR_PER_SHOP,
@@ -587,7 +589,10 @@ function townMarket(state: GameState, rng: Rng, age: number = state.age): TownMa
   let bought: number | null = null
   let isSite = false
   if (siteDue && tileOwner(state, site) === 'town') {
-    if (prebuyRoll < RIVAL_SITE_CHANCE && rivalRoom()) [bought, isSite] = [site, true]
+    // The life's first new-station omen gives the player more of a chance (rules §20.2.3).
+    const first = state.world.omenHistory.filter((h) => h.eventId === 'new_station').length <= 1
+    const chance = first ? RIVAL_SITE_FIRST_CHANCE : RIVAL_SITE_CHANCE
+    if (prebuyRoll < chance && rivalRoom()) [bought, isSite] = [site, true]
   } else if (left.length > 0 && prebuyRoll < RIVAL_PREBUY_CHANCE && rivalRoom()) {
     bought = left[Math.floor((prebuyRoll / RIVAL_PREBUY_CHANCE) * left.length)]
   }
@@ -622,12 +627,13 @@ function townMarket(state: GameState, rng: Rng, age: number = state.age): TownMa
 function vigorSteps(state: GameState): { reason: VigorReason; amount: number }[] {
   const p = state.player
   const buildings = p.tiles.filter((t) => DISTRICTS[state.world.town.layout[t.tileId]].building)
-  const kept = buildings.filter((t) => t.damage < VIGOR_KEPT_DAMAGE_BELOW).length
-  const neglected = buildings.length - kept
+  const keptCount = buildings.filter((t) => t.damage < VIGOR_KEPT_DAMAGE_BELOW).length
+  const kept = Math.floor(keptCount / VIGOR_KEPT_BUILDINGS_PER_POINT)
+  const neglected = buildings.length - keptCount
   const rival = Math.floor(state.world.town.rivalTiles.length / VIGOR_RIVAL_TILES_PER_POINT)
   const shops = p.shop ? 1 : 0
   const steps: { reason: VigorReason; amount: number }[] = []
-  if (kept > 0) steps.push({ reason: 'keptBuildings', amount: kept * VIGOR_PER_KEPT_BUILDING })
+  if (kept > 0) steps.push({ reason: 'keptBuildings', amount: kept })
   if (neglected > 0) steps.push({ reason: 'neglected', amount: -neglected * VIGOR_PER_NEGLECTED_BUILDING })
   if (rival > 0) steps.push({ reason: 'rival', amount: rival })
   if (shops > 0) steps.push({ reason: 'ownShops', amount: shops * VIGOR_PER_SHOP })
@@ -726,7 +732,8 @@ function shopFlow(state: GameState, shopId: ShopId, eventMods: Partial<Record<In
     const multiplier = 1 + def.trafficWeight * (t.total / SHOP_TRAFFIC_BASE - 1)
     if (multiplier !== 1) factors.push({ source: 'traffic', id: t.district, multiplier })
   }
-  const vigor = vigorMultiplier(state)
+  // Customers take part of the vigor's effect (rules §20.2.1); tile prices take all of it.
+  const vigor = 1 + (vigorMultiplier(state) - 1) * VIGOR_SHOP_SHARE
   if (vigor !== 1) factors.push({ source: 'vigor', id: 'vigor', multiplier: vigor })
   // The rival's shop next door takes some customers, for as long as it stands (rules §20.2.3).
   if (tileId !== undefined && neighborTiles(tileId).some((id) => state.world.town.rivalShops.includes(id))) {
