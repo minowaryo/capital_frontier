@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SHOP_IDS, SHOPS } from '../data/possessions.ts'
-import { EVENTS, SKILLS } from '../data/rules.ts'
+import { EVENTS, SKILLS, START_AGE } from '../data/rules.ts'
 import {
   fromSavingsLine,
   RIVAL_OFFER_ACCEPT,
@@ -354,7 +354,10 @@ function RepairAll({ game, dispatch }: { game: GameState; dispatch: Props['dispa
   )
 }
 
-/** The rival (rules §20.2.3, f1's words): face, name, work and one line, with how many tiles he holds. */
+/**
+ * The rival (rules §20.2.3, f1's words): face, name, work and one line, with how many tiles he holds. He ages with the
+ * player like the people one meets: the picture's age at 20 plus the years since (f1 review).
+ */
 function RivalRow({ game }: { game: GameState }) {
   const held = game.world.town.rivalTiles.length
   if (held === 0) return null
@@ -363,7 +366,7 @@ function RivalRow({ game }: { game: GameState }) {
       <SceneImage src={`/images/${RIVAL_TEXT.image}.webp`} alt={`${RIVAL_TEXT.name}（${RIVAL_TEXT.job}）`} fallbackClass={styles.sceneFallback} className={styles.partnerFace} />
       <span>
         <span className={styles.jobName}>
-          ライバル：{RIVAL_TEXT.name}（{RIVAL_TEXT.age}、{RIVAL_TEXT.job}）
+          ライバル：{RIVAL_TEXT.name}（{RIVAL_TEXT.age + game.age - START_AGE}、{RIVAL_TEXT.job}）
         </span>
         <span className={styles.jobReq}>
           {RIVAL_TEXT.values}。持っているマス {held}
