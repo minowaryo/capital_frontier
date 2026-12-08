@@ -51,7 +51,7 @@ export const VIGOR_REASON_TEXT: Record<string, string> = {
 const signed = (d: number) => (d > 0 ? `+${d}` : `−${Math.abs(d)}`)
 
 /**
- * The vigor's move for 「この3年のあなた」: 「町の活気 30 → 32（あなたの店 +2、手入れされた建物 +3、手を入れないと町は寂れる −3）」.
+ * The vigor's move for 「この3年のあなた」: 「町の活気 30 → 34（あなたの店 +2、手入れされた建物 +3、放っておかれた建物 −1）」.
  * Reasons without a word are shown by their key; reasons of 0 are left out. '' when nothing moved.
  */
 export function vigorLine(before: number, after: number, steps: readonly { reason: string; amount: number }[]): string {
