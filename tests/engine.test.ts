@@ -3900,7 +3900,7 @@ describe('生まれの土地（rules §21）', () => {
     for (const other of [sea, valley]) {
       expect(other.worldRng).toBe(town.worldRng)
       expect(other.personalRng).toBe(town.personalRng)
-      expect({ ...other.player, land: 'town' }).toEqual(town.player)
+      expect({ ...other.player, land: 'town', birthLand: 'town' }).toEqual(town.player)
       expect(worldSeries(other)).toEqual(worldSeries(town))
     }
     expect(Object.keys(sea.world.otherTowns).sort()).toEqual(['town', 'valley'])
@@ -4130,6 +4130,7 @@ describe('生まれの土地（rules §21）', () => {
     const valleyTown = s.world.otherTowns.valley!
     const moved = act(s, lifeAction('move', 'valley'))
     expect(moved.player.land).toBe('valley')
+    expect(moved.player.birthLand).toBe('sea')
     expect(moved.player.region).toBe(s.player.region)
     expect(moved.player.cash).toBe(2000 - moveCost(s))
     expect(moved.player.network).toBe(50 - Math.floor(50 * 0.2))

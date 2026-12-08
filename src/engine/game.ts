@@ -1119,6 +1119,7 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
     player: {
       originId,
       land,
+      birthLand: land,
       landNewsAge: null,
       freeLandMoveAge: null,
       cash: origin.initialCash,

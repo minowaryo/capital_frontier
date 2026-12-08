@@ -1,5 +1,5 @@
 import { PEOPLE } from '../data/people.ts'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ECONOMY, END_AGE, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SHIFTS, SKILL_IDS, SKILLS, TRENDS } from '../data/rules.ts'
 import { lifeScores, netWorth } from '../engine/game.ts'
 import type { ShiftId, TrendId } from '../engine/types.ts'
@@ -9,6 +9,8 @@ import { LifeLinesCard } from './LifeLinesCard.tsx'
 import { PILLAR_NAME } from './pillarText.ts'
 import { PILLAR_IDS } from '../data/pillars.ts'
 import { placementName, stakeWords } from './land.ts'
+import { LAND_TEXT, OTHER_LAND_PEOPLE } from '../data/landText.ts'
+import { otherLandLives } from '../engine/bot.ts'
 import { regionName } from './regions.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { Badge, Card, SceneImage, type BadgeTone } from './parts.tsx'
@@ -46,6 +48,8 @@ export function ResultScreen({ game, onRestart }: Props) {
         </section>
 
         <LifeScores game={game} />
+
+        <OtherLands game={game} />
 
         <LifeLinesCard game={game} />
 
@@ -193,6 +197,54 @@ function LifeScores({ game }: { game: GameState }) {
           </div>
         ))}
       </div>
+    </Card>
+  )
+}
+
+/**
+ * 同じ時代を生きたほかの土地の人 (rules §21.4): the people born in the other two lands, lived by the computer in
+ * the same world, set beside the player by the four pillars.
+ */
+function OtherLands({ game }: { game: GameState }) {
+  // Two whole lives: worked out once per finished game.
+  const lives = useMemo(() => otherLandLives(game), [game])
+  const rows = [
+    { key: 'me', name: 'あなた', land: game.player.birthLand, scores: lifeScores(game) },
+    ...lives.map(({ land, life }) => ({ key: land, name: OTHER_LAND_PEOPLE[land].name, land, scores: lifeScores(life) })),
+  ]
+  return (
+    <Card title="同じ時代を生きたほかの土地の人" aside="同じ世界の出来事と値動きを、ほかの土地で生きた人">
+      <table className={styles.ledger}>
+        <thead>
+          <tr>
+            <th />
+            <th>お金</th>
+            {PILLAR_IDS.map((id) => (
+              <th key={id}>{PILLAR_NAME[id]}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <th>
+                {r.name}
+                <span className={styles.jobReq}>{LAND_TEXT[r.land].name}に生まれた</span>
+              </th>
+              <td>
+                {r.scores.assets.title}
+                <span className={styles.jobReq}>{cr(r.scores.assets.value)}</span>
+              </td>
+              {PILLAR_IDS.map((id) => (
+                <td key={id}>
+                  {r.scores.pillars[id].title}
+                  <span className={styles.jobReq}>平均 {r.scores.pillars[id].average}</span>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </Card>
   )
 }

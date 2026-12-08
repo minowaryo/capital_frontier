@@ -656,6 +656,8 @@ export interface PlayerState {
   originId: OriginId
   /** Drawn once at the start from its own stream (rules §21.1, §21.3.1); a move to another land changes it. */
   land: LandId
+  /** The land born in; a move changes `land`, never this (rules §21.4, the result screen's other lands). */
+  birthLand: LandId
   /** The age news of another land's town event arrived at: the next time advance's shop flow takes ×1.1 (rules §21.4). */
   landNewsAge: number | null
   /** The age poor_catch's 「移る」 was chosen at: a move to another land costs nothing this turn (rules §21.3). */
