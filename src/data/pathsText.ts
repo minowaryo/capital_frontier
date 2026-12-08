@@ -1,13 +1,14 @@
 // Wording for the non-stock paths (rules §20). Strings only: f1 edits this file; IDs and shapes are 74's.
 // Written ahead of the engine: when 74 adds the event IDs to LifeEventId, spread PATHS_EVENT_TEXT into
 // LIFE_EVENT_TEXT and swap the numbers in the descriptions for the constants in src/data (rules.md is the source).
-import type { DistrictId, Gender, PartnerType, ShopId } from '../engine/types.ts'
+import type { DistrictId, Gender, LandId, PartnerType, ShopId } from '../engine/types.ts'
+import { LAND_TEXT } from './landText.ts'
 import type { LifeEventText } from './lifeEventText.ts'
 import { SHOPS } from './possessions.ts'
-import { DISTRICTS } from './town.ts'
 
 const cr = (n: number) => `${n.toLocaleString('ja-JP')}万Cr`
-const place = (d: DistrictId) => DISTRICTS[d].name
+/** A district's name in the land the player lives in (rules §21.2); the land defaults to the town. */
+const place = (d: DistrictId, land: LandId) => LAND_TEXT[land].districts[d]
 
 // ---- §20.1 Paying from savings -------------------------------------------------------------------------
 
@@ -41,9 +42,17 @@ export const VIGOR_REASON_TEXT: Record<string, string> = {
   ownShops: 'あなたの店',
   partnerLocal: 'パートナーがつなぐ地元の縁',
   newStation: '新しい駅の開業',
+  newRoute: '新しい航路',
+  newSpring: '新しい湯',
   bigStore: '大型店の開業',
   lumistone: '灯石の発見',
   epidemic: '感染症の流行',
+}
+
+/** Reasons that read differently by land (rules §21.3: big_store is a warehouse by the sea, an inn in the valley). */
+const VIGOR_REASON_BY_LAND: Partial<Record<LandId, Record<string, string>>> = {
+  sea: { bigStore: '船会社の倉庫' },
+  valley: { bigStore: '湯治の宿の開業' },
 }
 
 const signed = (d: number) => (d > 0 ? `+${d}` : `−${Math.abs(d)}`)
@@ -52,8 +61,14 @@ const signed = (d: number) => (d > 0 ? `+${d}` : `−${Math.abs(d)}`)
  * The vigor's move for 「この3年のあなた」: 「町の活気 30 → 34（あなたの店 +2、手入れされた建物 +3、放っておかれた建物 −1）」.
  * Reasons without a word are shown by their key; reasons of 0 are left out. '' when nothing moved.
  */
-export function vigorLine(before: number, after: number, steps: readonly { reason: string; amount: number }[]): string {
-  const parts = steps.filter((s) => s.amount !== 0).map((s) => `${VIGOR_REASON_TEXT[s.reason] ?? s.reason} ${signed(s.amount)}`)
+export function vigorLine(
+  before: number,
+  after: number,
+  steps: readonly { reason: string; amount: number }[],
+  land: LandId = 'town',
+): string {
+  const word = (reason: string) => VIGOR_REASON_BY_LAND[land]?.[reason] ?? VIGOR_REASON_TEXT[reason] ?? reason
+  const parts = steps.filter((s) => s.amount !== 0).map((s) => `${word(s.reason)} ${signed(s.amount)}`)
   if (before === after && parts.length === 0) return ''
   return parts.length === 0 ? `${VIGOR_NAME} ${before} → ${after}` : `${VIGOR_NAME} ${before} → ${after}（${parts.join('、')}）`
 }
@@ -81,45 +96,52 @@ export function tileOwnerLine(owner: 'town' | 'rival', forSale: boolean): string
   return forSale ? '売り出し中' : '町の人のマス。頼めば値段の 1.5 倍で譲ってもらえる'
 }
 
-/** The site of an omen that turns a tile into the land's centre (rules §16.6, §21.3), by the event's ID. */
+/**
+ * The site of the omen that turns a tile into the land's centre (rules §16.6, §21.3). Each site event belongs to one
+ * land, so a line can be given either: the event's ID (as the engine has it) or the land lived in.
+ */
 export type SiteEventId = 'new_station' | 'new_route' | 'new_spring'
-const SITE_NAME: Record<SiteEventId, string> = {
-  new_station: '新しい駅の予定地',
-  new_route: '新しい航路の港になる砂浜',
-  new_spring: '湯が湧きそうな岩場',
+const SITE_LAND: Record<SiteEventId, LandId> = { new_station: 'town', new_route: 'sea', new_spring: 'valley' }
+const SITE_NAME: Record<LandId, string> = {
+  town: '新しい駅の予定地',
+  sea: '新しい航路の港になる砂浜',
+  valley: '湯が湧きそうな岩場',
 }
+const toLand = (where: SiteEventId | LandId): LandId => (where in SITE_LAND ? SITE_LAND[where as SiteEventId] : (where as LandId))
 
 /** The rival bought a tile first (rules §20.2.3), for the life log and 「この3年のあなた」. */
-export function rivalBoughtLine(district: DistrictId, stationSite: boolean, site: SiteEventId = 'new_station'): string {
+export function rivalBoughtLine(district: DistrictId, stationSite: boolean, where: SiteEventId | LandId = 'town'): string {
+  const land = toLand(where)
   return stationSite
-    ? `ライバルの${RIVAL_TEXT.name}が、${SITE_NAME[site]}を先に買った。`
-    : `ライバルの${RIVAL_TEXT.name}が、${place(district)}のマスを買った。`
+    ? `ライバルの${RIVAL_TEXT.name}が、${SITE_NAME[land]}を先に買った。`
+    : `ライバルの${RIVAL_TEXT.name}が、${place(district, land)}のマスを買った。`
 }
 
 /**
  * The note on a site the rival took (rules §20.2.3, 8f9038d): it can be bought back at twice the price until the
  * outcome is out. `price` is that buy price (buyPrice), so the note and the button say the same amount.
  */
-export function siteBuybackLine(price: number, site: SiteEventId = 'new_station'): string {
-  return `${SITE_NAME[site]}は${RIVAL_TEXT.name}のものになった。結果が出る前なら、${RIVAL_TEXT.name}から値段の 2 倍（${cr(price)}）で買い戻せる`
+export function siteBuybackLine(price: number, where: SiteEventId | LandId = 'town'): string {
+  const land = toLand(where)
+  return `${SITE_NAME[land]}は${RIVAL_TEXT.name}のものになった。結果が出る前なら、${RIVAL_TEXT.name}から値段の 2 倍（${cr(price)}）で買い戻せる`
 }
 
 /** The buy-out offer on one of the player's tiles, shown in the town tab until the next time advance. */
-export function rivalOfferLine(district: DistrictId, price: number): string {
-  return `${RIVAL_TEXT.name}が、あなたの${place(district)}のマスを ${cr(price)} で買いたいと言ってきた。断れば、隣に${RIVAL_TEXT.name}の店ができる。`
+export function rivalOfferLine(district: DistrictId, price: number, land: LandId = 'town'): string {
+  return `${RIVAL_TEXT.name}が、あなたの${place(district, land)}のマスを ${cr(price)} で買いたいと言ってきた。断れば、隣に${RIVAL_TEXT.name}の店ができる。`
 }
 
 export const RIVAL_OFFER_ACCEPT = '売る'
 export const RIVAL_OFFER_IGNORE = 'そのままにする（断る）'
 
 /** The player sold a tile to the rival. */
-export function rivalOfferAcceptedLine(district: DistrictId, price: number): string {
-  return `${place(district)}のマスを、${RIVAL_TEXT.name}に ${cr(price)} で売った。`
+export function rivalOfferAcceptedLine(district: DistrictId, price: number, land: LandId = 'town'): string {
+  return `${place(district, land)}のマスを、${RIVAL_TEXT.name}に ${cr(price)} で売った。`
 }
 
 /** The offer was declined, so the rival opened a shop next to it (rules §20.2.3). */
-export function rivalShopOpenedLine(district: DistrictId): string {
-  return `断られた${RIVAL_TEXT.name}は、あなたの${place(district)}のマスの隣に店を開いた。`
+export function rivalShopOpenedLine(district: DistrictId, land: LandId = 'town'): string {
+  return `断られた${RIVAL_TEXT.name}は、あなたの${place(district, land)}のマスの隣に店を開いた。`
 }
 
 /** The note on the player's shop next to a rival shop. */
@@ -142,8 +164,8 @@ export const SHOP_GROW_TEXT = {
 } as const
 
 /** A second or third shop opened, for the life log. */
-export function branchOpenedLine(shopId: ShopId, district: DistrictId, count: number): string {
-  return `${place(district)}に、${count} 軒目の${SHOPS[shopId].name}を開いた。`
+export function branchOpenedLine(shopId: ShopId, district: DistrictId, count: number, land: LandId = 'town'): string {
+  return `${place(district, land)}に、${count} 軒目の${SHOPS[shopId].name}を開いた。`
 }
 
 // ---- §20.4 People and family ---------------------------------------------------------------------------
@@ -260,13 +282,15 @@ export interface Legacy {
   shops: number
   children: number
   grandchildren: number
+  /** The land lived in at the end, for the shop's district name; the town when absent. */
+  land?: LandId
 }
 
 /** 「残したもの」 on the result screen (rules §20.4.4): who carries on the shop, then one summary line. */
 export function legacyLines(legacy: Legacy): string[] {
   const out: string[] = []
   const { heir } = legacy
-  if (heir) out.push(`${childWord(heir.gender)}の${heir.name}が、${place(heir.district)}の${SHOPS[heir.shopId].name}を継いだ。`)
+  if (heir) out.push(`${childWord(heir.gender)}の${heir.name}が、${place(heir.district, legacy.land ?? 'town')}の${SHOPS[heir.shopId].name}を継いだ。`)
   const parts: string[] = []
   if (legacy.tiles > 0) parts.push(`町のマス ${legacy.tiles}`)
   if (legacy.shops > 0) parts.push(`店 ${legacy.shops} 軒`)

@@ -1,10 +1,7 @@
 // Wording for the birth lands (rules §21). Strings only: f1 edits this file; IDs, values and shapes are 74's
 // (src/data/lands.ts). Source of the scenes: docs/superpowers/specs/2026-12-06-peoples-and-stimuli.md §2.
-import type { DistrictId, IndustryId } from '../engine/types.ts'
+import type { DistrictId, EventId, IndustryId, LandId } from '../engine/types.ts'
 import type { LifeEventText } from './lifeEventText.ts'
-
-/** Until 74 adds the land ID to the engine's types. */
-export type LandTextId = 'town' | 'sea' | 'valley'
 
 const cr = (n: number) => `${n.toLocaleString('ja-JP')}万Cr`
 
@@ -27,7 +24,7 @@ export interface LandText {
   moveLabel: string
 }
 
-export const LAND_TEXT: Record<LandTextId, LandText> = {
+export const LAND_TEXT: Record<LandId, LandText> = {
   town: {
     name: '川沿いの町',
     short: '町',
@@ -147,6 +144,18 @@ export const LAND_EVENT_VARIANT_TEXT: Record<'sea' | 'valley', Partial<Record<'b
   },
 }
 
+/**
+ * A town event's words as they read in a land (rules §21.3): the land's own reading first (big_store, lumistone),
+ * then the land-only events (new_route, new_spring, storm). undefined means the words in rules.ts EVENTS.
+ */
+export function landEventWords(land: LandId, eventId: EventId): TownEventWords | undefined {
+  if (land !== 'town') {
+    const variant = LAND_EVENT_VARIANT_TEXT[land][eventId as 'big_store' | 'lumistone']
+    if (variant) return variant
+  }
+  return eventId in LAND_TOWN_EVENT_TEXT ? LAND_TOWN_EVENT_TEXT[eventId as keyof typeof LAND_TOWN_EVENT_TEXT] : undefined
+}
+
 /** The land events of rules §21.3. Effects follow rules.md; numbers here are the ones written there. */
 export const LAND_LIFE_EVENT_TEXT: Record<'big_catch' | 'poor_catch' | 'rockfall' | 'vein', LifeEventText> = {
   big_catch: {
@@ -198,7 +207,7 @@ export function otherLandNewsLine(eventId: keyof typeof OTHER_LAND_NEWS): string
  * The people of the other lands on the result screen (rules §21.4): one per land, shown for the two the player
  * was not born in. Distinct from PEOPLE, the rival and CHILD_NAMES.
  */
-export const OTHER_LAND_PEOPLE: Record<LandTextId, { name: string }> = {
+export const OTHER_LAND_PEOPLE: Record<LandId, { name: string }> = {
   town: { name: 'トオル' },
   sea: { name: 'イサナ' },
   valley: { name: 'コウ' },

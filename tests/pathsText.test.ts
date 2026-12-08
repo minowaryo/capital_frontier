@@ -29,6 +29,22 @@ describe('株以外の勝ち筋の文面（rules §20）', () => {
     )
   })
 
+  test('海と谷では、ライバルの文の区画と予定地がその土地の名前になる（§21.2）', () => {
+    expect(rivalBoughtLine('station', false, 'sea')).toBe(`ライバルの${RIVAL_TEXT.name}が、港のマスを買った。`)
+    expect(rivalBoughtLine('vacant', true, 'valley')).toBe(`ライバルの${RIVAL_TEXT.name}が、湯が湧きそうな岩場を先に買った。`)
+    // The site event's ID and the land it belongs to give the same line.
+    expect(rivalBoughtLine('shops', false, 'new_spring')).toBe(rivalBoughtLine('shops', false, 'valley'))
+    expect(rivalOfferLine('shops', 2000, 'sea')).toContain('あなたの魚市場のマスを 2,000万Cr で')
+    expect(siteBuybackLine(600, 'sea')).toContain('新しい航路の港になる砂浜は')
+  })
+
+  test('大型店の活気の理由は、海では船会社の倉庫、谷では湯治の宿になる（§21.3）', () => {
+    const steps = [{ reason: 'bigStore', amount: 5 }]
+    expect(vigorLine(30, 35, steps)).toBe('町の活気 30 → 35（大型店の開業 +5）')
+    expect(vigorLine(30, 35, steps, 'sea')).toBe('町の活気 30 → 35（船会社の倉庫 +5）')
+    expect(vigorLine(30, 40, [{ reason: 'newSpring', amount: 10 }], 'valley')).toBe('町の活気 30 → 40（新しい湯 +10）')
+  })
+
   test('町の活気の1行は、前後の値と理由ごとの増減を出し、0の理由は省く（§20.2.1）', () => {
     const steps = [
       { reason: 'ownShops', amount: 2 },

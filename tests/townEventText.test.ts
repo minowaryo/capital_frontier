@@ -69,3 +69,36 @@ test('マスの説明に使う出来事の書き出しは連用形で、変化�
   expect(townEventLead(report('big_store', 1))).toBe('大型店の計画が撤回され')
   expect(townEventLead(report('lumistone', 1))).toBe('')
 })
+
+// rules §21.2–21.3: by the sea and in the valley, the lines use the land's district names and its reading of the event.
+describe('土地ごとの町の出来事の文（rules §21）', () => {
+  const empty = (eventId: TownEventReport['eventId'], outcomeIndex: number): TownEventReport => ({
+    eventId,
+    outcomeIndex,
+    changedTiles: [],
+    damaged: [],
+    myTiles: [],
+  })
+
+  test('海の大型店は船会社の倉庫として語られ、自分のマスは海の区画の名前で出る', async () => {
+    const { townEventLine } = await import('../src/data/townEventText.ts')
+    const report: TownEventReport = {
+      ...empty('big_store', 0),
+      myTiles: [tile({ tileId: 7, districtBefore: 'shops', districtAfter: 'shops', trafficBefore: 60, trafficAfter: 45 })],
+    }
+    expect(townEventLine(report, 'sea')).toBe('港に大きな船会社の倉庫ができた。あなたの魚市場のマスは人通りが減った（−15）')
+  })
+
+  test('町の変化の1行と書き出しは、住む土地で選ぶ', async () => {
+    const { townChangeLineIn, townEventLead } = await import('../src/data/townEventText.ts')
+    expect(townChangeLineIn('valley')(empty('lumistone', 0))).toBe('坑道に、灯石を掘る人と買い付けの人が押し寄せた。')
+    expect([empty('new_route', 0), empty('storm', 1)].map(townChangeLineIn('sea'))).toEqual(['外れの砂浜が、新しい航路の港になった。', ''])
+    expect(townEventLead(empty('new_spring', 0), 'valley')).toBe('新しい湯が湧き')
+  })
+
+  test('土地を渡さなければ、今までの町の文のまま', async () => {
+    const { townChangeLine, townEventLine } = await import('../src/data/townEventText.ts')
+    expect(townEventLine(empty('big_store', 0))).toBe('駅前に大型店が開業した。')
+    expect(townChangeLine(empty('big_store', 0))).toBe('駅前に人が集まり、商店街の人通りが減った。')
+  })
+})
