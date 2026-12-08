@@ -84,6 +84,16 @@ export type LifeEventSize = 'small' | 'big' | 'mega'
 export type PortfolioKey = IndustryId | 'cash'
 /** Percent per key, each a multiple of 10, summing to 100. */
 export type PortfolioWeights = Record<PortfolioKey, number>
+/**
+ * Shares sold from the savings to pay for something the cash does not cover (rules §20.1): `drawn` is the sale
+ * value before fees, so the cash grows by drawn − fee.
+ */
+export interface SavingsDraw {
+  sales: { industryId: IndustryId; quantity: number; fee: number }[]
+  drawn: number
+  fee: number
+}
+
 /** One rebalance: shares bought (+) or sold (−) per industry, with the fees (rules §18.2). */
 export interface RebalanceReport {
   trades: { industryId: IndustryId; quantity: number; fee: number }[]

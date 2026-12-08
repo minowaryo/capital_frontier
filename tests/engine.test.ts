@@ -41,7 +41,9 @@ import {
   pendingEvents,
   PERSONAL_DRAWS_PER_TURN,
   salaryAt,
+  savingsDraw,
   shopFixedCost,
+  tradeFeeRate,
   stockValue,
   unrealizedPnl,
 } from '../src/engine/game.ts'
@@ -2841,6 +2843,88 @@ describe('幸せの4本柱（rules §17）', () => {
         }
       }
     }
+  })
+})
+
+describe('蓄えから払う（rules §20.1）', () => {
+  /** Savings of 100 tech and 100 energy shares, policy tech 50 / energy 25 / cash 25, and little cash. */
+  const saver = (cash = 100, portfolio: Record<string, number> | null = { tech: 50, energy: 25, construction: 0, consumer: 0, cash: 25 }) =>
+    calm('novaria', (x) => {
+      x.player.cash = cash
+      x.player.holdings = { tech: 100, energy: 100, construction: 0, consumer: 0 }
+      x.player.costBasis = { tech: 100 * x.world.prices.tech, energy: 100 * x.world.prices.energy, construction: 0, consumer: 0 }
+      x.player.portfolio = portfolio as GameState['player']['portfolio']
+    })
+  const sold = (a: GameState, b: GameState) => ({ tech: a.player.holdings.tech - b.player.holdings.tech, energy: a.player.holdings.energy - b.player.holdings.energy })
+
+  test('現金が足りないマスの購入は、方針の割合に沿って株を売って払い、現金はマイナスにならない', () => {
+    const s = saver()
+    const price = tilePrice(s, SHOP_TILE)
+    expect(price).toBeGreaterThan(s.player.cash)
+    const n = act(s, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'buy' })
+    const q = sold(s, n)
+    const pr = s.world.prices
+    const rate = tradeFeeRate(s)
+    const fee = (id: 'tech' | 'energy') => Math.floor(pr[id] * q[id] * rate + 1e-9)
+    // Accounting: cash + sales − fees − price
+    expect(n.player.cash).toBe(s.player.cash + pr.tech * q.tech - fee('tech') + pr.energy * q.energy - fee('energy') - price)
+    expect(n.player.cash).toBeGreaterThanOrEqual(0)
+    // No more than needed: a share less of each would not have been enough
+    expect(n.player.cash).toBeLessThan(pr.tech + pr.energy)
+    // Tech 50 : energy 25 by value, within a share
+    expect(Math.abs(pr.tech * q.tech - 2 * pr.energy * q.energy)).toBeLessThanOrEqual(pr.tech + 2 * pr.energy)
+    expect(n.player.holdings.construction).toBe(0)
+    // The cost basis shrinks with the shares
+    expect(n.player.costBasis.tech).toBe(100 * pr.tech - Math.floor((100 * pr.tech * q.tech) / 100))
+  })
+
+  test('画面に出す「蓄えから出す額と手数料」は、実際に売った額と同じ', () => {
+    const s = saver()
+    const price = tilePrice(s, SHOP_TILE)
+    const draw = savingsDraw(s, price)!
+    const n = act(s, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'buy' })
+    const q = sold(s, n)
+    expect(draw.drawn).toBe(s.world.prices.tech * q.tech + s.world.prices.energy * q.energy)
+    expect(n.player.cash).toBe(s.player.cash + draw.drawn - draw.fee - price)
+    expect(savingsDraw(s, s.player.cash)).toEqual({ sales: [], drawn: 0, fee: 0 })
+  })
+
+  test('現金で足りるときは株を売らない', () => {
+    const s = saver(5000)
+    const n = act(s, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'buy' })
+    expect(n.player.holdings).toEqual(s.player.holdings)
+  })
+
+  test('方針がない（または持つ業種の割合が 0）なら、持っている額の割合で売る', () => {
+    const s = saver(100, null)
+    const n = act(s, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'buy' })
+    const q = sold(s, n)
+    const pr = s.world.prices
+    expect(q.tech).toBeGreaterThan(0)
+    expect(q.energy).toBeGreaterThan(0)
+    expect(Math.abs(pr.tech * q.tech - pr.energy * q.energy)).toBeLessThanOrEqual(pr.tech + pr.energy)
+  })
+
+  test('現金と株を合わせても足りなければ INSUFFICIENT_CASH で、状態は変わらない', () => {
+    const s = saver(100)
+    s.player.holdings = { tech: 1, energy: 0, construction: 0, consumer: 0 }
+    s.player.costBasis = { tech: s.world.prices.tech, energy: 0, construction: 0, consumer: 0 }
+    const before = structuredClone(s)
+    expect(errorCode(s, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'buy' })).toBe('INSUFFICIENT_CASH')
+    expect(savingsDraw(s, tilePrice(s, SHOP_TILE))).toBeNull()
+    expect(s).toEqual(before)
+  })
+
+  test('店を開く・マスを直すときも蓄えから払える', () => {
+    const s = saver(0)
+    s.player.tiles = [{ tileId: SHOP_TILE, boughtAge: s.age - 3, price: 1500, damage: 60, use: 'none' }]
+    const fixed = act(s, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'repair' })
+    expect(fixed.player.tiles[0].damage).toBe(0)
+    expect(fixed.player.holdings.tech).toBeLessThan(100)
+    const opened = act(fixed, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'shop', shopId: 'diner' })
+    expect(opened.player.shop?.shopId).toBe('diner')
+    expect(opened.player.cash).toBeGreaterThanOrEqual(0)
+    expect(opened.player.holdings.tech).toBeLessThan(fixed.player.holdings.tech)
   })
 })
 

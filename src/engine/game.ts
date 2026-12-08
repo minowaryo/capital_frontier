@@ -207,6 +207,7 @@ import type {
   PortfolioKey,
   PortfolioWeights,
   RebalanceReport,
+  SavingsDraw,
   PillarId,
   PillarStep,
   ModifierTarget,
@@ -1083,6 +1084,58 @@ function rebalance(state: GameState): RebalanceReport {
   return report
 }
 
+/**
+ * Shares to sell so that the cash covers `amount` (rules §20.1): spread over the held industries by the policy's
+ * weights (by value when the policy holds none of them), whole shares, fees as in §7. Empty when the cash already
+ * covers it; null when the cash and every share together fall short.
+ */
+export function savingsDraw(state: GameState, amount: number): SavingsDraw | null {
+  const p = state.player
+  const prices = state.world.prices
+  const sold: Record<IndustryId, number> = { tech: 0, energy: 0, construction: 0, consumer: 0 }
+  const raised = () =>
+    INDUSTRY_IDS.reduce((sum, id) => sum + prices[id] * sold[id] - tradeFee(state, id, sold[id]), 0)
+  const perShare = (id: IndustryId) => prices[id] * (1 - tradeFeeRate(state))
+  // Each pass sells at least one share while short, so the loop ends.
+  while (p.cash + raised() < amount) {
+    const held = INDUSTRY_IDS.filter((id) => p.holdings[id] - sold[id] > 0)
+    if (held.length === 0) return null
+    const byPolicy = held.map((id) => p.portfolio?.[id] ?? 0)
+    const weights = byPolicy.some((w) => w > 0) ? byPolicy : held.map((id) => prices[id] * (p.holdings[id] - sold[id]))
+    const total = weights.reduce((a, b) => a + b, 0)
+    const short = amount - p.cash - raised()
+    held.forEach((id, i) => {
+      if (weights[i] <= 0) return
+      const want = Math.max(1, Math.ceil((short * weights[i]) / total / perShare(id)))
+      sold[id] += Math.min(p.holdings[id] - sold[id], want)
+    })
+  }
+  const sales = INDUSTRY_IDS.filter((id) => sold[id] > 0).map((id) => ({
+    industryId: id,
+    quantity: sold[id],
+    fee: tradeFee(state, id, sold[id]),
+  }))
+  return {
+    sales,
+    drawn: sales.reduce((sum, x) => sum + prices[x.industryId] * x.quantity, 0),
+    fee: sales.reduce((sum, x) => sum + x.fee, 0),
+  }
+}
+
+/** Sells the savings as `savingsDraw` plans, then pays `amount` (mutates `state`). False when it cannot pay. */
+function payFromSavings(state: GameState, amount: number): boolean {
+  const draw = savingsDraw(state, amount)
+  if (!draw) return false
+  const p = state.player
+  for (const x of draw.sales) {
+    p.costBasis[x.industryId] -= Math.floor((p.costBasis[x.industryId] * x.quantity) / p.holdings[x.industryId])
+    p.holdings[x.industryId] -= x.quantity
+    p.cash += state.world.prices[x.industryId] * x.quantity - x.fee
+  }
+  p.cash -= amount
+  return true
+}
+
 function setPlan(
   state: GameState,
   plan: { work: number; study: number; network: number; side: number; shop?: number; studyFocus: string },
@@ -1160,11 +1213,17 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
     np.cash -= cost
     return null
   }
+  // Buying, repairing and opening a shop may sell the savings for what the cash lacks (rules §20.1).
+  const payWithSavings = (cost: number): ActionResult | null => {
+    if (payFromSavings(next, cost)) return null
+    const short = cost - Math.max(0, p.cash) - Math.max(0, stockValue(state))
+    return fail('INSUFFICIENT_CASH', `現金と蓄えを合わせても足りません（あと${num(Math.max(1, short))}万Cr）`)
+  }
   if (op === 'buy') {
     if (owned) return fail('ALREADY_OWNED', 'このマスはもう持っています')
     if (p.tiles.length >= MAX_TILES) return fail('TILE_LIMIT', `持てるマスは${MAX_TILES}つまでです`)
     const price = tilePrice(state, tileId)
-    const short = pay(price)
+    const short = payWithSavings(price)
     if (short) return short
     np.tiles.push({ tileId, boughtAge: age, price, damage: def.building ? BOUGHT_DAMAGE : 0, use: 'none' })
     next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスを${num(price)}万Crで買った` })
@@ -1213,7 +1272,7 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
     }
     case 'repair': {
       if (owned.damage === 0) return fail('ACTION_UNAVAILABLE', '傷みはありません')
-      const short = pay(repairCost(state, owned))
+      const short = payWithSavings(repairCost(state, owned))
       if (short) return short
       tile.damage = 0
       break
@@ -1224,7 +1283,7 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
       if (owned.use === 'live') return fail('ACTION_UNAVAILABLE', '住んでいるマスには店を開けません')
       if (owned.use === 'rent') return fail('ACTION_UNAVAILABLE', '貸しているマスには店を開けません（先に貸すのをやめてください）')
       if (shopId === undefined || !isShop(shopId)) return fail('UNKNOWN_ASSET', '存在しない店です')
-      const short = pay(SHOPS[shopId].openingCost)
+      const short = payWithSavings(SHOPS[shopId].openingCost)
       if (short) return short
       tile.use = 'shop'
       np.shop = { shopId, openedAge: age, tileId, reputation: 0 }
