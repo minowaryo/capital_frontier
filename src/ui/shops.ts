@@ -51,6 +51,10 @@ function factorName(source: ShopReport['flowFactors'][number]['source'], id: str
       return EVENTS[id as EventId] ? `「${EVENTS[id as EventId].omen}」の結末` : '業種の出来事'
     case 'traffic':
       return `人通り（${DISTRICTS[id as DistrictId]?.name ?? '町'}）`
+    case 'vigor':
+      return '町の活気'
+    case 'rival':
+      return '隣のライバルの店'
     default:
       // 'region' (rules §15.11) and any later source.
       return '住む地域'

@@ -1858,6 +1858,48 @@
   color: var(--c-omen);
 }
 
+/* The town's vigor (rules §20.2.1): name | bar | value | stage, the hint below. */
+.vigorRow {
+  display: grid;
+  grid-template-columns: auto minmax(80px, 1fr) auto auto;
+  gap: var(--sp-1) var(--sp-2);
+  align-items: center;
+  margin-bottom: var(--sp-3);
+}
+
+.vigorName {
+  font-weight: var(--fw-bold);
+}
+
+.vigorBar {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--c-omen) var(--w), var(--c-line) var(--w));
+}
+
+.vigorStage {
+  font-size: var(--fs-sm);
+  color: var(--c-omen);
+  font-weight: var(--fw-bold);
+}
+
+.vigorHint {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+  color: var(--c-ink-3);
+}
+
+.savingsNote {
+  display: block;
+  flex-basis: 100%;
+  font-size: var(--fs-xs);
+  color: var(--c-omen);
+}
+
+.pillarTownLine {
+  display: block;
+}
+
 .townSel {
   outline: 3px solid var(--c-ink);
   outline-offset: 1px;

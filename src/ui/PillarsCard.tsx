@@ -1,4 +1,5 @@
 import { PILLAR_IDS } from '../data/pillars.ts'
+import { vigorLine } from '../data/pathsText.ts'
 import { townChangeLine } from '../data/townEventText.ts'
 import { netWorth } from '../engine/game.ts'
 import type { GameState, PillarId } from '../engine/types.ts'
@@ -19,7 +20,9 @@ export function PillarsCard({ game }: { game: GameState }) {
   const worth = netWorth(game)
   const worthDelta = report ? report.netWorthAfter - report.netWorthBefore : 0
   const townEvents = report?.town.events ?? []
-  const townLines = townEvents.map(townChangeLine).filter((line) => line !== '')
+  const vigor = report?.town.vigor
+  // The town's vigor and what the world did to it (rules §16.6, §20.2.1), in one 「町」 row.
+  const townLines = [...townEvents.map(townChangeLine), vigor ? vigorLine(vigor.before, vigor.after, vigor.steps) : ''].filter((line) => line !== '')
   const townLit = townEvents.some((e) => e.changedTiles.length > 0 || e.myTiles.length > 0)
 
   return (
@@ -40,7 +43,11 @@ export function PillarsCard({ game }: { game: GameState }) {
           <div className={styles.pillarRow}>
             <span className={styles.pillarName}>町</span>
             <span className={styles.pillarTown}>
-              {townLines.join('')}
+              {townLines.map((line) => (
+                <span key={line} className={styles.pillarTownLine}>
+                  {line}
+                </span>
+              ))}
               {townLit ? <span className={styles.townHint}>変わったマスは「町」で光っている</span> : null}
             </span>
           </div>

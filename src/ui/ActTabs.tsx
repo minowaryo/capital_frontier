@@ -1,7 +1,6 @@
 import { PEOPLE } from '../data/people.ts'
 import { useState, type ReactNode } from 'react'
 import { SHOPS } from '../data/possessions.ts'
-import { MAX_TILES } from '../data/town.ts'
 import { INDUSTRY_IDS } from '../data/rules.ts'
 import type { Action, GameState } from '../engine/types.ts'
 import { AssetsPanel } from './AssetsPanel.tsx'
@@ -31,7 +30,7 @@ export function ActTabs({ game, dispatch }: Props) {
   const owned = [p.shop ? SHOPS[p.shop.shopId].name : '', p.pcTurnsLeft > 0 ? 'PC' : ''].filter(Boolean)
   // Town, people and life first; shares are only where the money is kept (user, before playtest #4).
   const tabs: { id: TabId; label: string; state: string }[] = [
-    { id: 'town', label: '町', state: `マス ${p.tiles.length}/${MAX_TILES}` },
+    { id: 'town', label: '町', state: `マス ${p.tiles.length}` },
     {
       id: 'life',
       label: '人生の行動',

@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { SHOP_IDS, SHOPS } from '../data/possessions.ts'
 import { EVENTS, SKILLS } from '../data/rules.ts'
-import { DISTRICTS, MAX_TILES, TOWN_WIDTH } from '../data/town.ts'
-import { districtPrice, pendingEvents, repairCost, shopFixedCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileTraffic, tileValue } from '../engine/game.ts'
+import { fromSavingsLine, VIGOR_HINT, VIGOR_NAME, vigorStage } from '../data/pathsText.ts'
+import { DISTRICTS, TOWN_WIDTH } from '../data/town.ts'
+import { districtPrice, pendingEvents, repairCost, savingsDraw, shopFixedCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileTraffic, tileValue } from '../engine/game.ts'
 import type { Action, DistrictId, GameState, OwnedTile, TownOp, TrafficBreakdown } from '../engine/types.ts'
 import { movedText } from './changeText.ts'
 import { cr, cssVar } from './format.ts'
@@ -57,7 +58,15 @@ export function TownPanel({ game, dispatch }: Props) {
   const lit = new Set(townEvents.flatMap((e) => [...e.changedTiles, ...e.myTiles.map((t) => t.tileId)]))
 
   return (
-    <Card title="町" aside={`${regionName(game.player.region)}の町。マスは${MAX_TILES}つまで持てる（今 ${tiles.length}）`}>
+    <Card title="町" aside={`${regionName(game.player.region)}の町。あなたのマス ${tiles.length}`}>
+      {/* The town's vigor (rules §20.2.1): one value for the whole town that moves prices, rent and footfall. */}
+      <div className={styles.vigorRow}>
+        <span className={styles.vigorName}>{VIGOR_NAME}</span>
+        <span className={styles.vigorBar} role="meter" aria-label={VIGOR_NAME} aria-valuemin={0} aria-valuemax={100} aria-valuenow={game.world.town.vigor} style={cssVar('--w', `${game.world.town.vigor}%`)} />
+        <span className="num">{game.world.town.vigor}</span>
+        <span className={styles.vigorStage}>{vigorStage(game.world.town.vigor)}</span>
+        <span className={styles.vigorHint}>{VIGOR_HINT}</span>
+      </div>
       <div className={styles.townGrid} role="grid" aria-label="町のマス目">
         {layout.map((district, id) => {
           const col = id % TOWN_WIDTH
@@ -103,6 +112,8 @@ export function TownPanel({ game, dispatch }: Props) {
           </li>
         ) : null}
       </ul>
+
+      <RepairAll game={game} dispatch={dispatch} />
 
       <TileDetail game={game} tileId={selected} tile={own(selected)} dispatch={dispatch} />
 
@@ -198,6 +209,7 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
                 直す
               </ActButton>
             ) : null}
+            {tile.damage > 0 ? <SavingsNote game={game} amount={repairCost(game, tile)} /> : null}
             <ActButton game={game} action={act('sell')} dispatch={dispatch} variant="ghost" showReason>
               売る
             </ActButton>
@@ -220,6 +232,7 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
             <ActButton game={game} action={act('buy')} dispatch={dispatch} variant="secondary" showReason>
               {cr(tilePrice(game, tileId))}で買う
             </ActButton>
+            <SavingsNote game={game} amount={tilePrice(game, tileId)} />
           </div>
         </>
       )}
@@ -243,6 +256,7 @@ function ShopChoices({ game, tileId, dispatch }: { game: GameState; tileId: numb
                 {SHOP_PITCH[id]}。{SKILLS[def.skill].name}が効く。年の固定費 {cr(shopFixedCost(game, id))}
               </span>
               <span className={`${styles.jobReq} ${styles[fit.tone]}`}>今の時代：{fit.text}</span>
+              <SavingsNote game={game} amount={def.openingCost} />
             </span>
             <span className={styles.salary}>{cr(def.openingCost)}</span>
             <ActButton game={game} action={{ type: 'TOWN_ACTION', tileId, op: 'shop', shopId: id }} dispatch={dispatch} variant="ghost" showReason>
@@ -267,5 +281,30 @@ function TileMoved({ game, tileId }: { game: GameState; tileId: number }) {
         </p>
       ))}
     </>
+  )
+}
+
+/**
+ * 「蓄えから 1,240万Cr を出します（手数料 12万Cr）」 before a payment the cash alone cannot cover (rules §20.1):
+ * the engine sells shares along the policy. Nothing when the cash covers it or even the savings fall short.
+ */
+function SavingsNote({ game, amount }: { game: GameState; amount: number }) {
+  const draw = savingsDraw(game, amount)
+  if (!draw || draw.sales.length === 0) return null
+  return <span className={styles.savingsNote}>{fromSavingsLine(draw.drawn, draw.fee)}</span>
+}
+
+/** 「まとめて直す」 (rules §20.2.2): every damaged tile of mine at once, the costs summed. Hidden when none is damaged. */
+function RepairAll({ game, dispatch }: { game: GameState; dispatch: Props['dispatch'] }) {
+  const damaged = game.player.tiles.filter((t) => t.damage > 0)
+  if (damaged.length < 2) return null
+  const cost = damaged.reduce((sum, t) => sum + repairCost(game, t), 0)
+  return (
+    <div className={styles.townOps}>
+      <ActButton game={game} action={{ type: 'TOWN_ACTION', tileId: damaged[0].tileId, op: 'repair_all' }} dispatch={dispatch} variant="secondary" showReason>
+        傷んだマス {damaged.length} つをまとめて直す（{cr(cost)}）
+      </ActButton>
+      <SavingsNote game={game} amount={cost} />
+    </div>
   )
 }
