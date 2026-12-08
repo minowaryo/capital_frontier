@@ -831,6 +831,7 @@ export type ErrorCode =
   | 'UNKNOWN_OP'
   | 'UNKNOWN_REGION'
   | 'SAME_REGION'
+  | 'SAME_LAND'
 
 export interface ActionError {
   code: ErrorCode

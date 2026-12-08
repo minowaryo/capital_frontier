@@ -11,7 +11,9 @@ import {
   SEEK_PARTNER_MAX_AGE,
 } from '../data/lifeActions.ts'
 import { districtPrice, moveCost, proposeChance } from '../engine/game.ts'
-import type { Action, GameState, RegionId } from '../engine/types.ts'
+import type { Action, GameState, LandId, RegionId } from '../engine/types.ts'
+import { LAND_IDS } from '../data/lands.ts'
+import { LAND_TEXT } from '../data/landText.ts'
 import { cr, signedCr } from './format.ts'
 import { ActButton, Badge, Card, SceneImage } from './parts.tsx'
 import { moveEstimate, regionImage, regionLine } from './regions.ts'
@@ -59,6 +61,25 @@ export function LifeActionsPanel({ game, dispatch }: Props) {
       <p className={styles.note}>
         引っ越すと人脈が{Math.round(MOVE_NETWORK_LOSS * 100)}%減る。町のマスを持っていると、町の外へは引っ越せない（先に売る）。効き目は次の3年から。
       </p>
+
+      {/* Another land (rules §21.4): the same cost; that land's town, as the world has changed it, becomes the one lived in. */}
+      <h3 className={styles.subTitle}>住む土地</h3>
+      {LAND_IDS.filter((id) => id !== p.land).map((id: LandId) => (
+        <div key={id} className={styles.assetRow}>
+          <span>
+            <span className={styles.jobName}>{LAND_TEXT[id].moveLabel}</span>
+            <span className={styles.jobReq}>
+              {LAND_TEXT[id].day[0]}
+              {LAND_TEXT[id].pillarReason ? `（${LAND_TEXT[id].pillarReason}）` : ''}
+            </span>
+          </span>
+          <span className={styles.salary}>{cr(moveCost(game))}</span>
+          <ActButton game={game} action={act('move', id)} dispatch={dispatch} variant="ghost" showReason>
+            移り住む
+          </ActButton>
+        </div>
+      ))}
+      <p className={styles.note}>今は{LAND_TEXT[p.land].name}に住んでいる。移ると町のマス目がその土地のものになり、活気は 30 から。費用と人脈の減りは引っ越しと同じで、住む地域は変わらない。</p>
 
       <h3 className={styles.subTitle}>パートナー</h3>
       {partner?.status === 'living' ? (

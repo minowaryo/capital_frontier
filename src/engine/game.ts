@@ -63,7 +63,7 @@ import {
 import { LIFE_EVENT_IDS, LIFE_EVENTS, type EventContext, type EventEffect } from '../data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../data/lifeEventText.ts'
 import { pillarTitle } from '../data/pillarText.ts'
-import { landEventWords, otherLandNewsLine, type OtherLandNewsId } from '../data/landText.ts'
+import { LAND_TEXT, landEventWords, otherLandNewsLine, type OtherLandNewsId } from '../data/landText.ts'
 import { townEventLine } from '../data/townEventText.ts'
 import { ALL_TILES_LINE, type SiteEventId, rivalBoughtLine, rivalOfferAcceptedLine, rivalShopOpenedLine, TOWN_FACE_LINE } from '../data/pathsText.ts'
 import {
@@ -1634,6 +1634,38 @@ export function moveCost(state: GameState): number {
   return floorAmount(MOVE_COST * (activeFlags(state.player).has('partnered') ? PARTNERED_MOVE_COST : 1))
 }
 
+const isLand = (id: string): id is LandId => (LAND_IDS as readonly string[]).includes(id)
+
+/**
+ * A move to another land (rules §21.4): the cost of a move, its tiles sold first; that land's town, as the world
+ * left it, becomes the one lived in, with vigor starting again from 30. The region stays.
+ */
+function moveLand(
+  state: GameState,
+  next: GameState,
+  land: LandId,
+  cash: (cost: number) => ActionResult | null,
+): ActionResult {
+  const p = state.player
+  if (land === p.land) return fail('SAME_LAND', 'すでにその土地に住んでいます')
+  if (p.tiles.length > 0) return fail('TILE_OWNED', '町にマスを持っていると引っ越せません（先に売ってください）')
+  const cost = moveCost(state)
+  const short = cash(cost)
+  if (short) return short
+  const np = next.player
+  np.cash -= cost
+  np.network -= Math.floor(p.network * MOVE_NETWORK_LOSS)
+  np.land = land
+  np.regionTurns = 0
+  const arriving = next.world.otherTowns[land]!
+  next.world.otherTowns = { ...next.world.otherTowns, [p.land]: next.world.town }
+  delete next.world.otherTowns[land]
+  next.world.town = { ...arriving, vigor: VIGOR_START }
+  next.lifeLog.push({ kind: 'self', age: state.age, text: `${LAND_TEXT[p.land].name}から${LAND_TEXT[land].name}へ移り住んだ` })
+  next.player.actionsThisTurn.push('move')
+  return { ok: true, state: next }
+}
+
 /** Self-chosen life actions (rules §15.11). */
 function lifeAction(state: GameState, actionId: string, option: string | undefined): ActionResult {
   if (!isLifeAction(actionId)) return fail('UNKNOWN_ACTION', '存在しない行動です')
@@ -1647,6 +1679,7 @@ function lifeAction(state: GameState, actionId: string, option: string | undefin
   const age = state.age
   switch (actionId) {
     case 'move': {
+      if (option !== undefined && isLand(option)) return moveLand(state, next, option, cash)
       if (option === undefined || !isRegion(option)) return fail('UNKNOWN_REGION', '引っ越し先の地域を選んでください')
       if (option === p.region) return fail('SAME_REGION', 'すでにその地域に住んでいます')
       if (p.tiles.length > 0) return fail('TILE_OWNED', '町にマスを持っていると引っ越せません（先に売ってください）')

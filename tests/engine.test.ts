@@ -4117,4 +4117,29 @@ describe('生まれの土地（rules §21）', () => {
     expect(after.lastReport!.shop!.flowFactors).toContainEqual({ source: 'land', id: 'land', multiplier: 1.1 })
     expect(shopProjection(after)!.flowFactors.some((f) => f.source === 'land')).toBe(false)
   })
+
+  test('ほかの土地へ移り住める：費用と人脈の減りは引っ越しと同じ、町がその土地のものになり活気は 30 から（rules §21.4）', () => {
+    const s = bornIn('sea', (x) => {
+      x.player.cash = 2000
+      x.player.network = 50
+      x.world.otherTowns.valley!.vigor = 64
+    })
+    const seaTown = s.world.town
+    const valleyTown = s.world.otherTowns.valley!
+    const moved = act(s, lifeAction('move', 'valley'))
+    expect(moved.player.land).toBe('valley')
+    expect(moved.player.region).toBe(s.player.region)
+    expect(moved.player.cash).toBe(2000 - moveCost(s))
+    expect(moved.player.network).toBe(50 - Math.floor(50 * 0.2))
+    // The valley's town as the world left it, now lived in; the sea's waits in the other towns
+    expect(moved.world.town).toEqual({ ...valleyTown, vigor: 30 })
+    expect(moved.world.otherTowns.sea).toEqual(seaTown)
+    expect(moved.world.otherTowns.valley).toBeUndefined()
+    expect(moved.world.otherTowns.town).toEqual(s.world.otherTowns.town)
+    expect(errorCode(s, lifeAction('move', 'sea'))).toBe('SAME_LAND')
+    expect(errorCode(moved, lifeAction('move', 'town'))).toBe('ALREADY_DONE')
+    const owner = act(s, { type: 'TOWN_ACTION', tileId: LANDS.sea.layout.indexOf('homes'), op: 'buy' })
+    expect(errorCode(owner, lifeAction('move', 'town'))).toBe('TILE_OWNED')
+    expect(errorCode(bornIn('sea', (x) => (x.player.cash = 10)), lifeAction('move', 'town'))).toBe('INSUFFICIENT_CASH')
+  })
 })
