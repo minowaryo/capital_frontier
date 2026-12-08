@@ -40,6 +40,8 @@ export function shopFlowText(report: ShopReport): string {
 }
 
 function factorName(source: ShopReport['flowFactors'][number]['source'], id: string): string {
+  // 'rival' (rules §20.2.3) is compared as a string so this builds before and after the engine adds it.
+  if ((source as string) === 'rival') return '隣のライバルの店'
   switch (source) {
     case 'trend':
       return TRENDS[id as TrendId]?.name ?? id
@@ -53,8 +55,6 @@ function factorName(source: ShopReport['flowFactors'][number]['source'], id: str
       return `人通り（${DISTRICTS[id as DistrictId]?.name ?? '町'}）`
     case 'vigor':
       return '町の活気'
-    case 'rival':
-      return '隣のライバルの店'
     default:
       // 'region' (rules §15.11) and any later source.
       return '住む地域'
