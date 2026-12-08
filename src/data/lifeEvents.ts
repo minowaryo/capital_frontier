@@ -376,7 +376,8 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
   rockfall: {
     size: 'small',
     tone: 'bad',
-    condition: (c) => c.land === 'valley',
+    // Only with a tile of one's own to damage (rules §21.3, f25753e): after 65 it was nearly the only small event.
+    condition: (c) => c.land === 'valley' && c.tiles > 0,
     options: [{ id: 'clear', effects: [{ kind: 'pillar', pillar: 'health', amount: -5 }, { kind: 'tileDamage', amount: 20 }] }],
   },
   // The same shape as startup_invite (rules §15.7.4): one stake at a time, settled after three time advances.

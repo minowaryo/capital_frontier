@@ -4161,7 +4161,13 @@ describe('生まれの土地（rules §21）', () => {
   test('土地の出来事は、海なら大漁・不漁、谷なら落石・鉱脈だけが候補になる（rules §21.3）', () => {
     const ids = ['big_catch', 'poor_catch', 'rockfall', 'vein'] as const
     const eligible = (land: LandId) => {
-      const ctx = eventContext(bornIn(land, (x) => ((x.player.cash = 3000), (x.player.jobId = 'clerk'))))
+      const ctx = eventContext(
+        bornIn(land, (x) => {
+          x.player.cash = 3000
+          x.player.jobId = 'clerk'
+          x.player.tiles = [{ tileId: LANDS[land].layout.indexOf('homes'), boughtAge: 20, price: 900, damage: 0, use: 'live' }]
+        }),
+      )
       return ids.filter((id) => LIFE_EVENTS[id].condition(ctx))
     }
     expect(eligible('sea')).toEqual(['big_catch', 'poor_catch'])
@@ -4192,9 +4198,8 @@ describe('生まれの土地（rules §21）', () => {
     const cleared = choose(withEvent(valley, 'rockfall'), 'clear')
     expect(cleared.player.pillars.health).toBe(valley.player.pillars.health - 5)
     expect(cleared.player.tiles.map((t) => t.damage)).toEqual([0, 30])
-    // Without a tile, only health
-    const bare = bornIn('valley')
-    expect(choose(withEvent(bare, 'rockfall'), 'clear').player.tiles).toEqual([])
+    // Without a tile of one's own the rockfall does not come (rules §21.3, f25753e)
+    expect(LIFE_EVENTS.rockfall.condition(eventContext(bornIn('valley')))).toBe(false)
   })
 
   test('不漁：耐えると仕事 ×0.8 を2ターン、移るとこのターンかぎりほかの土地への引っ越しが無料（rules §21.3）', () => {
