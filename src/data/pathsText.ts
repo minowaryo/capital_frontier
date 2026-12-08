@@ -21,6 +21,18 @@ export function fromSavingsLine(amount: number, fee: number): string {
 export const VIGOR_NAME = '町の活気'
 export const VIGOR_HINT = '活気が高いほど、マスの値段と家賃が上がり、店の客足が増える'
 
+/** Stage names of the vigor (rules §20.2.1), highest first; 70 is also the town face's bar. */
+const VIGOR_STAGES: readonly { min: number; name: string }[] = [
+  { min: 70, name: '活気にあふれる' },
+  { min: 45, name: 'にぎわっている' },
+  { min: 20, name: '落ち着いている' },
+  { min: 0, name: '寂れている' },
+]
+
+export function vigorStage(vigor: number): string {
+  return (VIGOR_STAGES.find((s) => vigor >= s.min) ?? VIGOR_STAGES[VIGOR_STAGES.length - 1]).name
+}
+
 /** Why the vigor moved this turn (rules §20.2.1), in the same style as the pillar reasons. */
 export const VIGOR_REASON_TEXT: Record<string, string> = {
   decay: '手を入れないと町は寂れる',
@@ -146,7 +158,7 @@ export const PATHS_EVENT_TEXT: Record<
     title: 'パートナーの夢',
     body: () => 'パートナーが「やってみたいことがある」と言い出した。',
     options: {
-      support: { label: '応援する', description: () => '貯金を少し回す。現金 −300万Cr、やりがい +3、相手の年収が伸びる余地が広がる' },
+      support: { label: '応援する', description: () => '貯金を少し回す。現金 −300万Cr、やりがい +3、相手の年収 +50万Cr（ずっと）' },
       wait: { label: '今は待ってもらう', description: () => 'もう少し先にしようと話す。つながり −3' },
     },
   },

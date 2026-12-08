@@ -8,6 +8,7 @@ import {
   rivalBoughtLine,
   rivalOfferLine,
   vigorLine,
+  vigorStage,
 } from '../src/data/pathsText.ts'
 import { PEOPLE } from '../src/data/people.ts'
 
@@ -31,6 +32,19 @@ describe('株以外の勝ち筋の文面（rules §20）', () => {
     ]
     expect(vigorLine(30, 32, steps)).toBe('町の活気 30 → 32（あなたの店 +2、手入れされた建物 +3、手を入れないと町は寂れる −3）')
     expect(vigorLine(30, 30, [])).toBe('')
+  })
+
+  test('活気の段階：0〜19 寂れている、20〜44 落ち着いている、45〜69 にぎわっている、70〜100 活気にあふれる（§20.2.1）', () => {
+    expect([0, 19, 20, 44, 45, 69, 70, 100].map(vigorStage)).toEqual([
+      '寂れている',
+      '寂れている',
+      '落ち着いている',
+      '落ち着いている',
+      'にぎわっている',
+      'にぎわっている',
+      '活気にあふれる',
+      '活気にあふれる',
+    ])
   })
 
   test('相手の夢は型で中身が変わる：地元は店、挑戦は会社、安定は畑（§20.4.1）', () => {
