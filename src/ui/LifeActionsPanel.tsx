@@ -10,7 +10,7 @@ import {
   SEEK_PARTNER_COST,
   SEEK_PARTNER_MAX_AGE,
 } from '../data/lifeActions.ts'
-import { districtPrice, moveCost, proposeChance } from '../engine/game.ts'
+import { districtPrice, landMoveCost, moveCost, proposeChance } from '../engine/game.ts'
 import type { Action, GameState, LandId, RegionId } from '../engine/types.ts'
 import { LAND_IDS } from '../data/lands.ts'
 import { LAND_TEXT } from '../data/landText.ts'
@@ -73,7 +73,7 @@ export function LifeActionsPanel({ game, dispatch }: Props) {
               {LAND_TEXT[id].pillarReason ? `（${LAND_TEXT[id].pillarReason}）` : ''}
             </span>
           </span>
-          <span className={styles.salary}>{cr(moveCost(game))}</span>
+          <span className={styles.salary}>{landMoveCost(game) === 0 ? '今なら無料' : cr(landMoveCost(game))}</span>
           <ActButton game={game} action={act('move', id)} dispatch={dispatch} variant="ghost" showReason>
             移り住む
           </ActButton>

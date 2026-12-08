@@ -1120,6 +1120,7 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
       originId,
       land,
       landNewsAge: null,
+      freeLandMoveAge: null,
       cash: origin.initialCash,
       skills,
       studyXp: { finance: 0, tech: 0, social: 0 },
@@ -1629,6 +1630,11 @@ export function proposeChance(skills: Skills): number {
   return Math.min(PROPOSE_MAX_CHANCE, PROPOSE_BASE_CHANCE + PROPOSE_CHANCE_PER_SOCIAL * skills.social)
 }
 
+/** Cash cost of a move to another land: a move's, or nothing in the turn poor_catch's 「移る」 was chosen (rules §21.3). */
+export function landMoveCost(state: GameState): number {
+  return state.player.freeLandMoveAge === state.age ? 0 : moveCost(state)
+}
+
 /** Cash cost of moving (rules §15.11). */
 export function moveCost(state: GameState): number {
   return floorAmount(MOVE_COST * (activeFlags(state.player).has('partnered') ? PARTNERED_MOVE_COST : 1))
@@ -1649,7 +1655,7 @@ function moveLand(
   const p = state.player
   if (land === p.land) return fail('SAME_LAND', 'すでにその土地に住んでいます')
   if (p.tiles.length > 0) return fail('TILE_OWNED', '町にマスを持っていると引っ越せません（先に売ってください）')
-  const cost = moveCost(state)
+  const cost = landMoveCost(state)
   const short = cash(cost)
   if (short) return short
   const np = next.player
@@ -1832,10 +1838,11 @@ function resolveDecision(
 }
 
 /** Plain facts about the player for life event conditions and amounts (rules §15.7). */
-function eventContext(state: GameState): EventContext {
+export function eventContext(state: GameState): EventContext {
   const p = state.player
   return {
     age: state.age,
+    land: p.land,
     isCompany: isCompanyJob(p.jobId),
     plan: p.plan,
     network: p.network,
@@ -2002,6 +2009,14 @@ function applyEventEffect(
       break
     case 'offerJob':
       // Made into an offer once the choice is settled (resolveLifeEvent).
+      break
+    case 'tileDamage': {
+      const tile = livingTile(p) ?? p.tiles[0]
+      if (tile) tile.damage = Math.min(DAMAGE_MAX, tile.damage + e.amount)
+      break
+    }
+    case 'freeLandMove':
+      p.freeLandMoveAge = age
       break
     case 'gamble': {
       // The event's hidden roll decides it (rules §15.7.1); nothing about it is shown before choosing.

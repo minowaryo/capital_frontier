@@ -40,6 +40,8 @@ import {
   personAge,
   lifeLinks,
   moveCost,
+  landMoveCost,
+  eventContext,
   offerChance,
   lifeEventWeight,
   proposeChance,
@@ -4141,5 +4143,72 @@ describe('生まれの土地（rules §21）', () => {
     const owner = act(s, { type: 'TOWN_ACTION', tileId: LANDS.sea.layout.indexOf('homes'), op: 'buy' })
     expect(errorCode(owner, lifeAction('move', 'town'))).toBe('TILE_OWNED')
     expect(errorCode(bornIn('sea', (x) => (x.player.cash = 10)), lifeAction('move', 'town'))).toBe('INSUFFICIENT_CASH')
+  })
+
+  test('土地の出来事は、海なら大漁・不漁、谷なら落石・鉱脈だけが候補になる（rules §21.3）', () => {
+    const ids = ['big_catch', 'poor_catch', 'rockfall', 'vein'] as const
+    const eligible = (land: LandId) => {
+      const ctx = eventContext(bornIn(land, (x) => ((x.player.cash = 3000), (x.player.jobId = 'clerk'))))
+      return ids.filter((id) => LIFE_EVENTS[id].condition(ctx))
+    }
+    expect(eligible('sea')).toEqual(['big_catch', 'poor_catch'])
+    expect(eligible('valley')).toEqual(['rockfall', 'vein'])
+    expect(eligible('town')).toEqual([])
+    expect(LIFE_EVENTS.big_catch.size).toBe('small')
+    expect(LIFE_EVENTS.poor_catch.size).toBe('big')
+    expect(LIFE_EVENTS.rockfall.size).toBe('small')
+    expect(LIFE_EVENTS.vein.size).toBe('big')
+  })
+
+  test('大漁は年収の 20% とつながり +3。落石は健康 −5 と住むマスの傷み +20（rules §21.3）', () => {
+    const sea = bornIn('sea', (x) => (x.player.jobId = 'clerk'))
+    const ev = withEvent(sea, 'big_catch')
+    const x = Math.floor(salaryAt(sea, 'clerk', sea.player.rank) * 0.2)
+    expect(ev.player.decision!.amount).toBe(x)
+    const shared = choose(ev, 'share')
+    expect(shared.player.cash).toBe(sea.player.cash + x)
+    expect(shared.player.pillars.bonds).toBe(sea.player.pillars.bonds + 3)
+
+    const home = LANDS.valley.layout.indexOf('homes')
+    const valley = bornIn('valley', (x) => {
+      x.player.tiles = [
+        { tileId: home - 1, boughtAge: 20, price: 900, damage: 0, use: 'none' },
+        { tileId: home, boughtAge: 20, price: 900, damage: 10, use: 'live' },
+      ]
+    })
+    const cleared = choose(withEvent(valley, 'rockfall'), 'clear')
+    expect(cleared.player.pillars.health).toBe(valley.player.pillars.health - 5)
+    expect(cleared.player.tiles.map((t) => t.damage)).toEqual([0, 30])
+    // Without a tile, only health
+    const bare = bornIn('valley')
+    expect(choose(withEvent(bare, 'rockfall'), 'clear').player.tiles).toEqual([])
+  })
+
+  test('不漁：耐えると仕事 ×0.8 を2ターン、移るとこのターンかぎりほかの土地への引っ越しが無料（rules §21.3）', () => {
+    const sea = bornIn('sea', (x) => ((x.player.cash = 2000), (x.player.jobId = 'clerk')))
+    const endured = choose(withEvent(sea, 'poor_catch'), 'endure')
+    expect(endured.player.modifiers).toContainEqual({ target: 'work', multiplier: 0.8, turnsLeft: 2 })
+    const leaving = choose(withEvent(sea, 'poor_catch'), 'move')
+    expect(leaving.player.modifiers).toEqual(sea.player.modifiers)
+    expect(landMoveCost(leaving)).toBe(0)
+    expect(moveCost(leaving)).toBe(moveCost(sea))
+    const moved = act(leaving, lifeAction('move', 'valley'))
+    expect(moved.player.cash).toBe(leaving.player.cash)
+    // A region move costs as before, and the free move lasts only this turn
+    expect(act(leaving, lifeAction('move', 'city')).player.cash).toBe(leaving.player.cash - moveCost(sea))
+    expect(landMoveCost(advance(leaving))).toBe(moveCost(sea))
+  })
+
+  test('鉱脈は起業の出資と同じ形：X を払い、3回の時間進行のあと結果が出る（rules §15.7.4・§21.3）', () => {
+    const valley = bornIn('valley', (x) => (x.player.cash = 3000))
+    const ev = withEvent(valley, 'vein', 0.5, 0.01)
+    const x = ev.player.decision!.amount!
+    expect(x).toBeGreaterThanOrEqual(500)
+    expect(x).toBeLessThanOrEqual(1500)
+    const invested = choose(ev, 'invest')
+    expect(invested.player.cash).toBe(3000 - x)
+    expect(invested.player.investment).toMatchObject({ amount: x, turnsLeft: 3 })
+    expect(LIFE_EVENTS.vein.condition(eventContext(invested))).toBe(false)
+    expect(choose(ev, 'decline').player.cash).toBe(3000)
   })
 })

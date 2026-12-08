@@ -84,6 +84,10 @@ export type LifeEventId =
   | 'big_inherit'
   | 'mega_hit'
   | 'burnout'
+  | 'big_catch'
+  | 'poor_catch'
+  | 'rockfall'
+  | 'vein'
 export type LifeEventSize = 'small' | 'big' | 'mega'
 /** What a portfolio splits money into: the four industries and cash (rules §18). */
 export type PortfolioKey = IndustryId | 'cash'
@@ -654,6 +658,8 @@ export interface PlayerState {
   land: LandId
   /** The age news of another land's town event arrived at: the next time advance's shop flow takes ×1.1 (rules §21.4). */
   landNewsAge: number | null
+  /** The age poor_catch's 「移る」 was chosen at: a move to another land costs nothing this turn (rules §21.3). */
+  freeLandMoveAge: number | null
   cash: number
   skills: Skills
   /** Study hours accumulated towards the next level of each skill. */

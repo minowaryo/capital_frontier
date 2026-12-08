@@ -2,11 +2,13 @@
 import { PARTNER_TYPES } from './people.ts'
 import { HOME_DEAL_RATE } from './town.ts'
 import { PURPOSE_LOW } from './pillars.ts'
-import type { LifeEventId, LifeEventSize, ModifierTarget, Partner, PillarId, Pillars, Plan, ShopId, Skills } from '../engine/types.ts'
+import type { LandId, LifeEventId, LifeEventSize, ModifierTarget, Partner, PillarId, Pillars, Plan, ShopId, Skills } from '../engine/types.ts'
 
 /** Plain facts about the player the engine passes to conditions and amounts. */
 export interface EventContext {
   age: number
+  /** The land lived in (rules §21.3): the land events come only there. */
+  land: LandId
   /** In one of the six company jobs. */
   isCompany: boolean
   plan: Plan
@@ -63,6 +65,10 @@ export type EventEffect =
   | { kind: 'pillar'; pillar: PillarId; amount: number }
   /** An offer for the best-paying other job the player qualifies for, right after the choice (rules §17.3 burnout). */
   | { kind: 'offerJob' }
+  /** Damage on one of the player's tiles: the one lived in, else the first owned (rockfall, rules §21.3). */
+  | { kind: 'tileDamage'; amount: number }
+  /** A move to another land costs nothing for the rest of this turn (poor_catch, rules §21.3). */
+  | { kind: 'freeLandMove' }
 
 export interface LifeOptionDef {
   id: string
@@ -348,6 +354,40 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
         requires: (c) => c.network >= 20,
         effects: [{ kind: 'pillar', pillar: 'purpose', amount: 10 }, { kind: 'offerJob' }],
       },
+    ],
+  },
+  // --- the lands' own (rules §21.3). Kept after the others so a town life draws as before. ---
+  big_catch: {
+    size: 'small',
+    tone: 'good',
+    condition: (c) => c.land === 'sea' && c.annualSalary > 0,
+    amount: (c) => Math.floor(c.annualSalary * 0.2),
+    options: [{ id: 'share', effects: [{ kind: 'cashX', factor: 1 }, { kind: 'pillar', pillar: 'bonds', amount: 3 }] }],
+  },
+  poor_catch: {
+    size: 'big',
+    tone: 'bad',
+    condition: (c) => c.land === 'sea' && c.isCompany && under65(c),
+    options: [
+      { id: 'endure', effects: [{ kind: 'modifier', target: 'work', multiplier: 0.8, turns: 2 }] },
+      { id: 'move', effects: [{ kind: 'freeLandMove' }] },
+    ],
+  },
+  rockfall: {
+    size: 'small',
+    tone: 'bad',
+    condition: (c) => c.land === 'valley',
+    options: [{ id: 'clear', effects: [{ kind: 'pillar', pillar: 'health', amount: -5 }, { kind: 'tileDamage', amount: 20 }] }],
+  },
+  // The same shape as startup_invite (rules §15.7.4): one stake at a time, settled after three time advances.
+  vein: {
+    size: 'big',
+    tone: 'good',
+    condition: (c) => c.land === 'valley' && under65(c) && !c.investing && c.cash >= 500,
+    amount: (c, roll) => Math.min(Math.floor(c.cash / 10) * 10, range(500, 1500)(c, roll)),
+    options: [
+      { id: 'invest', effects: [{ kind: 'invest' }] },
+      { id: 'decline', effects: [] },
     ],
   },
 }

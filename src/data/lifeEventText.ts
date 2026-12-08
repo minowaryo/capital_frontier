@@ -1,6 +1,7 @@
 // Wording for life events (possessions spec §7.5). Strings only: f1 edits this file; keys and shapes are 74's.
 // `x` is the event's amount X (0 when the event has none). Keep the text consistent with lifeEvents.ts effects.
 import type { LifeEventId } from '../engine/types.ts'
+import { LAND_LIFE_EVENT_TEXT } from './landText.ts'
 import { HOME_LIVING_MULTIPLIER, PARTNER_LIVING_MULTIPLIER, PARTNER_PENSION_PER_YEAR } from './possessions.ts'
 
 export interface LifeEventText {
@@ -185,4 +186,6 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
       change: { label: '転職を考える', description: () => '知り合いに相談し、別の道を探す。やりがい +10、今と違う職の誘いが 1 つ届く' },
     },
   },
+  // The lands' own events (rules §21.3), worded in landText.ts.
+  ...LAND_LIFE_EVENT_TEXT,
 }
