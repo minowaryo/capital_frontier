@@ -1412,12 +1412,65 @@
 }
 
 /* Life event picture at the top of the decision dialog. */
-.dialogImage {
+/* Event dialog with a picture: wider, the scene across the top with the title on it (P4-7 「バーン」). */
+.dialogWide {
+  width: min(720px, 100%);
+}
+
+.dialogHero {
+  position: relative;
+  flex: none;
   margin: calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5)) 0;
-  width: calc(100% + var(--sp-5) * 2);
-  max-width: none;
-  aspect-ratio: 16 / 7;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
   border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.dialogHeroImage {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  aspect-ratio: auto;
+  animation: heroIn var(--motion);
+}
+
+@keyframes heroIn {
+  from {
+    opacity: 0.4;
+    transform: scale(1.06);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.dialogHeroText {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-6) var(--sp-5) var(--sp-4);
+  background: linear-gradient(to top, var(--c-image-shade), transparent);
+  color: var(--c-on-image);
+}
+
+.dialogHeroEyebrow {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.08em;
+}
+
+.dialogTitleSmall {
+  margin: 0;
+  font-weight: var(--fw-bold);
+}
+
+.dialogHeroTitle {
+  margin: 0;
+  font-size: var(--fs-xl);
+  line-height: 1.3;
 }
 
 /* Possessions: same shape as a job row (name and note | price | action). */

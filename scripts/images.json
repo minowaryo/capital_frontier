@@ -22,7 +22,8 @@
     "protagonist": "The protagonist appears only from behind, as a distant silhouette, or as hands; never the face. Do not reveal gender, ethnicity or body type; hair hidden or not visible. Neutral plain navy or charcoal clothing, and always one small mustard-ochre cloth accessory (scarf, stole or a cord on the wrist) as the recurring marker. Show age through the setting, not the body.",
     "omen": "Mid-distance view of a district that stands for a whole field of the economy (several different news stories in this field will reuse this picture). It is an omen whose outcome is still unknown: late afternoon or overcast, hazy light; do not suggest success or disaster, boom or decline. People only as small distant figures. No main character.",
     "town": "One and the same town seen in different eras of its history, always with the same composition: viewed from a hillside, a river crosses the foreground under a single bridge, the town fills the middle, and a range of mountains stands behind. Keep the river, the bridge position and the mountain shapes the same; only buildings, vehicles, lights and colours change with the era. Not any real country or city. No war damage. People only as tiny distant figures. No main character. The time of day given below sets the mood of the era and overrides the omen lighting rules.",
-    "person": "Portrait of one supporting character (never the protagonist). For this kind the face is the subject: this overrides the earlier rule about showing atmosphere rather than facial expressions. Style leans toward a gouache picture-book illustration rather than a realistic painting: simplified shapes and flatter planes of colour, gently simplified facial features (still believable, not cartoonish), soft rounded contours without hard edges or outlines, dry brush texture left visible, little fine detail in hair, skin and cloth, a limited palette of about five muted colours from the game palette plus the one amber light. Chest-up, body turned slightly (three-quarter view). Each person has their own expression and a small natural gesture of their own (as written in the prompt), caught in a candid everyday moment, never posed like a photo shoot; the mood stays calm and gentle. Believable proportions: no big anime eyes, no glamour retouching, no photorealism, no 3D. Plain everyday clothing true to the person's work and life. The background is the person's everyday place, softly blurred, with one warm amber light. No text, names, logos or badges. Alternative present-day Earth: appearance specific and varied, not tied to any one real country."
+    "person": "Portrait of one supporting character (never the protagonist). For this kind the face is the subject: this overrides the earlier rule about showing atmosphere rather than facial expressions. Style leans toward a gouache picture-book illustration rather than a realistic painting: simplified shapes and flatter planes of colour, gently simplified facial features (still believable, not cartoonish), soft rounded contours without hard edges or outlines, dry brush texture left visible, little fine detail in hair, skin and cloth, a limited palette of about five muted colours from the game palette plus the one amber light. Chest-up, body turned slightly (three-quarter view). Each person has their own expression and a small natural gesture of their own (as written in the prompt), caught in a candid everyday moment, never posed like a photo shoot; the mood stays calm and gentle. Believable proportions: no big anime eyes, no glamour retouching, no photorealism, no 3D. Plain everyday clothing true to the person's work and life. The background is the person's everyday place, softly blurred, with one warm amber light. No text, names, logos or badges. Alternative present-day Earth: appearance specific and varied, not tied to any one real country.",
+    "townEvent": "The outcome of a town event in the player's home town, a small riverside town with mountains behind: one district seen from a mid distance at the moment the change has happened, in clear, readable light (the omen's uncertainty is over). People only as small figures going about their day. No main character, no faces."
   },
   "images": [
     {
@@ -277,6 +278,78 @@
       "prompt": "Close view of a hand holding a new house key in front of the wooden front door of a small house, a mustard-ochre cord on the wrist, a doormat and a potted plant, morning light. A home of their own."
     },
     {
+      "id": "life-regulars",
+      "kind": "protagonist",
+      "file": "life-regulars.webp",
+      "alt": "常連客の席に一品を置く手元",
+      "quality": "high",
+      "prompt": "Inside a small neighbourhood diner in the evening, seen from behind the counter: the protagonist's hands, with a mustard-ochre cord on the wrist, set down a small extra side dish on the counter in front of a regular customer who sits at the corner seat, seen only from behind and the shoulders, a worn cap on the hook beside him. Steam from a pot, warm amber lamp, a few empty stools. A quiet bond with a regular."
+    },
+    {
+      "id": "life-competitor",
+      "kind": "life",
+      "file": "life-competitor.webp",
+      "alt": "小さな店の前から見た、向かいの大きな新しい店",
+      "quality": "high",
+      "prompt": "Dusk on a narrow shopping street, seen from just inside the doorway of a small family shop with a warm amber lamp and wooden shelves. Across the street a brand-new large store with a wide bright glass front throws cold white light onto the pavement, a stream of tiny distant shoppers heading toward it. Contrast of the warm small shop and the cold big store. No readable signs."
+    },
+    {
+      "id": "life-shop-offer",
+      "kind": "protagonist",
+      "file": "life-shop-offer.webp",
+      "alt": "年季の入った店主の手から、店の鍵を受け取る手元",
+      "quality": "high",
+      "prompt": "Close view over the counter of an old diner at closing time: the weathered, wrinkled hands of an elderly owner place a ring of old brass keys and a well-worn wooden ladle into the protagonist's open hands, a mustard-ochre cord on the protagonist's wrist. A plain cloth door curtain without text, warm amber light, years of use on the counter. Being asked to take over."
+    },
+    {
+      "id": "life-mega-hit",
+      "kind": "protagonist",
+      "file": "life-mega-hit.webp",
+      "alt": "大きな会社の応接室で、契約書の前に置いた手元",
+      "quality": "high",
+      "prompt": "Close view of the protagonist's hands, a mustard-ochre cord on the wrist, resting beside a thick bound contract folder and a fountain pen on a polished meeting table high up in an office tower; the handmade prototype of a side project sits on the table, the city spreads out softly blurred beyond the window in late afternoon light. No readable text. A big company calling."
+    },
+    {
+      "id": "life-bonus",
+      "kind": "protagonist",
+      "file": "life-bonus.webp",
+      "alt": "夕方の職場の机で封筒を開ける手元",
+      "quality": "high",
+      "prompt": "Close view of the protagonist's hands opening a plain thick envelope at an office desk in warm late-afternoon light, a mustard-ochre cord on the wrist, a small potted plant, a coffee cup and a calendar without numbers. Colleagues' silhouettes leave in soft focus in the background. A good year at work."
+    },
+    {
+      "id": "life-workplace",
+      "kind": "protagonist",
+      "file": "life-workplace.webp",
+      "alt": "職場の机に向かう後ろ姿と、離れて話す同僚たちの影",
+      "quality": "high",
+      "prompt": "Seen from behind, the protagonist sits alone at a desk in an open-plan office under cool overcast light, a mustard-ochre scarf over the chair; at a distance two colleagues stand talking with their backs turned, an empty chair between the desks. Quiet tension in the workplace, nothing dramatic."
+    },
+    {
+      "id": "life-scam",
+      "kind": "protagonist",
+      "file": "life-scam.webp",
+      "alt": "カフェの卓で、派手な時計の手が差し出す投資の冊子",
+      "quality": "high",
+      "prompt": "Close view across a dim café table: a stranger's hand in a shiny cuff with a flashy gold watch slides a glossy brochure with an abstract rising arrow graphic and no text toward the protagonist's hands, which rest hesitantly on the table with a mustard-ochre cord on the wrist. Two cups of coffee, low amber light, a slightly uneasy mood."
+    },
+    {
+      "id": "life-burnout",
+      "kind": "protagonist",
+      "file": "life-burnout.webp",
+      "alt": "夜明けの暗い部屋で、ベッドの端に座る後ろ姿",
+      "quality": "high",
+      "prompt": "Seen from behind, the protagonist sits on the edge of a bed in a dim small room at dawn, shoulders low, a work bag left on the floor, a mustard-ochre scarf on the chair, curtains half-closed with grey-blue light and one thin warm line of sunrise across the floor. Tired and quiet, not dramatic."
+    },
+    {
+      "id": "life-big-inherit",
+      "kind": "protagonist",
+      "file": "life-big-inherit.webp",
+      "alt": "古い大きな屋敷の門の前に立つ後ろ姿",
+      "quality": "high",
+      "prompt": "Seen from behind at a distance, the protagonist stands at the iron gate of a large old house in the countryside with an overgrown garden and tall trees in late autumn light, holding an old brass key, a mustard-ochre scarf. A fortune from a relative never met."
+    },
+    {
       "id": "home-city",
       "kind": "life",
       "file": "home-city.webp",
@@ -467,6 +540,38 @@
       "alt": "町の民（川沿いの町）",
       "size": "1024x1024",
       "prompt": "A man in his sixties of the riverside town: pale skin, a neat grey moustache, a waistcoat over a shirt with rolled sleeves, a folded newspaper under one arm and a cup of coffee in hand. A wry, knowing smile. Background: the riverside town with the station, shop fronts and a stone bridge, softly blurred. Clothing, tools and ornaments are invented for this world and do not copy any real ethnic or religious costume; the difference between peoples comes from land, work and custom only."
+    },
+    {
+      "id": "townev-station",
+      "kind": "townEvent",
+      "file": "townev-station.webp",
+      "alt": "町の外れに開業した新しい駅と、集まる人々",
+      "quality": "high",
+      "prompt": "A brand-new small railway station has just opened on what used to be a vacant lot at the edge of town: fresh timber and pale stone, a short platform with a commuter train pulling in, small crowds and bicycles gathering, a few new shopfronts going up beside it, garlands of plain coloured paper bunting, morning sun. No text, no logos."
+    },
+    {
+      "id": "townev-big-store",
+      "kind": "townEvent",
+      "file": "townev-big-store.webp",
+      "alt": "駅前に開業した大型店と、そちらへ流れる人の波",
+      "quality": "high",
+      "prompt": "In front of the old station a large new store has just opened: a wide modern building with a glass front glowing warmly, a stream of small figures with shopping bags flowing toward it across the station square, while the narrow old shopping street to the side is quieter in the shade. Late afternoon. No readable signs or logos."
+    },
+    {
+      "id": "townev-street-united",
+      "kind": "townEvent",
+      "file": "townev-street-united.webp",
+      "alt": "大型店の計画が撤回され、提灯の下でにぎわう商店街",
+      "quality": "high",
+      "prompt": "The old shopping street of the town, lively again: shopkeepers have joined together, paper lanterns without writing strung across the narrow street, small stalls set out in front of the shops, families and neighbours strolling, warm early-evening light. A community holding together. No text."
+    },
+    {
+      "id": "townev-lumistone",
+      "kind": "townEvent",
+      "file": "townev-lumistone.webp",
+      "alt": "工場の区画の古い坑道から運び出される、淡く光る石",
+      "quality": "high",
+      "prompt": "At the factory district by the hills, the mouth of an old mine tunnel has been reopened: workers wheel out carts of rough stones that glow with a soft pale blue-green light from within, buyers in coats examine them at a wooden table under a canvas awning, the town and river below in the dusk. Quietly wondrous, still believable. No text."
     }
   ]
 }

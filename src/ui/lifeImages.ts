@@ -1,4 +1,4 @@
-import type { DecisionKind, LifeEventId } from '../engine/types.ts'
+import type { DecisionKind, EventId, LifeEventId, TurnReport } from '../engine/types.ts'
 
 /**
  * Picture for each life event (art-direction, life-system-framework §6). Pictures are reused across
@@ -8,20 +8,23 @@ const BY_EVENT: Partial<Record<LifeEventId, string>> = {
   illness: 'life-illness',
   accident: 'life-accident',
   inherit: 'life-inherit',
-  big_inherit: 'life-inherit',
   side_hit: 'life-side-hit',
-  mega_hit: 'life-side-hit',
   mentor: 'life-mentor',
   meet: 'life-meet',
   move_in: 'life-move-in',
   care: 'life-care',
   startup_invite: 'life-startup',
-  shop_offer: 'life-shop',
-  regulars: 'life-shop',
-  competitor: 'life-shop',
   home_deal: 'life-home',
-  bonus: 'stage-30s',
-  workplace: 'stage-30s',
+  // Their own pictures since playtest #4 (P4-7: 「画像でバーンと出てほしい」).
+  regulars: 'life-regulars',
+  competitor: 'life-competitor',
+  shop_offer: 'life-shop-offer',
+  mega_hit: 'life-mega-hit',
+  bonus: 'life-bonus',
+  workplace: 'life-workplace',
+  scam: 'life-scam',
+  burnout: 'life-burnout',
+  big_inherit: 'life-big-inherit',
 }
 
 const ALT: Record<string, string> = {
@@ -36,11 +39,37 @@ const ALT: Record<string, string> = {
   'life-startup': '朝の空き事務所に立つ後ろ姿',
   'life-shop': '朝、小さな店のシャッターを上げる後ろ姿',
   'life-home': '新しい家の扉の前で鍵を持つ手元',
-  'stage-30s': '仕事場の机に向かう後ろ姿',
+  'life-regulars': '常連客の席に一品を置く手元',
+  'life-competitor': '小さな店の前から見た、向かいの大きな新しい店',
+  'life-shop-offer': '年季の入った店主の手から、店の鍵を受け取る手元',
+  'life-mega-hit': '大きな会社の応接室で、契約書の前に置いた手元',
+  'life-bonus': '夕方の職場の机で封筒を開ける手元',
+  'life-workplace': '職場の机に向かう後ろ姿と、離れて話す同僚たちの影',
+  'life-scam': 'カフェの卓で、派手な時計の手が差し出す投資の冊子',
+  'life-burnout': '夜明けの暗い部屋で、ベッドの端に座る後ろ姿',
+  'life-big-inherit': '古い大きな屋敷の門の前に立つ後ろ姿',
 }
 
 /** Picture for a pending decision, or null. Job offers reuse the invitation picture. */
 export function decisionImage(kind: DecisionKind, eventId?: LifeEventId): { src: string; alt: string } | null {
   const id = kind === 'event' && eventId ? BY_EVENT[eventId] : kind === 'offer' ? 'life-mentor' : undefined
   return id ? { src: `/images/${id}.webp`, alt: ALT[id] } : null
+}
+
+/** Picture for a town event's outcome (rules §16.6), keyed by `eventId:outcomeIndex`; outcomes that change nothing have none. */
+const TOWN_OUTCOME: Partial<Record<`${EventId}:${number}`, { id: string; alt: string }>> = {
+  'new_station:0': { id: 'townev-station', alt: '町の外れに開業した新しい駅と、集まる人々' },
+  'big_store:0': { id: 'townev-big-store', alt: '駅前に開業した大型店と、そちらへ流れる人の波' },
+  'big_store:1': { id: 'townev-street-united', alt: '大型店の計画が撤回され、提灯の下でにぎわう商店街' },
+  'lumistone:0': { id: 'townev-lumistone', alt: '工場の区画の古い坑道から運び出される、淡く光る石' },
+}
+
+export function townEventImage(eventId: EventId, outcomeIndex: number): { src: string; alt: string } | null {
+  const hit = TOWN_OUTCOME[`${eventId}:${outcomeIndex}`]
+  return hit ? { src: `/images/${hit.id}.webp`, alt: hit.alt } : null
+}
+
+/** Town events of this report that land with a picture (rules §16.6, P4-7 (3)); outcomes that change nothing have none. */
+export function townRevealEvents(report: TurnReport | null): TurnReport['town']['events'] {
+  return (report?.town.events ?? []).filter((e) => townEventImage(e.eventId, e.outcomeIndex) !== null)
 }

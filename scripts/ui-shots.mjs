@@ -200,49 +200,47 @@ async function viewShot(cdp, vp, scene) {
  * Advance one turn. If a life decision dialog is open (0.02: DECISION_PENDING blocks advancing),
  * pick its first enabled option first so the run can reach the result screen.
  */
+/** Dialog kinds already shot, per viewport: `${vp}-${kind}`. */
 const dialogShot = new Set()
 
-/** If a life decision dialog is open, record it once per viewport, then pick its first enabled option. */
-async function settleDialog(cdp, vp) {
-  if (!(await evaluate(cdp, `!!document.querySelector('[role="dialog"]')`))) return
-  await shotMeeting(cdp, vp)
-  if (vp && !dialogShot.has(vp.name)) {
-    dialogShot.add(vp.name)
-    await wait(300)
-    await viewShot(cdp, vp, '5-decision')
-  }
-  await evaluate(cdp, `document.querySelector('[role="dialog"] button:not(:disabled)')?.click()`)
-  await wait(300)
+/** Which dialog is open: a meeting of three people (rules §19), a town event's end (§16.6) or another decision. */
+function dialogKind(cdp) {
+  return evaluate(
+    cdp,
+    `(() => {
+      const d = document.querySelector('[role="dialog"]')
+      if (!d) return null
+      if (d.textContent.includes('交際する')) return 'meet'
+      if (d.textContent.includes('町の出来事')) return 'town-event'
+      return 'decision'
+    })()`,
+  )
 }
 
-/** Viewports whose meeting of three people (rules §19) has been shot. */
-const meetShot = new Set()
-
-async function shotMeeting(cdp, vp) {
-  if (vp && !meetShot.has(vp.name) && (await evaluate(cdp, `!!document.querySelector('[role="dialog"]')?.textContent.includes('交際する')`))) {
-    meetShot.add(vp.name)
+/**
+ * Close every open dialog (a decision, then a town event may follow), recording each kind once per viewport,
+ * by picking its first enabled button.
+ */
+async function settleDialog(cdp, vp) {
+  for (let i = 0; i < 4; i++) {
+    const kind = await dialogKind(cdp)
+    if (!kind) return
+    if (vp && !dialogShot.has(`${vp.name}-${kind}`)) {
+      dialogShot.add(`${vp.name}-${kind}`)
+      await wait(400)
+      await viewShot(cdp, vp, `5-${kind}`)
+    }
+    await evaluate(cdp, `document.querySelector('[role="dialog"] button:not(:disabled)')?.click()`)
     await wait(300)
-    await viewShot(cdp, vp, '5-meet')
   }
 }
 
 async function advance(cdp, vp) {
-  await shotMeeting(cdp, vp)
-  // The first time a life decision appears on this viewport, record what the player sees.
-  if (vp && !dialogShot.has(vp.name) && (await evaluate(cdp, `!!document.querySelector('[role="dialog"]')`))) {
-    dialogShot.add(vp.name)
-    await wait(300)
-    await viewShot(cdp, vp, '5-decision')
-  }
-  await evaluate(
-    cdp,
-    `(() => {
-      const b = document.querySelector('[role="dialog"] button:not(:disabled)')
-      if (b) b.click()
-    })()`,
-  )
+  await settleDialog(cdp, vp)
   // Matches both 「3年進める（◯歳へ）」 and the last turn's 「最後の3年を進める（80歳へ）」.
   await click(cdp, '進める')
+  await wait(200)
+  await settleDialog(cdp, vp)
 }
 
 async function shot(cdp, vp, scene) {
@@ -290,7 +288,7 @@ async function run(cdp, vp) {
   await wait(200)
   await viewShot(cdp, vp, '2-policy-draft')
   await click(cdp, 'この方針にする')
-  await advance(cdp)
+  await advance(cdp, vp)
   await wait(300)
   // Shots of the play screen should show the screen, not a dialog on top (Fable confirm C-1).
   await settleDialog(cdp, vp)

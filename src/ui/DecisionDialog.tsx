@@ -36,12 +36,13 @@ export function DecisionDialog({ game, decision, dispatch }: Props) {
   const image = meeting ? null : decisionImage(decision.kind, decision.eventId)
   return (
     <div className={styles.backdrop}>
-      <div ref={ref} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="decision-title">
-        {image ? <SceneImage src={image.src} alt={image.alt} fallbackClass={styles.sceneFallback} className={styles.dialogImage} /> : null}
-        <span className={styles.eyebrow}>{game.age}歳・{text ? '人生の出来事' : '人生の選択'}</span>
-        <h2 id="decision-title" className={styles.dialogTitle}>
-          {text ? text.title : layoff ? `${lost}の職を失った` : '引き抜きの誘いが来た'}
-        </h2>
+      <div ref={ref} className={`${styles.dialog} ${image ? styles.dialogWide : ''}`} role="dialog" aria-modal="true" aria-labelledby="decision-title">
+        {/* With a picture, the event lands as a big scene with its title on it (P4-7 「バーン」). */}
+        <DialogHead
+          image={image}
+          eyebrow={`${game.age}歳・${text ? '人生の出来事' : '人生の選択'}`}
+          title={text ? text.title : layoff ? `${lost}の職を失った` : '引き抜きの誘いが来た'}
+        />
         <p className={styles.note}>
           {text
             ? text.body(amount)
@@ -169,6 +170,34 @@ function OptionRow({
       <ActButton game={game} action={action} dispatch={dispatch} variant="primary" showReason={!option.available}>
         これにする
       </ActButton>
+    </div>
+  )
+}
+
+/**
+ * The top of an event dialog: a big picture with the eyebrow and title laid over it, or the plain heading
+ * when there is no picture. The title keeps id="decision-title" for the dialog's label.
+ */
+export function DialogHead({ image, eyebrow, title }: { image: { src: string; alt: string } | null; eyebrow: string; title: string }) {
+  if (!image) {
+    return (
+      <>
+        <span className={styles.eyebrow}>{eyebrow}</span>
+        <h2 id="decision-title" className={styles.dialogTitle}>
+          {title}
+        </h2>
+      </>
+    )
+  }
+  return (
+    <div className={styles.dialogHero}>
+      <SceneImage src={image.src} alt={image.alt} fallbackClass={styles.sceneFallback} className={styles.dialogHeroImage} />
+      <div className={styles.dialogHeroText}>
+        <span className={styles.dialogHeroEyebrow}>{eyebrow}</span>
+        <h2 id="decision-title" className={styles.dialogHeroTitle}>
+          {title}
+        </h2>
+      </div>
     </div>
   )
 }

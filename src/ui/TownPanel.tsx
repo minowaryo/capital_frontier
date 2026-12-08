@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { SHOP_IDS, SHOPS } from '../data/possessions.ts'
 import { EVENTS, SKILLS } from '../data/rules.ts'
 import { DISTRICTS, MAX_TILES, TOWN_WIDTH } from '../data/town.ts'
-import { townEventLead } from '../data/townEventText.ts'
 import { districtPrice, pendingEvents, repairCost, shopFixedCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileTraffic, tileValue } from '../engine/game.ts'
 import type { Action, DistrictId, GameState, OwnedTile, TownOp, TrafficBreakdown } from '../engine/types.ts'
+import { movedText } from './changeText.ts'
 import { cr, cssVar } from './format.ts'
 import { ActButton, Badge, Card, Meter } from './parts.tsx'
 import { regionName } from './regions.ts'
@@ -253,22 +253,6 @@ function ShopChoices({ game, tileId, dispatch }: { game: GameState; tileId: numb
       })}
     </details>
   )
-}
-
-type TownEventReport = NonNullable<GameState['lastReport']>['town']['events'][number]
-
-/**
- * One tile's change in running prose (f1): 「新しい駅が開業し、空き地から駅前になった。値段 A → B、人通り a → b」,
- * or 「灯石が見つかり、値段が A → B、人通りが a → b に」 when the district stays.
- */
-function movedText(e: TownEventReport, t: TownEventReport['myTiles'][number]): string {
-  const lead = townEventLead(e) || `${EVENTS[e.eventId].outcomes[e.outcomeIndex].text}ことで`
-  const district = t.districtBefore !== t.districtAfter
-  const price = t.priceBefore !== t.priceAfter ? `値段${district ? ' ' : 'が '}${cr(t.priceBefore)} → ${cr(t.priceAfter)}` : null
-  const traffic = t.trafficBefore !== t.trafficAfter ? `人通り${district ? ' ' : 'が '}${t.trafficBefore} → ${t.trafficAfter}` : null
-  const rest = [price, traffic].filter((x) => x !== null).join('、')
-  if (district) return `${lead}、${DISTRICTS[t.districtBefore].name}から${DISTRICTS[t.districtAfter].name}になった。${rest}`
-  return rest ? `${lead}、${rest}に` : lead
 }
 
 /** What the last three years' town events did to this tile of mine (rules §16.6), before and after. */

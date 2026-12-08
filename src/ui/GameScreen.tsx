@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { ECONOMY, END_AGE, INDUSTRIES, INDUSTRY_IDS, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SKILLS, START_AGE, YEARS_PER_TURN } from '../data/rules.ts'
 import { currentEras, isCompanyJob, isRetired, netWorth, pendingEvents, stockValue } from '../engine/game.ts'
 import type { Action, EconomyState, GameState, TurnReport } from '../engine/types.ts'
@@ -10,6 +10,8 @@ import { cr, num, pctChange, signedCr, tone } from './format.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { NewsList } from './NewsList.tsx'
 import { PillarsCard } from './PillarsCard.tsx'
+import { TownEventDialog } from './TownEventDialog.tsx'
+import { townRevealEvents } from './lifeImages.ts'
 import { regionName } from './regions.ts'
 import { shopFlowText } from './shops.ts'
 import { historyEra, stageAt } from './history.ts'
@@ -36,12 +38,18 @@ export function GameScreen({ game, error, changes, dispatch, onDismissError }: P
   const report = game.lastReport
   const decision = game.player.decision
   const actRef = useRef<HTMLDivElement>(null)
+  // A town event's end lands once per report, after any pending choice is made (P4-7 (3)).
+  const [seenTown, setSeenTown] = useState<string | null>(null)
+  const townEvents = townRevealEvents(report)
+  const townKey = `${game.seed}-${report?.toAge ?? 0}`
+  const townReveal = !decision && townEvents.length > 0 && seenTown !== townKey
+  const modal = decision !== null || townReveal
 
   return (
     <>
-      <StatusBar game={game} inert={decision !== null} />
+      <StatusBar game={game} inert={modal} />
 
-      <main className={styles.page} inert={decision !== null}>
+      <main className={styles.page} inert={modal}>
         <div className={styles.columns}>
           <div className={styles.readColumn}>
             <NewsCard game={game} />
@@ -63,11 +71,12 @@ export function GameScreen({ game, error, changes, dispatch, onDismissError }: P
         </div>
       ) : null}
 
-      {!error && !decision ? <ChangeToast chips={changes.list} id={changes.id} /> : null}
+      {!error && !modal ? <ChangeToast chips={changes.list} id={changes.id} /> : null}
 
       {decision ? <DecisionDialog game={game} decision={decision} dispatch={dispatch} /> : null}
+      {townReveal ? <TownEventDialog game={game} events={townEvents} onClose={() => setSeenTown(townKey)} /> : null}
 
-      <footer className={styles.bottombar} inert={decision !== null}>
+      <footer className={styles.bottombar} inert={modal}>
         <div className={styles.bottombarInner}>
           <span className={styles.bottomNote}>町・人生の行動・時間の使い方を決めたら</span>
           <button type="button" className={`${styles.ghost} ${styles.jumpToTabs}`} onClick={() => actRef.current?.scrollIntoView({ block: 'start' })}>

@@ -65,6 +65,9 @@
   --page-max: 1120px;
   --tap: 36px;
   --motion: 150ms ease-out;
+  /* Text laid over a picture: always light on a dark shade, in both themes. */
+  --c-on-image: #ffffff;
+  --c-image-shade: rgb(12 14 18 / 72%);
 
   /* Soft backgrounds derived from the semantic colours */
   --c-up-soft: color-mix(in srgb, var(--c-up) 12%, transparent);

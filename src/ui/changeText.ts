@@ -1,10 +1,11 @@
 import { FLAG_TEXT } from '../data/linkText.ts'
 import { SHOPS } from '../data/possessions.ts'
-import { INDUSTRIES, JOBS, MILESTONES, SKILLS } from '../data/rules.ts'
+import { EVENTS, INDUSTRIES, JOBS, MILESTONES, SKILLS } from '../data/rules.ts'
+import { townEventLead } from '../data/townEventText.ts'
 import type { Change, PillarChange, TownChange } from '../engine/changes.ts'
 import { DISTRICTS, TOWN_LAYOUT } from '../data/town.ts'
-import type { DistrictId, ModifierTarget } from '../engine/types.ts'
-import { signedCr } from './format.ts'
+import type { DistrictId, GameState, ModifierTarget } from '../engine/types.ts'
+import { cr, signedCr } from './format.ts'
 import { PILLAR_NAME } from './pillarText.ts'
 
 /** One chip of the 「ポン」 popup: the words, and whether it is good, bad or neither for the player. */
@@ -87,4 +88,20 @@ export function townChips(changes: TownChange[], layout?: readonly DistrictId[])
 /** 「健康 +5」: the pillars a single action moved (rules §17), first in the pop-up. */
 export function pillarChips(changes: PillarChange[]): ChangeChip[] {
   return changes.map((c) => ({ text: `${PILLAR_NAME[c.pillar]} ${signed(c.delta)}`, tone: tone(c.delta) }))
+}
+
+type TownEventReport = NonNullable<GameState['lastReport']>['town']['events'][number]
+
+/**
+ * One tile's change in running prose (f1): 「新しい駅が開業し、空き地から駅前になった。値段 A → B、人通り a → b」,
+ * or 「灯石が見つかり、値段が A → B、人通りが a → b に」 when the district stays.
+ */
+export function movedText(e: TownEventReport, t: TownEventReport['myTiles'][number]): string {
+  const lead = townEventLead(e) || `${EVENTS[e.eventId].outcomes[e.outcomeIndex].text}ことで`
+  const district = t.districtBefore !== t.districtAfter
+  const price = t.priceBefore !== t.priceAfter ? `値段${district ? ' ' : 'が '}${cr(t.priceBefore)} → ${cr(t.priceAfter)}` : null
+  const traffic = t.trafficBefore !== t.trafficAfter ? `人通り${district ? ' ' : 'が '}${t.trafficBefore} → ${t.trafficAfter}` : null
+  const rest = [price, traffic].filter((x) => x !== null).join('、')
+  if (district) return `${lead}、${DISTRICTS[t.districtBefore].name}から${DISTRICTS[t.districtAfter].name}になった。${rest}`
+  return rest ? `${lead}、${rest}に` : lead
 }
