@@ -75,11 +75,27 @@ export function tileOwnerLine(owner: 'town' | 'rival', forSale: boolean): string
   return forSale ? '売り出し中' : '町の人のマス。頼めば値段の 1.5 倍で譲ってもらえる'
 }
 
+/** The site of an omen that turns a tile into the land's centre (rules §16.6, §21.3), by the event's ID. */
+export type SiteEventId = 'new_station' | 'new_route' | 'new_spring'
+const SITE_NAME: Record<SiteEventId, string> = {
+  new_station: '新しい駅の予定地',
+  new_route: '新しい航路の港になる砂浜',
+  new_spring: '湯が湧きそうな岩場',
+}
+
 /** The rival bought a tile first (rules §20.2.3), for the life log and 「この3年のあなた」. */
-export function rivalBoughtLine(district: DistrictId, stationSite: boolean): string {
+export function rivalBoughtLine(district: DistrictId, stationSite: boolean, site: SiteEventId = 'new_station'): string {
   return stationSite
-    ? `ライバルの${RIVAL_TEXT.name}が、新しい駅の予定地を先に買った。`
+    ? `ライバルの${RIVAL_TEXT.name}が、${SITE_NAME[site]}を先に買った。`
     : `ライバルの${RIVAL_TEXT.name}が、${place(district)}のマスを買った。`
+}
+
+/**
+ * The note on a site the rival took (rules §20.2.3, 8f9038d): it can be bought back at twice the price until the
+ * outcome is out. `price` is that buy price (buyPrice), so the note and the button say the same amount.
+ */
+export function siteBuybackLine(price: number, site: SiteEventId = 'new_station'): string {
+  return `${SITE_NAME[site]}は${RIVAL_TEXT.name}のものになった。結果が出る前なら、${RIVAL_TEXT.name}から値段の 2 倍（${cr(price)}）で買い戻せる`
 }
 
 /** The buy-out offer on one of the player's tiles, shown in the town tab until the next time advance. */

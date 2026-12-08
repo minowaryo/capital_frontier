@@ -7,6 +7,7 @@ import {
   legacyLines,
   rivalBoughtLine,
   rivalOfferLine,
+  siteBuybackLine,
   vigorLine,
   vigorStage,
 } from '../src/data/pathsText.ts'
@@ -21,6 +22,10 @@ describe('株以外の勝ち筋の文面（rules §20）', () => {
     expect(rivalBoughtLine('shops', false)).toBe(`ライバルの${RIVAL_TEXT.name}が、商店街のマスを買った。`)
     expect(rivalBoughtLine('vacant', true)).toBe(`ライバルの${RIVAL_TEXT.name}が、新しい駅の予定地を先に買った。`)
     expect(rivalOfferLine('station', 3500)).toContain('駅前のマスを 3,500万Cr で')
+    expect(rivalBoughtLine('vacant', true, 'new_route')).toBe(`ライバルの${RIVAL_TEXT.name}が、新しい航路の港になる砂浜を先に買った。`)
+    expect(siteBuybackLine(800)).toBe(
+      `新しい駅の予定地は${RIVAL_TEXT.name}のものになった。結果が出る前なら、${RIVAL_TEXT.name}から値段の 2 倍（800万Cr）で買い戻せる`,
+    )
   })
 
   test('町の活気の1行は、前後の値と理由ごとの増減を出し、0の理由は省く（§20.2.1）', () => {
