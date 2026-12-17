@@ -43,3 +43,32 @@ export function botLife(seed: string, personalSeed: string, land: LandId): GameS
 export function otherLandLives(game: GameState): { land: LandId; life: GameState }[] {
   return LAND_IDS.filter((l) => l !== game.player.birthLand).map((land) => ({ land, life: botLife(game.seed, `${game.personalSeed}:${land}`, land) }))
 }
+
+/** One step of a life that chooses nothing: the most cautious answer to a pending choice, else three years. */
+function idleStep(s: GameState): GameState {
+  const d = s.player.decision
+  if (d) {
+    const tries =
+      d.kind === 'event'
+        ? [...d.options].reverse().filter((o) => o.available)
+        : [{ id: d.kind === 'offer' ? 'decline' : 'reemploy', personId: undefined, jobId: undefined }]
+    for (const o of tries) {
+      const r = applyAction(s, { type: 'RESOLVE_DECISION', optionId: o.id, personId: o.personId, jobId: o.jobId })
+      if (r.ok) return r.state
+    }
+    throw new Error(`idle: no option could be chosen (${d.kind})`)
+  }
+  const r = applyAction(s, { type: 'ADVANCE_TIME' })
+  if (!r.ok) throw new Error(`idle: ${r.error.code}`)
+  return r.state
+}
+
+/**
+ * 何もしなかったあなた (rules §21.4, S13): the player's own start — the same world, personal seed, birth land and
+ * partner preference — lived to 80 without choosing anything: the first plan, no portfolio, no tiles, no shop.
+ */
+export function idleLife(game: GameState): GameState {
+  let s = createGame(game.seed, game.personalSeed, { land: game.player.birthLand, partnerPreference: game.player.partnerPreference })
+  for (let i = 0; i < 400 && !s.finished; i++) s = idleStep(s)
+  return s
+}

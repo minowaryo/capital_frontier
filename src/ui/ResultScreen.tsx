@@ -10,7 +10,7 @@ import { PILLAR_NAME } from './pillarText.ts'
 import { PILLAR_IDS } from '../data/pillars.ts'
 import { placementName, stakeWords } from './land.ts'
 import { LAND_TEXT, OTHER_LAND_PEOPLE } from '../data/landText.ts'
-import { otherLandLives } from '../engine/bot.ts'
+import { idleLife, otherLandLives } from '../engine/bot.ts'
 import { regionName } from './regions.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { Badge, Card, SceneImage, type BadgeTone } from './parts.tsx'
@@ -202,18 +202,25 @@ function LifeScores({ game }: { game: GameState }) {
 }
 
 /**
- * 同じ時代を生きたほかの土地の人 (rules §21.4): the people born in the other two lands, lived by the computer in
- * the same world, set beside the player by the four pillars.
+ * 同じ時代を生きた人と比べる (rules §21.4): the player's own start lived without choosing anything (S13), and the
+ * people born in the other two lands, lived by the computer in the same world, set beside the player by the four pillars.
  */
 function OtherLands({ game }: { game: GameState }) {
-  // Two whole lives: worked out once per finished game.
+  // Three whole lives: worked out once per finished game.
   const lives = useMemo(() => otherLandLives(game), [game])
+  const idle = useMemo(() => idleLife(game), [game])
   const rows = [
-    { key: 'me', name: 'あなた', land: game.player.birthLand, scores: lifeScores(game) },
-    ...lives.map(({ land, life }) => ({ key: land, name: OTHER_LAND_PEOPLE[land].name, land, scores: lifeScores(life) })),
+    { key: 'me', name: 'あなた', note: `${LAND_TEXT[game.player.birthLand].name}に生まれた`, scores: lifeScores(game) },
+    { key: 'idle', name: '何もしなかったあなた', note: '同じ生まれで、何も選ばなかったら', scores: lifeScores(idle) },
+    ...lives.map(({ land, life }) => ({
+      key: land,
+      name: OTHER_LAND_PEOPLE[land].name,
+      note: `${LAND_TEXT[land].name}に生まれた`,
+      scores: lifeScores(life),
+    })),
   ]
   return (
-    <Card title="同じ時代を生きたほかの土地の人" aside="同じ世界の出来事と値動きを、ほかの土地で生きた人">
+    <Card title="同じ時代を生きた人と比べる" aside="同じ世界の出来事と値動きの中で">
       <table className={styles.ledger}>
         <thead>
           <tr>
@@ -229,7 +236,7 @@ function OtherLands({ game }: { game: GameState }) {
             <tr key={r.key}>
               <th>
                 {r.name}
-                <span className={styles.jobReq}>{LAND_TEXT[r.land].name}に生まれた</span>
+                <span className={styles.jobReq}>{r.note}</span>
               </th>
               <td>
                 {r.scores.assets.title}
