@@ -25,6 +25,11 @@ const BY_EVENT: Partial<Record<LifeEventId, string>> = {
   scam: 'life-scam',
   burnout: 'life-burnout',
   big_inherit: 'life-big-inherit',
+  // Everyday small events (rules §15.7.6).
+  reunion: 'life-reunion',
+  checkup_flag: 'life-checkup-flag',
+  local_role: 'life-local-role',
+  hobby_club: 'life-hobby-club',
 }
 
 const ALT: Record<string, string> = {
@@ -48,6 +53,10 @@ const ALT: Record<string, string> = {
   'life-scam': 'カフェの卓で、派手な時計の手が差し出す投資の冊子',
   'life-burnout': '夜明けの暗い部屋で、ベッドの端に座る後ろ姿',
   'life-big-inherit': '古い大きな屋敷の門の前に立つ後ろ姿',
+  'life-reunion': '旅館の宴会場の入口で、懐かしい顔ぶれの輪に向かう後ろ姿',
+  'life-checkup-flag': '健診の結果の紙を手に、台所の卓に座る手元',
+  'life-local-role': '法被姿で町の祭りの準備を手伝う後ろ姿',
+  'life-hobby-club': '川辺で趣味の会の仲間と並んで釣り糸を垂れる後ろ姿',
 }
 
 /** Picture for a pending decision, or null. Job offers reuse the invitation picture. */

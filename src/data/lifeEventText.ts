@@ -186,6 +186,38 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
       change: { label: '転職を考える', description: () => '知り合いに相談し、別の道を探す。やりがい +10、今と違う職の誘いが 1 つ届く' },
     },
   },
+  reunion: {
+    title: '同窓会の案内',
+    body: () => '学生時代の同窓会の案内が届いた。会場は遠く、行くなら泊まりがけになる。',
+    options: {
+      attend: { label: '顔を出す', description: () => '懐かしい顔と夜通し話す。現金 −100万Cr、つながり +6、人脈 +3' },
+      skip: { label: '今回は見送る', description: () => 'その週末は自分のことに使う。やりがい +2' },
+    },
+  },
+  checkup_flag: {
+    title: '健診の数値',
+    body: () => '健康診断の結果に、要注意の印がついていた。今すぐどうこうではないが、気にはなる。',
+    options: {
+      change: { label: '暮らしを改める', description: () => '食事を見直し、歩く習慣をつける。現金 −100万Cr、健康 +6' },
+      wait: { label: '様子を見る', description: () => '忙しさに紛れて、そのままにする。健康 −4' },
+    },
+  },
+  local_role: {
+    title: '地域の世話役',
+    body: () => '地域の世話役を引き受けてくれないかと頼まれた。顔の広さを見込まれてのことらしい。',
+    options: {
+      accept: { label: '引き受ける', description: () => '行事や見回りで町を走り回る。やりがい +8、つながり +5、健康 −3' },
+      decline: { label: '断る', description: () => '自分の暮らしを大事にする。健康 +2、つながり −2' },
+    },
+  },
+  hobby_club: {
+    title: '趣味の会',
+    body: () => '近所の趣味の会に誘われた。週に一度、同じ年ごろの人たちが集まっているという。',
+    options: {
+      join: { label: '入る', description: () => '道具をそろえ、仲間と出かける。現金 −100万Cr、健康 +5、つながり +5' },
+      alone: { label: '一人で楽しむ', description: () => '自分のペースで好きなことを続ける。やりがい +4' },
+    },
+  },
   // The lands' own events (rules §21.3), worded in landText.ts.
   ...LAND_LIFE_EVENT_TEXT,
 }

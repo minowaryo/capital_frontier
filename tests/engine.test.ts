@@ -4230,3 +4230,70 @@ describe('生まれの土地（rules §21）', () => {
     expect(choose(ev, 'decline').player.cash).toBe(3000)
   })
 })
+
+describe('暮らしの小さな出来事（rules §15.7.6）', () => {
+  const NEW_SMALL = ['reunion', 'checkup_flag', 'local_role', 'hobby_club'] as const
+  const atAge = (age: number) =>
+    calm('novaria', (x) => {
+      x.age = age
+      x.player.cash = 1000
+    })
+  const eligibleAt = (age: number) => NEW_SMALL.filter((id) => LIFE_EVENTS[id].condition(eventContext(atAge(age))))
+
+  test('4つとも小で、同窓会は35歳から、健診の数値は50歳から、世話役は55歳から、趣味の会は60歳から候補になる', () => {
+    for (const id of NEW_SMALL) expect(LIFE_EVENTS[id].size).toBe('small')
+    expect(eligibleAt(32)).toEqual([])
+    expect(eligibleAt(35)).toEqual(['reunion'])
+    expect(eligibleAt(50)).toEqual(['reunion', 'checkup_flag'])
+    expect(eligibleAt(56)).toEqual(['reunion', 'checkup_flag', 'local_role'])
+    expect(eligibleAt(62)).toEqual(['reunion', 'checkup_flag', 'local_role', 'hobby_club'])
+  })
+
+  test('店もマスも持たない町の71歳にも、小の出来事の候補がある（backlog F-4）', () => {
+    const retired = atAge(71)
+    const ctx = eventContext(retired)
+    expect(retired.player.shop).toBeNull()
+    expect(retired.player.tiles).toEqual([])
+    const small = LIFE_EVENT_IDS.filter((id) => LIFE_EVENTS[id].size === 'small' && LIFE_EVENTS[id].condition(ctx))
+    expect(small).toEqual(expect.arrayContaining([...NEW_SMALL]))
+  })
+
+  test('同窓会：顔を出すと現金 −100・つながり +6・人脈 +3、見送るとやりがい +2', () => {
+    const s = atAge(44)
+    const go = choose(withEvent(s, 'reunion'), 'attend')
+    expect(go.player.cash).toBe(1000 - 100)
+    expect(go.player.pillars.bonds).toBe(40 + 6)
+    expect(go.player.network).toBe(s.player.network + 3)
+    const skip = choose(withEvent(s, 'reunion'), 'skip')
+    expect(skip.player.cash).toBe(1000)
+    expect(skip.player.pillars.purpose).toBe(50 + 2)
+  })
+
+  test('健診の数値：暮らしを改めると現金 −100・健康 +6、様子を見ると健康 −4', () => {
+    const s = atAge(53)
+    const fix = choose(withEvent(s, 'checkup_flag'), 'change')
+    expect(fix.player.cash).toBe(1000 - 100)
+    expect(fix.player.pillars.health).toBe(50 + 6)
+    const wait = choose(withEvent(s, 'checkup_flag'), 'wait')
+    expect(wait.player.cash).toBe(1000)
+    expect(wait.player.pillars.health).toBe(50 - 4)
+  })
+
+  test('世話役：引き受けるとやりがい +8・つながり +5・健康 −3、断ると健康 +2・つながり −2', () => {
+    const s = atAge(68)
+    const take = choose(withEvent(s, 'local_role'), 'accept')
+    expect(take.player.pillars).toEqual({ health: 50 - 3, purpose: 50 + 8, bonds: 40 + 5 })
+    const no = choose(withEvent(s, 'local_role'), 'decline')
+    expect(no.player.pillars).toEqual({ health: 50 + 2, purpose: 50, bonds: 40 - 2 })
+  })
+
+  test('趣味の会：入ると現金 −100・健康 +5・つながり +5、一人で楽しむとやりがい +4', () => {
+    const s = atAge(71)
+    const join = choose(withEvent(s, 'hobby_club'), 'join')
+    expect(join.player.cash).toBe(1000 - 100)
+    expect(join.player.pillars).toEqual({ health: 50 + 5, purpose: 50, bonds: 40 + 5 })
+    const alone = choose(withEvent(s, 'hobby_club'), 'alone')
+    expect(alone.player.cash).toBe(1000)
+    expect(alone.player.pillars).toEqual({ health: 50, purpose: 50 + 4, bonds: 40 })
+  })
+})

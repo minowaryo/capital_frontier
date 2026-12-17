@@ -88,6 +88,10 @@ export type LifeEventId =
   | 'poor_catch'
   | 'rockfall'
   | 'vein'
+  | 'reunion'
+  | 'checkup_flag'
+  | 'local_role'
+  | 'hobby_club'
 export type LifeEventSize = 'small' | 'big' | 'mega'
 /** What a portfolio splits money into: the four industries and cash (rules §18). */
 export type PortfolioKey = IndustryId | 'cash'

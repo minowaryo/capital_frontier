@@ -351,6 +351,38 @@
       "prompt": "Seen from behind at a distance, the protagonist stands at the iron gate of a large old house in the countryside with an overgrown garden and tall trees in late autumn light, holding an old brass key, a mustard-ochre scarf. A fortune from a relative never met."
     },
     {
+      "id": "life-reunion",
+      "kind": "protagonist",
+      "file": "life-reunion.webp",
+      "alt": "旅館の宴会場の入口で、懐かしい顔ぶれの輪に向かう後ろ姿",
+      "quality": "high",
+      "prompt": "Seen from behind, the protagonist in middle age pauses at the open sliding door of a warm-lit inn banquet room where a group of old classmates of the same age laugh around low tables, one waving toward the door; a travel bag on the shoulder, a mustard-ochre scarf. Nostalgic, warm, gentle evening light."
+    },
+    {
+      "id": "life-checkup-flag",
+      "kind": "protagonist",
+      "file": "life-checkup-flag.webp",
+      "alt": "健診の結果の紙を手に、台所の卓に座る手元",
+      "quality": "high",
+      "prompt": "Close view of the protagonist's hands holding a health-checkup result sheet with one value circled in red, on a simple kitchen table beside a cup of tea, a pair of walking shoes by the chair and a mustard-ochre scarf over the chair back. Quiet morning light, thoughtful, not alarming."
+    },
+    {
+      "id": "life-local-role",
+      "kind": "protagonist",
+      "file": "life-local-role.webp",
+      "alt": "法被姿で町の祭りの準備を手伝う後ろ姿",
+      "quality": "high",
+      "prompt": "Seen from behind, an older protagonist in a plain festival happi coat over everyday clothes helps neighbours hang paper lanterns along a small residential street before a local festival, a clipboard tucked under one arm, a mustard-ochre scarf. Busy, friendly, late afternoon light."
+    },
+    {
+      "id": "life-hobby-club",
+      "kind": "protagonist",
+      "file": "life-hobby-club.webp",
+      "alt": "川辺で趣味の会の仲間と並んで釣り糸を垂れる後ろ姿",
+      "quality": "high",
+      "prompt": "Seen from behind, an older protagonist sits on a folding stool on a quiet riverbank with three other seniors of a hobby club, fishing rods out over calm water, a thermos and lunch boxes between them, a mustard-ochre scarf. Relaxed, companionable, soft morning mist."
+    },
+    {
       "id": "home-city",
       "kind": "life",
       "file": "home-city.webp",

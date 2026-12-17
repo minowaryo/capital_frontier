@@ -391,6 +391,66 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
       { id: 'decline', effects: [] },
     ],
   },
+  // --- everyday small events, open to anyone with no job or holdings (rules §15.7.6, backlog F-4). Kept last. ---
+  reunion: {
+    size: 'small',
+    tone: 'good',
+    condition: (c) => c.age >= 35,
+    options: [
+      {
+        id: 'attend',
+        effects: [{ kind: 'cash', amount: -100 }, { kind: 'pillar', pillar: 'bonds', amount: 6 }, { kind: 'network', amount: 3 }],
+      },
+      { id: 'skip', effects: [{ kind: 'pillar', pillar: 'purpose', amount: 2 }] },
+    ],
+  },
+  checkup_flag: {
+    size: 'small',
+    tone: 'bad',
+    condition: (c) => c.age >= 50,
+    options: [
+      { id: 'change', effects: [{ kind: 'cash', amount: -100 }, { kind: 'pillar', pillar: 'health', amount: 6 }] },
+      { id: 'wait', effects: [{ kind: 'pillar', pillar: 'health', amount: -4 }] },
+    ],
+  },
+  local_role: {
+    size: 'small',
+    tone: 'good',
+    condition: (c) => c.age >= 55,
+    options: [
+      {
+        id: 'accept',
+        effects: [
+          { kind: 'pillar', pillar: 'purpose', amount: 8 },
+          { kind: 'pillar', pillar: 'bonds', amount: 5 },
+          { kind: 'pillar', pillar: 'health', amount: -3 },
+        ],
+      },
+      {
+        id: 'decline',
+        effects: [
+          { kind: 'pillar', pillar: 'health', amount: 2 },
+          { kind: 'pillar', pillar: 'bonds', amount: -2 },
+        ],
+      },
+    ],
+  },
+  hobby_club: {
+    size: 'small',
+    tone: 'good',
+    condition: (c) => c.age >= 60,
+    options: [
+      {
+        id: 'join',
+        effects: [
+          { kind: 'cash', amount: -100 },
+          { kind: 'pillar', pillar: 'health', amount: 5 },
+          { kind: 'pillar', pillar: 'bonds', amount: 5 },
+        ],
+      },
+      { id: 'alone', effects: [{ kind: 'pillar', pillar: 'purpose', amount: 4 }] },
+    ],
+  },
 }
 
 export const LIFE_EVENT_IDS = Object.keys(LIFE_EVENTS) as LifeEventId[]
