@@ -1,63 +1,44 @@
-# 引き継ぎ（2026-12-08、セッションの立ち上げ直し）
+# 引き継ぎ（2026-12-17 更新）
 
-セッションが全部立ち上がり直した。新しいセッションは、まず自分がどの担当（PLAN.md「作業体制」の 77・74・bd・f1・f7）を引き継ぐかを capital-frontier-90 に伝える。
-
-| 前の担当 | 今のセッション |
-|---|---|
-| 77（仕様・docs・とりまとめ） | capital-frontier-90 |
-| f1（設定・確認・文面・台帳への記録） | capital-frontier-b2 |
-| 74（エンジン src/**・tests/**） | capital-frontier-b2 [8a0e04] が引き取り中（§21 のエンジンの残り。74 のセッションが立ち上がっていないため） |
-| bd（画面 src/ui・App.tsx・index.css・絵・撮影） | capital-frontier-b2 [8a0e04] が引き取り中（2026-12-08、ユーザーの指示で。作業ツリーの 9 ファイルから §21 の画面まで） |
-| f7（push・台帳） | 継続（立ち上げ直しなし）。90 からは capital-frontier-f4 の名前で届く |
+2026-12-08 の立ち上げ直しのあと、§21 生まれの土地まで入った。capital_frontier のほかのセッションは、いま動いていない。新しいセッションは、まずこのメモと PLAN.md「作業体制」を読み、どの担当（77・74・bd・f1・f7）として動くかをユーザーに伝える。
 
 ## 今の状態
 
-- HEAD 32d8cd6（f1 の文面を土地つきにしたもの）。check:head 290 tests 通過（90 が確認）。
-- 進める順（2026-12-08 ユーザー確認、PLAN.md 0.05）：§20.1 蓄えから払う ✓ → §20.2 町を広げる ✓ → **§21 生まれの土地（町・海・谷）← 今ここ** → プレイテスト #5 → §20.3 店を大きくする → §20.4 人と家族 → 空・森。
-- 仕様の正は docs/rules.md §20・§21。backlog は docs/backlog.md の P4-1〜P4-8。
-- 開発サーバーは http://localhost:5180/ で動いている（5173 は Docker と WSL が使っている）。
+- HEAD は `git log -1` で確かめる。2026-12-17 時点で `npm run check` は 310 tests・check:ui とも通過。
+- 進める順（2026-12-08 ユーザー確認、PLAN.md 0.05）：§20.1 蓄えから払う ✓ → §20.2 町を広げる ✓ → §21 生まれの土地（町・海・谷）✓ → **プレイテスト #5 ← 今ここ（ユーザーが遊ぶ）** → §20.3 店を大きくする → §20.4 人と家族 → 空・森 → 0.04 の順（① 社会資本 → ② 合流の線 → ③ 生い立ち → ⑤ 時代で変わる価値観）。
+- #5 の遊び方の案内は docs/playtest-log.md の先頭。感想は同じファイルの「記録」に書き、不満は docs/backlog.md、新しいアイデアは idea-bank 台帳 §4 に積む。
+- 仕様の正は docs/rules.md。0.05 は §20・§21。
+- 開発サーバーは 5180 番で起動する（5173 は Docker と WSL が使っている。known-pitfalls）。
+
+## 2026-12-17 に入ったもの（ユーザー「残作業 2・3・4 と、いくつかの案を実装してよい」）
+
+| コミット | 中身 |
+|---|---|
+| 4a04269 | テストの制限時間を vite.config.ts の 120 秒に一本化（重いテストが負荷で 5 秒を超えて落ちていた。backlog T-6） |
+| 908e1bf・c7b9d07 | 暮らしの小さな出来事 4 つ（rules §15.7.6、backlog F-4）：同窓会・健診の数値・地域の世話役・趣味の会。65 歳以降も小の出来事が起きる。絵 4 枚 |
+| d54e245・971b1c9 | 結果画面の「同じ時代を生きた人と比べる」に「何もしなかったあなた」（rules §21.4、backlog S13） |
+
+F-4 の値は仮。#5 の感想で見直す。
 
 ## 担当ごとの続き
 
 ### 74（エンジン）
 
-- §21 で済んだもの：土地の抽選（7d39717）、new_route・new_spring・storm（a328f1b・94ef65a）。
-- 残り（rules §21.3・§21.4）：
-  - お金の置き場所の名前を土地ごとに出す（中身は 4 業種のまま）。
-  - 柱の傾向（理由 `land`）：海はつながり +1、谷はやりがい +1・健康 −1。
-  - 土地の出来事：big_catch・poor_catch（「移る」はこのターンかぎり引っ越し費 0）・rockfall・vein。
-  - ほかの土地の出来事が届く（客足 ×1.1、理由 `land`）。
-  - move の行き先に、ほかの土地を足す。
-  - 結果画面に、ほかの 2 つの土地の Bot の人生を並べる。
-- f1（b2）からの連絡：文面の関数はどれも最後に `land: LandId`（省略時 'town'）を受ける。game.ts で次の 3 つを渡す。
-  - `townEventLine(townReport, state.player.land)`（2209 行あたり）
-  - `rivalBoughtLine(d, isSite, site ?? state.player.land)`
-  - `rivalOfferAcceptedLine`・`rivalShopOpenedLine` に `state.player.land`
-  - `VIGOR_REASON_TEXT` に newRoute・newSpring を足し済み。前兆の文は `landEventWords(land, eventId)` で引ける。
+- #5 の後：§20.3 店を大きくする → §20.4 人と家族（rules に書き済み）。§20.4 の後に「人と家族」の人生を §20.0 の目安で測り直す（今は株を放っておく人生の 0.67 倍で、目安 0.7 をわずかに下回る）。
+- 判断待ちの数値：R-5・R-7・R-8・R-13・R-14・C-4・C-5（docs/backlog.md）。
 
-### bd（画面）
+### bd（画面・絵）
 
-- 作業ツリーに、コミットされていない画面の変更がある（src/App.tsx、src/ui/AssetsPanel.tsx・GameScreen.tsx・TownEventDialog.tsx・TownPanel.tsx・changeText.ts・shops.ts・ui.module.css、新規 src/ui/land.ts）。bd を引き継ぐセッションが中身を確かめてコミットする。ほかの担当は触らない。
-- f1（b2）からの連絡：画面の文面に `game.player.land` を渡す。
-  - PillarsCard は `townEvents.map(townChangeLineIn(land))`。`rivalBoughtLine`・`rivalShopOpenedLine`・`vigorLine`（4 つ目の引数）に land。
-  - TownEventDialog は `townChangeLineIn(land)(e)`。changeText は `townEventLead(e, land)`。TownPanel は `rivalOfferLine(district, price, land)`。
-  - 区画名は `LAND_TEXT[land].districts`。
-- 残り（rules §21）：
-  - 開始画面で土地を一番上に出す（情景の絵＋1 日 3 行。海・谷の絵は 0a440a7 で描き済み）。
-  - 町のタブの区画名を、土地ごとに出す。
-  - 蓄えのタブの置き場所の名前を、土地ごとに出す。
-  - 結果画面に、ほかの土地の 2 人を並べる。
-- 絵の費用は累計 約 1,420／3,000 円。
+- 絵の費用は累計 約 1,584／3,000 円（`npm run images -- --usage`）。次の候補：ライバルの顔、§20.3・§20.4 の節目の絵、年を重ねた顔（P4-8）。
+- 未着手の小さな改善：R-6（人生の線に時代の流れ）、S9、S12、S4 の残り（前兆の行に「あなたへの影響」）。
 
-### f7（push・台帳）
+### f7（push）
 
-- f7 は 78e7f73 まで push 済み。7d39717〜32d8cd6（生まれの土地）は、bd の画面が入るまで止めている（海・谷に生まれても町の区画名が出るため）。bd を引き継いだセッションは、§21 の画面をコミットしたら f4（f7）に「コミット完了」を送る。f7 が HEAD を確かめて、まとめて push する。
-- f1（b2）から：「コミット完了：32d8cd6」。
+- 2026-12-17、ユーザーの指示で 78e7f73 から先をまとめて push した。以後も push はユーザーの明示の指示があったときだけ。
 
 ## 決まりごと（変わらない）
 
 - 自分の担当ファイルだけを `git add <path>` する（`-A` は使わない）。
 - コミットメッセージは英語で、最後に `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` を付ける。
-- push は f7 だけが行う。force push はしない。
+- force push はしない。
 - rules.md を先に直してから実装する。
-- 区切りごとに 90 に知らせる。
