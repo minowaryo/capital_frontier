@@ -864,7 +864,7 @@ describe('手掛かり・噂・市場の見方（rules §10.1）', () => {
     expect(Math.abs(low.rate - 0.75)).toBeLessThan(0.05)
     const high = clueHitRate(100)
     expect(Math.abs(high.rate - 0.95)).toBeLessThan(0.03)
-  }, 30_000)
+  })
 
   test('人脈20以上なら、リード1の前兆と同時に噂が出る。20未満なら出ない', () => {
     let rumors = 0
@@ -1001,7 +1001,7 @@ describe('不変条件（rules §13）', () => {
     for (let i = 0; i < 300; i++) for (const h of playToEnd(createGame(`all-${i}`)).world.omenHistory) seen.add(h.eventId)
     expect(seen.size).toBe(Object.keys(EVENTS).length)
     expect(seen.size).toBe(20)
-  }, 30_000)
+  })
 
   test('結果の出現率は表の確率どおり（手掛かりの導入で偏らない）', () => {
     let crash = 0
@@ -1015,7 +1015,7 @@ describe('不変条件（rules §13）', () => {
     }
     expect(n).toBeGreaterThan(600)
     expect(Math.abs(crash / n - 0.6)).toBeLessThan(0.07)
-  }, 60_000)
+  })
 })
 
 describe('前兆のタイミング（rules §8, §10）', () => {
@@ -1801,7 +1801,7 @@ describe('前兆の回数と記録の重複（rules §10 R-1、S10）', () => {
       for (const h of s.world.omenHistory) counts.set(h.eventId, (counts.get(h.eventId) ?? 0) + 1)
       expect(Math.max(...counts.values())).toBeLessThanOrEqual(2)
     }
-  }, 30_000)
+  })
 
   test('「このとき保有」の同じ注記は、人生の記録に1回だけ出る', () => {
     for (const seed of seeds) {
@@ -2309,7 +2309,7 @@ describe('Fable §15 レビューの再発防止', () => {
         expect(Number.isFinite(netWorth(s))).toBe(true)
       }
     }
-  }, 60_000)
+  })
 })
 
 describe('人生の記録の区分', () => {
@@ -3911,7 +3911,7 @@ describe('生まれの土地（rules §21）', () => {
     const base = worldTrace(createGame('world-2', 'me-1', { land: 'town' }))
     expect(worldTrace(createGame('world-2', 'me-1', { land: 'sea' }), activeStrategy)).toEqual(base)
     expect(worldTrace(createGame('world-2', 'me-1', { land: 'valley' }))).toEqual(base)
-  }, 30_000)
+  })
 
   test('町の土地の値は §16 のまま。区画の役割と建物の有無はどの土地でも同じで、36マス', () => {
     for (const d of Object.keys(DISTRICTS) as (keyof typeof DISTRICTS)[]) {
@@ -4038,7 +4038,7 @@ describe('生まれの土地（rules §21）', () => {
       expect(seen).toBeGreaterThan(0)
       expect(sites.size).toBeGreaterThan(1)
     }
-  }, 60_000)
+  })
 
   test('嵐が来ると、海岸の列にある自分の建物のマスだけ傷み +20（上限100）。それたら何もしない', () => {
     const port = LANDS.sea.coast.find((id) => LANDS.sea.layout[id] === 'station')!

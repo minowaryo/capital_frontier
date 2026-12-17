@@ -39,10 +39,10 @@ describe('同じ時代を生きたほかの土地の人（rules §21.4）', () =
       // Someone else: not the player's personal stream
       expect(life.personalSeed).not.toBe(mine.personalSeed)
     }
-  }, 30_000)
+  })
 
   test('同じ人生からは、いつも同じ2人が出る', () => {
     const mine = createGame('world-c', 'me-c', { land: 'valley' })
     expect(otherLandLives(mine)).toEqual(otherLandLives(mine))
-  }, 30_000)
+  })
 })
