@@ -144,6 +144,9 @@ export type TownOp =
   | 'shop'
   | 'close_shop'
   | 'accept_offer'
+  | 'stand'
+  | 'hire'
+  | 'let_go'
 
 /** Who holds a tile (rules §20.2.3): the player, the town's people or the rival. */
 export type TileOwner = 'me' | 'town' | 'rival'
@@ -298,7 +301,8 @@ export interface TurnReport {
   networkAfter: number
   /** Partner's income (or partner pension) for these 3 years. */
   partnerIncome: number
-  shop: ShopReport | null
+  /** One statement per shop, in the order of `player.shops` (rules §20.3). */
+  shops: ShopReport[]
   /** Rent received, each owned tile's change (rules §16.4.2) and the town events resolved (rules §16.6). */
   town: { rent: number; tiles: TileReport[]; events: TownEventReport[]; vigor: VigorReport; market: TownMarketReport }
   /** The rebalance at the end of the turn, or null without a portfolio policy (rules §18.2). */
@@ -442,6 +446,8 @@ export interface OwnedShop {
   tileId: number
   /** Within the shop kind's range (rules §15.3.1), two decimals at most. */
   reputation: number
+  /** People hired, 0 to STAFF_PER_SHOP_MAX (rules §20.3). */
+  staff: number
 }
 
 /** A person who can become the partner (rules §19.2, src/data/people.ts). */
@@ -487,7 +493,12 @@ export interface Investment {
 /** Shop statement for one time advance (possessions spec §3). */
 export interface ShopReport {
   shopId: ShopId
+  tileId: number
+  /** The shop's hours: the player's own if they stand in it, plus STAFF_HOURS per hired person (rules §20.3). */
   hours: number
+  /** The player's own hours in the shop (0 unless they stand in it). */
+  ownHours: number
+  staff: number
   /** 3-year sales after materials, before fixed costs. */
   sales: number
   fixedCost: number
@@ -708,7 +719,8 @@ export interface PlayerState {
   pillarHistory: Pillars[]
   /** Turns of PC use left (0 = none usable). */
   pcTurnsLeft: number
-  shop: OwnedShop | null
+  /** Up to SHOP_MAX shops in the order opened, except that the first is the one the player stands in (rules §20.3). */
+  shops: OwnedShop[]
   partner: Partner | null
   /** Fixed at the start of the life (rules §19.1). */
   partnerPreference: PartnerPreference

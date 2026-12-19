@@ -66,7 +66,7 @@ describe('何もしなかったあなた（rules §21.4）', () => {
     // Nothing chosen
     expect(idle.player.portfolio).toBeNull()
     expect(idle.player.tiles).toEqual([])
-    expect(idle.player.shop).toBeNull()
+    expect(idle.player.shops).toEqual([])
     expect(idle.player.plan).toEqual(start.player.plan)
     expect(idle.player.land).toBe('valley')
   })

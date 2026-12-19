@@ -184,6 +184,20 @@ export const SHOPS: Record<ShopId, ShopDef> = {
 export const SHOPKEEPER_ORIGIN_REPUTATION_BONUS = 0.1
 export const SHOP_IDS = Object.keys(SHOPS) as ShopId[]
 
+// --- Growing the shops (rules §20.3). ---
+/** Shops the player may run at once. */
+export const SHOP_MAX = 3
+/** People hired per shop. */
+export const STAFF_PER_SHOP_MAX = 2
+/** Shop hours one hired person works. */
+export const STAFF_HOURS = 4
+/** The ability a hired person works with. */
+export const STAFF_SKILL = 3
+/** A hired person's annual pay, added to the shop's fixed cost. */
+export const STAFF_PAY_PER_YEAR = 90
+/** Share of the best same-kind shop's reputation above the start that a new branch opens with (のれん分け). */
+export const BRANCH_REPUTATION_SHARE = 0.5
+
 // --- Lottery (spec §6). Expected return 45% of the stake. ---
 export const LOTTERY_STAKES: readonly number[] = [10, 30, 100]
 /** Prize tiers, checked in order against one roll (cumulative). */

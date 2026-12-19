@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SHOP_IDS, SHOPS } from '../data/possessions.ts'
+import { SHOP_IDS, SHOP_MAX, SHOPS, STAFF_HOURS, STAFF_PAY_PER_YEAR, STAFF_PER_SHOP_MAX } from '../data/possessions.ts'
 import { EVENTS, SKILLS, START_AGE } from '../data/rules.ts'
 import {
   fromSavingsLine,
@@ -19,11 +19,11 @@ import {
 import { LANDS } from '../data/lands.ts'
 import { LAND_TEXT, landEventWords } from '../data/landText.ts'
 import { DISTRICTS, TOWN_WIDTH } from '../data/town.ts'
-import { buyPrice, districtPrice, isTownFigure, neighborTiles, pendingEvents, repairCost, savingsDraw, shopFixedCost, tileDistrict, tilePrice, tileRent, tileSellValue, tileOwner, tileTraffic, tileValue } from '../engine/game.ts'
-import type { Action, DistrictId, GameState, OwnedTile, TownOp, TrafficBreakdown } from '../engine/types.ts'
+import { buyPrice, districtPrice, isTownFigure, neighborTiles, pendingEvents, repairCost, savingsDraw, shopFixedCost, shopProjection, tileDistrict, tilePrice, tileRent, tileSellValue, tileOwner, tileTraffic, tileValue } from '../engine/game.ts'
+import type { Action, DistrictId, GameState, OwnedShop, OwnedTile, TownOp, TrafficBreakdown } from '../engine/types.ts'
 import { movedText } from './changeText.ts'
 import { districtName, districtShort, siteLabel, WATER_AFTER } from './land.ts'
-import { cr, cssVar } from './format.ts'
+import { cr, cssVar, signedCr } from './format.ts'
 import { ActButton, Badge, Card, Meter, SceneImage } from './parts.tsx'
 import { regionName } from './regions.ts'
 import { SHOP_PITCH, shopFitNow } from './shops.ts'
@@ -196,7 +196,8 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
   const siteEvent = LANDS[game.player.land].siteEvent
   const act = (op: TownOp): Action => ({ type: 'TOWN_ACTION', tileId, op })
   const traffic = trafficText(tileTraffic(game, tileId), game)
-  const shop = game.player.shop
+  const shop = game.player.shops.find((x) => x.tileId === tileId) ?? null
+  const shopCount = game.player.shops.length
   // What buying costs now: listed at its price, ×1.5 from a town owner, ×2 from the rival (rules §20.2.3).
   const price = buyPrice(game, tileId)
   const owner = tileOwner(game, tileId)
@@ -224,11 +225,7 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
           </p>
           <TileMoved game={game} tileId={tileId} />
           {tile.use === 'shop' && nearRivalShop ? <p className={styles.townMoved}>{RIVAL_SHOP_NEAR}</p> : null}
-          {tile.use === 'shop' && shop ? (
-            <p className={styles.jobReq}>
-              {SHOPS[shop.shopId].name}（{shop.openedAge}歳で開店、評判 {shop.reputation.toFixed(1)}）。人通りが客足に効く。傷みが進むと評判の上限が下がる。売るとマスごと手放し、店も閉める
-            </p>
-          ) : null}
+          {tile.use === 'shop' && shop ? <ShopLine game={game} shop={shop} /> : null}
           {def.building ? (
             <div className={styles.townDamage}>
               <span className={styles.statLabel}>傷み</span>
@@ -255,6 +252,21 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
                 貸す
               </ActButton>
             ) : null}
+            {tile.use === 'shop' && shop && game.player.shops[0] !== shop ? (
+              <ActButton game={game} action={act('stand')} dispatch={dispatch} variant="ghost" showReason>
+                この店に立つ
+              </ActButton>
+            ) : null}
+            {shop && shop.staff < STAFF_PER_SHOP_MAX ? (
+              <ActButton game={game} action={act('hire')} dispatch={dispatch} variant="ghost" showReason>
+                人を雇う（年 {cr(STAFF_PAY_PER_YEAR)}）
+              </ActButton>
+            ) : null}
+            {shop && shop.staff > 0 ? (
+              <ActButton game={game} action={act('let_go')} dispatch={dispatch} variant="ghost" showReason>
+                1 人手放す
+              </ActButton>
+            ) : null}
             {tile.use === 'shop' ? (
               <ActButton game={game} action={act('close_shop')} dispatch={dispatch} variant="ghost" showReason>
                 店を閉める
@@ -271,8 +283,8 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
             </ActButton>
           </div>
           {tile.use === 'none' && def.building ? (
-            shop ? (
-              <p className={styles.note}>店は 1 軒まで（今は {SHOPS[shop.shopId].name}）。</p>
+            shopCount >= SHOP_MAX ? (
+              <p className={styles.note}>店は {SHOP_MAX} 軒まで（今は {game.player.shops.map((x) => SHOPS[x.shopId].name).join('・')}）。</p>
             ) : (
               <ShopChoices game={game} tileId={tileId} dispatch={dispatch} />
             )
@@ -302,11 +314,33 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
   )
 }
 
+/**
+ * A shop of mine on its tile (rules §20.3): whether the player stands in it, the people hired, and what it is set to
+ * earn a year under today's world.
+ */
+function ShopLine({ game, shop }: { game: GameState; shop: OwnedShop }) {
+  const standing = game.player.shops[0] === shop
+  const projected = shopProjection(game)?.shops.find((x) => x.shop.tileId === shop.tileId)
+  const hours = projected?.hours ?? 0
+  return (
+    <p className={styles.jobReq}>
+      {SHOPS[shop.shopId].name}（{shop.openedAge}歳で開店、評判 {shop.reputation.toFixed(1)}）。
+      {standing ? `あなたが立つ店（自分の時間 ${game.player.plan.shop}）` : 'あなたは立っていない'}・雇った人 {shop.staff}/{STAFF_PER_SHOP_MAX}（1 人 {STAFF_HOURS} 時間）。
+      店の時間 {hours}
+      {projected ? `、今の見込み 年${signedCr(projected.profit)}` : ''}
+      {hours === 0 ? '（誰もいないと売上がなく、評判も落ちる）' : ''}。人通りが客足に効く。傷みが進むと評判の上限が下がる。売るとマスごと手放し、店も閉める
+    </p>
+  )
+}
+
 /** Opening a shop on one's own tile (rules §16.5.1): the shop moved here from the possessions tab. */
 function ShopChoices({ game, tileId, dispatch }: { game: GameState; tileId: number; dispatch: Props['dispatch'] }) {
   return (
     <details className={styles.howto}>
-      <summary>このマスでお店を開く（{SHOP_IDS.length}種から1軒。開いたら「時間と仕事」で店の時間を決める）</summary>
+      <summary>
+        このマスでお店を開く（{SHOP_IDS.length}種から1軒。店は {SHOP_MAX} 軒まで。
+        {game.player.shops.length === 0 ? '開いたら「時間と仕事」で店の時間を決める' : '2 軒目からは人を雇って回す。同じ種類なら評判の一部を引き継ぐ'}）
+      </summary>
       {SHOP_IDS.map((id) => {
         const def = SHOPS[id]
         const fit = shopFitNow(game, id)

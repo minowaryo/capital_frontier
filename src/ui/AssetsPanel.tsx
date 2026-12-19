@@ -17,7 +17,6 @@ interface Props {
  */
 export function AssetsPanel({ game, dispatch }: Props) {
   const p = game.player
-  const shop = p.shop
 
   return (
     <Card title="持ちもの" aside="家とお店は「町」のタブで。時間を進める前ならいつでも">
@@ -36,18 +35,20 @@ export function AssetsPanel({ game, dispatch }: Props) {
         </ActButton>
       </div>
 
-      {shop ? (
-        <div className={`${styles.assetRow} ${styles.jobCurrent}`}>
-          <span>
-            <span className={styles.jobName}>{SHOPS[shop.shopId].name}</span>
-            <span className={styles.jobReq}>
-              {shop.openedAge}歳で開店。評判 {shop.reputation.toFixed(1)}。今の時代：{shopFitNow(game, shop.shopId).text}。店の時間は「時間と仕事」で、閉めるのは「町」の{tileName(shop.tileId, game)}のマスで
+      {p.shops.length > 0 ? (
+        p.shops.map((shop, i) => (
+          <div key={shop.tileId} className={`${styles.assetRow} ${styles.jobCurrent}`}>
+            <span>
+              <span className={styles.jobName}>{SHOPS[shop.shopId].name}</span>
+              <span className={styles.jobReq}>
+                {shop.openedAge}歳で開店。評判 {shop.reputation.toFixed(1)}。{i === 0 ? 'あなたが立つ店' : 'あなたは立っていない'}・雇った人 {shop.staff}。今の時代：{shopFitNow(game, shop.shopId).text}。店の時間は「時間と仕事」で、人を雇う・閉めるのは「町」の{tileName(shop.tileId, game)}のマスで
+              </span>
             </span>
-          </span>
-          <span className={styles.salary}>
-            <Badge tone="accent">営業中</Badge>
-          </span>
-        </div>
+            <span className={styles.salary}>
+              <Badge tone="accent">営業中</Badge>
+            </span>
+          </div>
+        ))
       ) : (
         <p className={styles.note}>お店は「町」のタブで、自分のマスに開く（{SHOP_IDS.length}種から1軒）。人通りの多いマスほど客が来る。</p>
       )}

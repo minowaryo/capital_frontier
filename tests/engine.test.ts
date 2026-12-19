@@ -1339,20 +1339,17 @@ describe('持ちもの（rules §15.2）', () => {
 })
 
 describe('お店（rules §15.3）', () => {
-  test('開店費1,000で食堂を開き、2軒目は開けない', () => {
+  test('開店費1,000で食堂を開く（何軒まで開けるかは §20.3）', () => {
     const s = openShop(calm('novaria', (x) => (x.player.cash = 3000)), 'diner')
     expect(s.player.cash).toBe(2000)
-    expect(s.player.shop).toMatchObject({ shopId: 'diner', reputation: 1 })
-    const second = structuredClone(s)
-    second.player.tiles.push({ tileId: 32, boughtAge: 20, price: 1000, damage: 0, use: 'none' })
-    expect(errorCode(second, { type: 'TOWN_ACTION', tileId: 32, op: 'shop', shopId: 'grocery' })).toBe('ASSET_LIMIT')
+    expect(s.player.shops[0]).toMatchObject({ shopId: 'diner', reputation: 1, staff: 0 })
   })
 
   test('店の利益 = floor(時間 × (21 + 4 × 対人) × 評判 × 客足) − 固定費 80 × 自分のマス 0.25 を3年分。評判は時間3以上で+0.1', () => {
     let s = openShop(calm('novaria', (x) => (x.player.cash = 3000)), 'diner')
     s = act(s, { type: 'SET_PLAN', plan: { work: 3, study: 2, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
     const next = advance(s)
-    const r = next.lastReport!.shop!
+    const r = next.lastReport!.shops[0]
     expect(r.reputationBefore).toBe(1)
     expect(r.reputationAfter).toBe(1.1)
     // social 2 → 21 + 4 × 2 = 29 per hour; no era, no event; recession × 0.85 only if this turn ended in recession
@@ -1371,22 +1368,22 @@ describe('お店（rules §15.3）', () => {
 
   test('店の時間0でも固定費はかかり、評判は1以下で−0.1、範囲は0.5〜2.0', () => {
     let s = openShop(calm('novaria', (x) => (x.player.cash = 3000)), 'diner')
-    s.player.shop!.reputation = 0.5
+    s.player.shops[0].reputation = 0.5
     const idle = advance(s)
-    expect(idle.lastReport!.shop!.profit).toBe(-20 * 3)
-    expect(idle.player.shop!.reputation).toBe(0.5)
-    s.player.shop!.reputation = 2
+    expect(idle.lastReport!.shops[0].profit).toBe(-20 * 3)
+    expect(idle.player.shops[0].reputation).toBe(0.5)
+    s.player.shops[0].reputation = 2
     s = act(s, { type: 'SET_PLAN', plan: { work: 0, study: 0, network: 0, side: 0, shop: 10, studyFocus: 'tech' } })
-    expect(advance(s).player.shop!.reputation).toBe(2)
+    expect(advance(s).player.shops[0].reputation).toBe(2)
     s = act(s, { type: 'SET_PLAN', plan: { work: 8, study: 0, network: 0, side: 0, shop: 2, studyFocus: 'tech' } })
-    expect(advance(s).player.shop!.reputation).toBe(2) // 2 hours: neither grows nor shrinks
+    expect(advance(s).player.shops[0].reputation).toBe(2) // 2 hours: neither grows nor shrinks
   })
 
   test('感染症の流行では食堂の客足が半分になり、理由が明細に出る', () => {
     let s = openShop(calm('novaria', (x) => (x.player.cash = 3000)), 'diner')
     s = act(s, { type: 'SET_PLAN', plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
     s.world.trends = [{ trendId: 'pandemic_wave', turnsLeft: 3, startAge: 20 }]
-    const r = advance(s).lastReport!.shop!
+    const r = advance(s).lastReport!.shops[0]
     expect(r.flowFactors).toContainEqual({ source: 'trend', id: 'pandemic_wave', multiplier: 0.5 })
   })
 
@@ -1395,7 +1392,7 @@ describe('お店（rules §15.3）', () => {
     s = act(s, { type: 'SET_PLAN', plan: { work: 4, study: 2, network: 0, side: 0, shop: 4, studyFocus: 'tech' } })
     const closed = closeShopAt(s)
     expect(closed.player.cash).toBe(s.player.cash + 300)
-    expect(closed.player.shop).toBeNull()
+    expect(closed.player.shops).toEqual([])
     expect(closed.player.tiles.find((t) => t.tileId === SHOP_TILE)?.use).toBe('none')
     expect(closed.player.plan).toMatchObject({ work: 8, shop: 0 })
   })
@@ -1657,11 +1654,11 @@ describe('人生の出来事（rules §15.7）', () => {
     expect(offer.player.decision!.amount).toBe(cost)
     const s = choose(offer, 'take_over')
     expect(s.player.cash).toBe(5000 - cost)
-    expect(s.player.shop).toMatchObject({ shopId: 'diner', reputation: 1.3, tileId: 8 })
+    expect(s.player.shops[0]).toMatchObject({ shopId: 'diner', reputation: 1.3, tileId: 8 })
     expect(s.player.tiles).toEqual([{ tileId: 8, boughtAge: s.age, price: tilePrice(base, 8), damage: 20, use: 'shop' }])
     // Closing returns 30% of the diner's opening cost; the tile stays
     const closed = choose(withEvent(s, 'competitor'), 'close')
-    expect(closed.player.shop).toBeNull()
+    expect(closed.player.shops).toEqual([])
     expect(closed.player.cash).toBe(s.player.cash + 300)
     expect(closed.player.tiles[0].use).toBe('none')
     // With tile 8 owned, the next one along is offered; any number of tiles may take it (rules §20.2.2)
@@ -1696,7 +1693,7 @@ describe('人生の出来事（rules §15.7）', () => {
     )
     const open = act(s, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'shop', shopId: 'diner' })
     expect(open.player.cash).toBe(9000 - 1000)
-    expect(open.player.shop).toMatchObject({ shopId: 'diner', tileId: SHOP_TILE, openedAge: s.age })
+    expect(open.player.shops[0]).toMatchObject({ shopId: 'diner', tileId: SHOP_TILE, openedAge: s.age })
     expect(open.player.tiles[0].use).toBe('shop')
     for (const op of ['live', 'rent']) expect(errorCode(open, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op })).toBe('ACTION_UNAVAILABLE')
     expect(errorCode(open, { type: 'TOWN_ACTION', tileId: 1, op: 'close_shop' })).toBe('ACTION_UNAVAILABLE')
@@ -1708,7 +1705,7 @@ describe('人生の出来事（rules §15.7）', () => {
   test('店のマスを売ると店も閉め、戻りとマスの代金が入る', () => {
     let s = openShop(calm('novaria', (x) => (x.player.cash = 9000)), 'diner')
     const sold = act(s, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'sell' })
-    expect(sold.player.shop).toBeNull()
+    expect(sold.player.shops).toEqual([])
     expect(sold.player.tiles).toEqual([])
     expect(sold.player.cash).toBe(s.player.cash + 300 + Math.floor(tilePrice(s, SHOP_TILE) * 0.95))
   })
@@ -1719,7 +1716,7 @@ describe('人生の出来事（rules §15.7）', () => {
         type: 'SET_PLAN',
         plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' },
       })
-      return advance(s).lastReport!.shop!.flowFactors.filter((f) => f.source === 'traffic')
+      return advance(s).lastReport!.shops[0].flowFactors.filter((f) => f.source === 'traffic')
     }
     // Tile 2 (shops next to a station): traffic 70
     expect(turn('diner', 2)).toEqual([{ source: 'traffic', id: 'shops', multiplier: 1 + 0.5 * (70 / 60 - 1) }])
@@ -1733,17 +1730,17 @@ describe('人生の出来事（rules §15.7）', () => {
 
   test('店のマスの傷みは評判の上限を下げる：上限 × (1 − 傷み/200)', () => {
     let s = openShop(calm('novaria', (x) => (x.player.cash = 9000)), 'diner')
-    s.player.shop!.reputation = 2
+    s.player.shops[0].reputation = 2
     s.player.tiles[0].damage = 50
     s = act(s, { type: 'SET_PLAN', plan: { work: 0, study: 0, network: 0, side: 0, shop: 10, studyFocus: 'tech' } })
     // The reputation moves (step 7) before the tile wears (step 10): max 2.0 × (1 − 50/200) = 1.5
     const n = advance(s)
-    expect(n.player.shop!.reputation).toBe(1.5)
+    expect(n.player.shops[0].reputation).toBe(1.5)
     expect(n.player.tiles[0].damage).toBe(58)
     // Effects that raise it are capped the same way
     const worn = structuredClone(n)
     worn.player.tiles[0].damage = 100
-    expect(choose(withEvent(worn, 'regulars'), 'cherish').player.shop!.reputation).toBe(1)
+    expect(choose(withEvent(worn, 'regulars'), 'cherish').player.shops[0].reputation).toBe(1)
   })
 
   test('家・店の評判2.0・一緒に暮らす、で中間目標に届く', () => {
@@ -1752,7 +1749,7 @@ describe('人生の出来事（rules §15.7）', () => {
     s = act(s, { type: 'TOWN_ACTION', tileId: 1, op: 'live' })
     s = openShop(s, 'diner')
     s = act(s, { type: 'SET_PLAN', plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
-    s.player.shop!.reputation = 2
+    s.player.shops[0].reputation = 2
     s.player.partner = { status: 'living', since: 20, income: 200, personId: 'sou', type: 'local' }
     const ids = advance(s).milestones.map((m) => m.id)
     expect(ids).toEqual(expect.arrayContaining(['home_owner', 'shop_fame', 'partner']))
@@ -1765,16 +1762,16 @@ describe('お店の種類（rules §15.3.1）', () => {
     for (const [shopId, cost] of Object.entries(costs)) {
       const s = openShop(calm('novaria', (x) => (x.player.cash = 5000)), shopId)
       expect(s.player.cash).toBe(5000 - cost)
-      expect(s.player.shop!.shopId).toBe(shopId)
+      expect(s.player.shops[0].shopId).toBe(shopId)
     }
   })
 
   test('評判の伸び・落ちは店ごと：食品店は2時間以上で+0.05、0時間で−0.05、範囲0.7〜1.5', () => {
     const open = (hours: number, reputation: number) => {
       const s = openShop(calm('novaria', (x) => (x.player.cash = 5000)), 'grocery')
-      s.player.shop!.reputation = reputation
+      s.player.shops[0].reputation = reputation
       s.player.plan = { work: 10 - hours, study: 0, network: 0, side: 0, shop: hours, studyFocus: 'tech' }
-      return advance(s).player.shop!.reputation
+      return advance(s).player.shops[0].reputation
     }
     expect(open(2, 1)).toBe(1.05)
     expect(open(1, 1)).toBe(1)
@@ -1785,11 +1782,11 @@ describe('お店の種類（rules §15.3.1）', () => {
 
   test('商店を営む家庭に生まれると、開店時の評判が+0.1（上限は超えない）', () => {
     const modest = calm('novaria', (x) => ((x.player.originId = 'modest'), (x.player.cash = 5000)))
-    expect(openShop(modest, 'diner').player.shop!.reputation).toBe(1.1)
+    expect(openShop(modest, 'diner').player.shops[0].reputation).toBe(1.1)
     const other = calm('novaria', (x) => ((x.player.originId = 'middle'), (x.player.cash = 5000)))
-    expect(openShop(other, 'diner').player.shop!.reputation).toBe(1)
+    expect(openShop(other, 'diner').player.shops[0].reputation).toBe(1)
     // Taking over a shop with regulars (1.3) also gets the bonus
-    expect(choose(withEvent(modest, 'shop_offer'), 'take_over').player.shop!.reputation).toBe(1.4)
+    expect(choose(withEvent(modest, 'shop_offer'), 'take_over').player.shops[0].reputation).toBe(1.4)
   })
 })
 
@@ -1842,7 +1839,7 @@ describe('地域（rules §15.11）', () => {
   test('地方の店は客足×0.8・固定費×0.6（自分のマスの×0.25と掛け算）で、理由が明細に出る', () => {
     let s = openShop(calm('novaria', (x) => ((x.player.region = 'rural'), (x.player.cash = 3000))), 'diner')
     s = act(s, { type: 'SET_PLAN', plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
-    const r = advance(s).lastReport!.shop!
+    const r = advance(s).lastReport!.shops[0]
     expect(r.flowFactors).toContainEqual({ source: 'region', id: 'rural', multiplier: 0.8 })
     expect(r.fixedCost).toBe(Math.floor((80 * 6 * 25) / 1000) * 3)
     // The same yearly value is available before opening, for the shop list
@@ -2071,7 +2068,7 @@ describe('つながり：旗と線（rules §15.12）', () => {
     let s = openShop(calm('novaria', (x) => (x.player.cash = 5000)), 'diner')
     expect(flagsOf(s)).toContain('shopkeeper')
     expect(lifeEventWeight(s, 'regulars')).toBe(1)
-    s.player.shop!.reputation = 1.5
+    s.player.shops[0].reputation = 1.5
     expect(lifeEventWeight(s, 'regulars')).toBe(2)
     s = closeShopAt(s)
     expect(lifeEventWeight(s, 'shop_offer')).toBe(2)
@@ -2297,15 +2294,16 @@ describe('Fable §15 レビューの再発防止', () => {
         }
         expect(p.network).toBeGreaterThanOrEqual(0)
         expect(p.network).toBeLessThanOrEqual(100)
-        if (p.shop) {
-          const r = SHOPS[p.shop.shopId].reputation
-          expect(p.shop.reputation).toBeGreaterThanOrEqual(r.min)
-          expect(p.shop.reputation).toBeLessThanOrEqual(r.max)
-        } else {
-          expect(plan.shop).toBe(0)
+        expect(p.shops.length).toBeLessThanOrEqual(3)
+        for (const shop of p.shops) {
+          const r = SHOPS[shop.shopId].reputation
+          expect(shop.reputation).toBeGreaterThanOrEqual(r.min)
+          expect(shop.reputation).toBeLessThanOrEqual(r.max)
+          expect(shop.staff >= 0 && shop.staff <= 2).toBe(true)
         }
+        if (p.shops.length === 0) expect(plan.shop).toBe(0)
         const report = s.lastReport!
-        if (report.shop) expect(Number.isInteger(report.shop.profit)).toBe(true)
+        for (const r of report.shops) expect(Number.isInteger(r.profit)).toBe(true)
         expect(Number.isFinite(netWorth(s))).toBe(true)
       }
     }
@@ -2796,7 +2794,7 @@ describe('幸せの4本柱（rules §17）', () => {
         calm('novaria', (x) => {
           x.player.cash = 5000
           x.player.partner = { status: 'dating', since: 14, income: 0, personId: 'sou', type: 'local' }
-          x.player.shop = { shopId: 'diner', openedAge: 20, reputation: 1, tileId: SHOP_TILE }
+          x.player.shops = [{ shopId: 'diner', openedAge: 20, reputation: 1, tileId: SHOP_TILE, staff: 0 }]
         }),
         eventId,
       )
@@ -2960,7 +2958,7 @@ describe('蓄えから払う（rules §20.1）', () => {
     expect(fixed.player.tiles[0].damage).toBe(0)
     expect(fixed.player.holdings.tech).toBeLessThan(100)
     const opened = act(fixed, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'shop', shopId: 'diner' })
-    expect(opened.player.shop?.shopId).toBe('diner')
+    expect(opened.player.shops[0]?.shopId).toBe('diner')
     expect(opened.player.cash).toBeGreaterThanOrEqual(0)
     expect(opened.player.holdings.tech).toBeLessThan(fixed.player.holdings.tech)
   })
@@ -3467,11 +3465,11 @@ describe('町の活気（rules §20.2.1）', () => {
     expect(tilePrice(lively, SHOP_TILE)).toBe(Math.floor(districtPrice(lively, 'shops') * 1.35 + 1e-9))
     expect(tilePrice(calm('novaria', (x) => (x.world.town.vigor = 0)), SHOP_TILE)).toBe(Math.floor(districtPrice(s, 'shops') * 0.85 + 1e-9))
     const shop = act(openShop(calm('novaria', (x) => ((x.player.cash = 9000), (x.world.town.vigor = 70))), 'diner'), { type: 'SET_PLAN', plan })
-    expect(advance(shop).lastReport!.shop!.flowFactors).toContainEqual({ source: 'vigor', id: 'vigor', multiplier: 1.1 })
+    expect(advance(shop).lastReport!.shops[0].flowFactors).toContainEqual({ source: 'vigor', id: 'vigor', multiplier: 1.1 })
     // At 30 the factor is 1 and is not listed
     const plain = act(openShop(calm('novaria', (x) => (x.player.cash = 9000)), 'diner'), { type: 'SET_PLAN', plan })
     expect(plain.world.town.vigor).toBe(30)
-    expect(shopProjection(plain)!.flowFactors.some((f) => f.source === 'vigor')).toBe(false)
+    expect(shopProjection(plain)!.shops[0].flowFactors.some((f) => f.source === 'vigor')).toBe(false)
   })
 
   test('傷み 50 未満の建物 2 つにつき +1・50 以上は −1 ずつ、ライバルのマス 6 つにつき +1、店 +2、地元の相手と暮らして +2。空き地は数えない', () => {
@@ -3671,7 +3669,7 @@ describe('持ち主・売り出し・ライバル（rules §20.2.3）', () => {
     expect(errorCode(shop, { type: 'TOWN_ACTION', tileId: 1, op: 'accept_offer' })).toBe('ACTION_UNAVAILABLE')
     const sold = act(shop, { type: 'TOWN_ACTION', tileId: SHOP_TILE, op: 'accept_offer' })
     expect(sold.player.cash).toBe(shop.player.cash + 3000 + 300) // + the diner's refund
-    expect(sold.player.shop).toBeNull()
+    expect(sold.player.shops).toEqual([])
     expect(sold.player.tiles).toEqual([])
     expect(sold.world.town.rivalTiles).toContain(SHOP_TILE)
     expect(sold.world.town.offer).toBeNull()
@@ -3689,11 +3687,11 @@ describe('持ち主・売り出し・ライバル（rules §20.2.3）', () => {
     expect(a.world.town.rivalTiles).toContain(20)
     expect(a.lifeLog.some((e) => e.text === rivalShopOpenedLine('shops') && e.kind === 'world')).toBe(true)
     const b = advance(act(a, { type: 'SET_PLAN', plan }))
-    expect(b.lastReport!.shop!.flowFactors).toContainEqual({ source: 'rival', id: 'rival', multiplier: 0.9 })
+    expect(b.lastReport!.shops[0].flowFactors).toContainEqual({ source: 'rival', id: 'rival', multiplier: 0.9 })
     // Buying the rival's tile removes its shop and the factor
     const back = act(b, { type: 'TOWN_ACTION', tileId: 20, op: 'buy' })
     expect(back.world.town.rivalShops).toEqual([])
-    expect(shopProjection(back)!.flowFactors.some((f) => f.source === 'rival')).toBe(false)
+    expect(shopProjection(back)!.shops[0].flowFactors.some((f) => f.source === 'rival')).toBe(false)
   })
 
   test('ライバルのマスは 12 まで。世界用乱数は毎回同じ回数だけ引き、持ちマスや買収の話で世界の系列は変わらない', () => {
@@ -4126,10 +4124,10 @@ describe('生まれの土地（rules §21）', () => {
     // The next time advance only: the shop's flow takes ×1.1
     const plan = { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } as const
     const shop = act(openShop(calm('novaria', (x) => ((x.player.cash = 9000), (x.player.landNewsAge = x.age))), 'diner'), { type: 'SET_PLAN', plan })
-    expect(shopProjection(shop)!.flowFactors).toContainEqual({ source: 'land', id: 'land', multiplier: 1.1 })
+    expect(shopProjection(shop)!.shops[0].flowFactors).toContainEqual({ source: 'land', id: 'land', multiplier: 1.1 })
     const after = advance(shop)
-    expect(after.lastReport!.shop!.flowFactors).toContainEqual({ source: 'land', id: 'land', multiplier: 1.1 })
-    expect(shopProjection(after)!.flowFactors.some((f) => f.source === 'land')).toBe(false)
+    expect(after.lastReport!.shops[0].flowFactors).toContainEqual({ source: 'land', id: 'land', multiplier: 1.1 })
+    expect(shopProjection(after)!.shops[0].flowFactors.some((f) => f.source === 'land')).toBe(false)
   })
 
   test('ほかの土地へ移り住める：費用と人脈の減りは引っ越しと同じ、町がその土地のものになり活気は 30 から（rules §21.4）', () => {
@@ -4252,7 +4250,7 @@ describe('暮らしの小さな出来事（rules §15.7.6）', () => {
   test('店もマスも持たない町の71歳にも、小の出来事の候補がある（backlog F-4）', () => {
     const retired = atAge(71)
     const ctx = eventContext(retired)
-    expect(retired.player.shop).toBeNull()
+    expect(retired.player.shops).toEqual([])
     expect(retired.player.tiles).toEqual([])
     const small = LIFE_EVENT_IDS.filter((id) => LIFE_EVENTS[id].size === 'small' && LIFE_EVENTS[id].condition(ctx))
     expect(small).toEqual(expect.arrayContaining([...NEW_SMALL]))
@@ -4295,5 +4293,132 @@ describe('暮らしの小さな出来事（rules §15.7.6）', () => {
     const alone = choose(withEvent(s, 'hobby_club'), 'alone')
     expect(alone.player.cash).toBe(1000)
     expect(alone.player.pillars).toEqual({ health: 50, purpose: 50 + 4, bonds: 40 })
+  })
+})
+
+describe('店を大きくする（rules §20.3）', () => {
+  const rich = (patch: (x: GameState) => void = () => {}) =>
+    calm('novaria', (x) => {
+      x.player.cash = 20000
+      patch(x)
+    })
+  const town = (s: GameState, tileId: number, op: string) => act(s, { type: 'TOWN_ACTION', tileId, op })
+  const plan = (shop: number) => ({ work: 10 - shop, study: 0, network: 0, side: 0, shop, studyFocus: 'tech' })
+  /** Before-advance economy decides the recession factor of the shop flow; as in §15.3's test. */
+  const flowTenths = (after: GameState) => (after.world.economy === 'recession' ? 85 : 100)
+
+  test('店は 3 軒まで開け、4 軒目は ASSET_LIMIT で拒否される', () => {
+    let s = openShop(openShop(openShop(rich(), 'diner', 26), 'grocery', 32), 'food_truck', 14)
+    expect(s.player.shops.map((x) => x.tileId)).toEqual([26, 32, 14])
+    expect(s.player.shops.every((x) => x.staff === 0)).toBe(true)
+    s = structuredClone(s)
+    s.player.tiles.push({ tileId: 20, boughtAge: 20, price: 1000, damage: 0, use: 'none' })
+    expect(errorCode(s, { type: 'TOWN_ACTION', tileId: 20, op: 'shop', shopId: 'diner' })).toBe('ASSET_LIMIT')
+  })
+
+  test('店の時間は立っている店（最初に開いた店）に入り、ほかの店は人がいないと売上 0 で固定費だけかかる', () => {
+    const s = act(openShop(openShop(rich(), 'diner', 26), 'diner', 32), { type: 'SET_PLAN', plan: plan(5) })
+    const next = advance(s)
+    const [stood, other] = next.lastReport!.shops
+    expect(stood).toMatchObject({ tileId: 26, ownHours: 5, hours: 5, staff: 0 })
+    expect(stood.sales).toBeGreaterThan(0)
+    expect(other).toMatchObject({ tileId: 32, ownHours: 0, hours: 0, sales: 0, fixedCost: 20 * 3, profit: -20 * 3 })
+    // 0 hours: the diner's reputation falls 0.1 (1 hour or less)
+    expect(next.player.shops[1].reputation).toBe(0.9)
+  })
+
+  test('「この店に立つ」で店の時間がその店に移る。すでに立っている店・店のないマスは拒否される', () => {
+    const s = act(openShop(openShop(rich(), 'diner', 26), 'grocery', 32), { type: 'SET_PLAN', plan: plan(5) })
+    expect(errorCode(s, { type: 'TOWN_ACTION', tileId: 26, op: 'stand' })).toBe('ACTION_UNAVAILABLE')
+    expect(errorCode(s, { type: 'TOWN_ACTION', tileId: 1, op: 'stand' })).toBe('NOT_OWNED')
+    const moved = town(s, 32, 'stand')
+    expect(moved.player.shops.map((x) => x.tileId)).toEqual([32, 26])
+    const r = advance(moved).lastReport!.shops
+    expect(r.find((x) => x.tileId === 32)).toMatchObject({ ownHours: 5 })
+    expect(r.find((x) => x.tileId === 26)).toMatchObject({ ownHours: 0, sales: 0 })
+  })
+
+  test('人は店ごとに 2 人まで雇え、手放せる。3 人目と、いない人を手放すのは拒否される', () => {
+    let s = openShop(rich(), 'diner', 26)
+    expect(errorCode(s, { type: 'TOWN_ACTION', tileId: 26, op: 'let_go' })).toBe('ACTION_UNAVAILABLE')
+    s = town(town(s, 26, 'hire'), 26, 'hire')
+    expect(s.player.shops[0].staff).toBe(2)
+    expect(s.player.cash).toBe(20000 - 1000) // no pay up front
+    expect(errorCode(s, { type: 'TOWN_ACTION', tileId: 26, op: 'hire' })).toBe('ACTION_UNAVAILABLE')
+    expect(town(s, 26, 'let_go').player.shops[0].staff).toBe(1)
+  })
+
+  test('雇った人は 1 人 4 時間・能力 3 で働く。売上は時間と能力の加重平均の式、人件費は年 90 を固定費に足す', () => {
+    // Own 5 hours at social 2, one person: shop hours 9, ability (5×2 + 4×3)/9
+    const s = town(act(openShop(rich(), 'diner', 26), { type: 'SET_PLAN', plan: plan(5) }), 26, 'hire')
+    const next = advance(s)
+    const r = next.lastReport!.shops[0]
+    expect(r).toMatchObject({ hours: 9, ownHours: 5, staff: 1, reputationAfter: 1.1 })
+    // 9 × (21 + 4 × 22/9) = 9 × 21 + 4 × 22 = 277, × reputation 1.1 × flow
+    const yearSales = Math.floor((277 * 11 * flowTenths(next)) / 1000)
+    expect(r.sales).toBe(yearSales * 3)
+    expect(r.fixedCost).toBe((20 + 90) * 3)
+    expect(r.profit).toBe((yearSales - 110) * 3)
+  })
+
+  test('評判は雇った人を含む店の時間で動き、65 歳を過ぎて自分の時間がなくても店は回る', () => {
+    const old = rich((x) => (x.age = 68))
+    let s = town(openShop(old, 'diner', 26), 26, 'hire')
+    expect(s.player.plan.shop).toBe(0)
+    const next = advance(s)
+    const r = next.lastReport!.shops[0]
+    // 4 hours ≥ 3: the diner's reputation grows; sales from the hired person alone: 4 × 21 + 4 × 4 × 3 = 132
+    expect(r).toMatchObject({ hours: 4, ownHours: 0, reputationAfter: 1.1 })
+    expect(r.sales).toBe(Math.floor((132 * 11 * flowTenths(next)) / 1000) * 3)
+    s = town(s, 26, 'let_go')
+    expect(advance(s).player.shops[0].reputation).toBe(0.9)
+  })
+
+  test('のれん分け：同じ種類の 2 軒目は 1.0 ＋ (一番高い評判 − 1.0) × 0.5 で開き、商店を営む家庭は +0.1 を重ねる', () => {
+    const famous = (origin: 'modest' | 'middle') => {
+      const s = openShop(rich((x) => (x.player.originId = origin)), 'diner', 26)
+      s.player.shops[0].reputation = 2
+      return s
+    }
+    expect(openShop(famous('middle'), 'diner', 32).player.shops[1].reputation).toBe(1.5)
+    expect(openShop(famous('modest'), 'diner', 32).player.shops[1].reputation).toBe(1.6)
+    // Another kind opens as usual
+    expect(openShop(famous('middle'), 'grocery', 32).player.shops[1].reputation).toBe(1)
+  })
+
+  test('立っている店を閉めると次の店に立ち、店の時間はそのまま。最後の店を閉めると仕事に移る。雇った人も離れる', () => {
+    let s = act(openShop(openShop(rich(), 'diner', 26), 'grocery', 32), { type: 'SET_PLAN', plan: plan(4) })
+    s = town(s, 32, 'hire')
+    const first = closeShopAt(s, 26)
+    expect(first.player.shops.map((x) => x.tileId)).toEqual([32])
+    expect(first.player.plan).toMatchObject({ work: 6, shop: 4 })
+    expect(first.player.cash).toBe(s.player.cash + 300)
+    const last = closeShopAt(first, 32)
+    expect(last.player.shops).toEqual([])
+    expect(last.player.plan).toMatchObject({ work: 10, shop: 0 })
+    // Reopening there starts with nobody hired
+    expect(openShop(last, 'grocery', 32).player.shops[0].staff).toBe(0)
+  })
+
+  test('常連の出来事の評判は立っている店に効く', () => {
+    let s = openShop(openShop(rich(), 'diner', 26), 'grocery', 32)
+    s = town(s, 32, 'stand')
+    const after = choose(withEvent(s, 'regulars'), 'usual')
+    expect(after.player.shops.find((x) => x.tileId === 32)!.reputation).toBe(1.1)
+    expect(after.player.shops.find((x) => x.tileId === 26)!.reputation).toBe(1)
+  })
+
+  test('店を継ぐ話は店が 3 軒未満なら選べ、3 軒なら出ない', () => {
+    const ready = (x: GameState) => (x.player.skills.social = 5)
+    const one = openShop(rich(ready), 'diner', 26)
+    expect(LIFE_EVENTS.shop_offer.condition(eventContext(one))).toBe(true)
+    const three = openShop(openShop(one, 'grocery', 32), 'food_truck', 20)
+    expect(LIFE_EVENTS.shop_offer.condition(eventContext(three))).toBe(false)
+  })
+
+  test('町の活気は自分の店 1 軒につき +2（何軒でも数える）', () => {
+    const s = openShop(openShop(rich(), 'diner', 26), 'grocery', 32)
+    const steps = advance(s).lastReport!.town.vigor.steps
+    expect(steps).toContainEqual({ reason: 'ownShops', amount: 4 })
   })
 })

@@ -56,8 +56,9 @@ export function stateChanges(before: GameState, after: GameState): Change[] {
   const lives = (p: typeof a) => p.tiles.some((t) => t.use === 'live')
   if (lives(a) !== lives(b)) out.push({ kind: 'home', owned: lives(b) })
 
-  const shopOf = (s: typeof a.shop) => s?.shopId ?? null
-  if (shopOf(a.shop) !== shopOf(b.shop)) out.push({ kind: 'shop', from: shopOf(a.shop), to: shopOf(b.shop) })
+  // Shops opened and closed, by the tile they stand on (rules §20.3).
+  for (const s of b.shops) if (!a.shops.some((x) => x.tileId === s.tileId)) out.push({ kind: 'shop', from: null, to: s.shopId })
+  for (const s of a.shops) if (!b.shops.some((x) => x.tileId === s.tileId)) out.push({ kind: 'shop', from: s.shopId, to: null })
   const partnerOf = (p: Partner | null) => p?.status ?? null
   if (partnerOf(a.partner) !== partnerOf(b.partner)) {
     out.push({ kind: 'partner', from: partnerOf(a.partner), to: partnerOf(b.partner) })

@@ -230,7 +230,9 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
           {report.pension > 0 ? <Row label="年金（3年分）" value={report.pension} /> : <Row label="給与（3年分）" value={report.salary} />}
           {report.sideIncome > 0 ? <Row label="副業（3年分）" value={report.sideIncome} /> : null}
           {report.partnerIncome > 0 ? <Row label="パートナーの収入" value={report.partnerIncome} /> : null}
-          {report.shop ? <Row label={`${SHOPS[report.shop.shopId].name}の利益`} value={report.shop.profit} /> : null}
+          {report.shops.map((r) => (
+            <Row key={r.tileId} label={`${SHOPS[r.shopId].name}の利益`} value={r.profit} />
+          ))}
           {report.lottery ? (
             <Row label={`宝くじ（${report.lottery.prize ?? 'はずれ'}）`} value={report.lottery.payout} />
           ) : null}
@@ -242,13 +244,14 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
           {report.interest > 0 ? <Row label="借金の利息" value={-report.interest} /> : null}
         </tbody>
       </table>
-      {report.shop ? (
-        <p className={styles.note}>
-          <Badge tone="neutral">お店</Badge> 店の時間 {report.shop.hours}・売上 {cr(report.shop.sales)}・固定費 {cr(report.shop.fixedCost)}・利益{' '}
-          <Delta value={report.shop.profit} text={signedCr(report.shop.profit)} />。評判 {report.shop.reputationBefore.toFixed(1)} →{' '}
-          {report.shop.reputationAfter.toFixed(1)}。{shopFlowText(report.shop, game)}
+      {report.shops.map((r) => (
+        <p key={r.tileId} className={styles.note}>
+          <Badge tone="neutral">{report.shops.length > 1 ? SHOPS[r.shopId].name : 'お店'}</Badge> 店の時間 {r.hours}
+          {r.staff > 0 ? `（雇った人 ${r.staff}）` : ''}・売上 {cr(r.sales)}・固定費 {cr(r.fixedCost)}・利益{' '}
+          <Delta value={r.profit} text={signedCr(r.profit)} />。評判 {r.reputationBefore.toFixed(1)} →{' '}
+          {r.reputationAfter.toFixed(1)}。{shopFlowText(r, game)}
         </p>
-      ) : null}
+      ))}
       {report.propose ? (
         <p className={styles.note}>
           <Badge tone={report.propose.success ? 'accent' : 'neutral'}>パートナー</Badge>{' '}

@@ -193,9 +193,15 @@ import {
   PC_SIDE_MULTIPLIER,
   PC_STUDY_XP,
   PC_TURNS,
+  BRANCH_REPUTATION_SHARE,
+  SHOP_MAX,
   SHOPKEEPER_ORIGIN_REPUTATION_BONUS,
   SHOPS,
   SMALL_EVENT_CHANCE,
+  STAFF_HOURS,
+  STAFF_PAY_PER_YEAR,
+  STAFF_PER_SHOP_MAX,
+  STAFF_SKILL,
   STARTUP_NETWORK_BONUS,
   STARTUP_NETWORK_MIN,
   STARTUP_OUTCOMES,
@@ -372,7 +378,7 @@ export function stockValue(state: GameState): number {
 
 /** Net worth = cash + stocks + home value + shop's remaining value (rules §15.5). */
 export function netWorth(state: GameState): number {
-  return state.player.cash + stockValue(state) + townValue(state) + (shopValue(state) ?? 0)
+  return state.player.cash + stockValue(state) + townValue(state) + shopsValue(state)
 }
 
 // --- town (rules §16) ---
@@ -678,7 +684,7 @@ function vigorSteps(state: GameState): { reason: VigorReason; amount: number }[]
   const kept = Math.floor(keptCount / VIGOR_KEPT_BUILDINGS_PER_POINT)
   const neglected = buildings.length - keptCount
   const rival = Math.floor(state.world.town.rivalTiles.length / VIGOR_RIVAL_TILES_PER_POINT)
-  const shops = p.shop ? 1 : 0
+  const shops = p.shops.length
   const steps: { reason: VigorReason; amount: number }[] = []
   if (kept > 0) steps.push({ reason: 'keptBuildings', amount: kept })
   if (neglected > 0) steps.push({ reason: 'neglected', amount: -neglected * VIGOR_PER_NEGLECTED_BUILDING })
@@ -730,10 +736,19 @@ export function livingTile(player: PlayerState): OwnedTile | null {
 
 
 
-/** Cash returned when closing the shop (opening cost × refund rate), or null without a shop. */
-export function shopValue(state: GameState): number | null {
-  const shop = state.player.shop
-  return shop ? floorAmount(SHOPS[shop.shopId].openingCost * SHOPS[shop.shopId].closeRefundRate) : null
+/** Cash returned when closing a shop of a kind: opening cost × refund rate (rules §15.2). */
+export function shopRefund(shopId: ShopId): number {
+  return floorAmount(SHOPS[shopId].openingCost * SHOPS[shopId].closeRefundRate)
+}
+
+/** What all the shops would bring back if closed today (counts in net worth). */
+export function shopsValue(state: GameState): number {
+  return state.player.shops.reduce((sum, s) => sum + shopRefund(s.shopId), 0)
+}
+
+/** The shop the player stands in (rules §20.3): the first of `shops`, or null without a shop. */
+export function standingShop(player: PlayerState): OwnedShop | null {
+  return player.shops[0] ?? null
 }
 
 /** Average purchase price per share, or null with no holdings (rules §15.4). */
@@ -759,8 +774,8 @@ export function modifierMultiplier(player: PlayerState, target: ModifierTarget):
 }
 
 /** Customer flow of a shop and its reasons: eras × recession × (1 + link × event modifier) (rules §15.3). */
-function shopFlow(state: GameState, shopId: ShopId, eventMods: Partial<Record<IndustryId, number>>) {
-  const def = SHOPS[shopId]
+function shopFlow(state: GameState, shop: OwnedShop, eventMods: Partial<Record<IndustryId, number>>) {
+  const def = SHOPS[shop.shopId]
   const factors: ShopReport['flowFactors'] = []
   for (const era of activeEras(state.world)) {
     const m = def.eraMultiplier[era.id]
@@ -773,8 +788,8 @@ function shopFlow(state: GameState, shopId: ShopId, eventMods: Partial<Record<In
   if (mod !== 0) factors.push({ source: 'event', id: def.industry, multiplier: 1 + def.industryLink * mod })
   const region = REGIONS[state.player.region].shopFlowMultiplier
   if (region !== 1) factors.push({ source: 'region', id: state.player.region, multiplier: region })
-  const tileId = state.player.shop?.tileId
-  if (tileId !== undefined && def.trafficWeight !== 0) {
+  const tileId = shop.tileId
+  if (def.trafficWeight !== 0) {
     const t = tileTraffic(state, tileId)
     const multiplier = 1 + def.trafficWeight * (t.total / SHOP_TRAFFIC_BASE - 1)
     if (multiplier !== 1) factors.push({ source: 'traffic', id: t.district, multiplier })
@@ -783,7 +798,7 @@ function shopFlow(state: GameState, shopId: ShopId, eventMods: Partial<Record<In
   const vigor = 1 + (vigorMultiplier(state) - 1) * VIGOR_SHOP_SHARE
   if (vigor !== 1) factors.push({ source: 'vigor', id: 'vigor', multiplier: vigor })
   // The rival's shop next door takes some customers, for as long as it stands (rules §20.2.3).
-  if (tileId !== undefined && neighborTiles(tileId).some((id) => state.world.town.rivalShops.includes(id))) {
+  if (neighborTiles(tileId).some((id) => state.world.town.rivalShops.includes(id))) {
     factors.push({ source: 'rival', id: 'rival', multiplier: RIVAL_SHOP_FLOW })
   }
   // News from another land brought people and goods for the time advance after it (rules §21.4).
@@ -791,14 +806,34 @@ function shopFlow(state: GameState, shopId: ShopId, eventMods: Partial<Record<In
   return { flow: factors.reduce((acc, f) => acc * f.multiplier, 1), factors }
 }
 
-/** Annual shop result for given hours, reputation and flow (rules §15.3). Profit may be negative. */
-function shopYear(state: GameState, shop: OwnedShop, hours: number, flow: number) {
+/** The shop's hours: the player's own (in the shop they stand in) plus the hired people's (rules §20.3). */
+export function shopHours(shop: OwnedShop, ownHours: number): number {
+  return ownHours + STAFF_HOURS * shop.staff
+}
+
+/**
+ * Annual shop result for the player's own hours in it, its reputation and flow (rules §15.3, §20.3). The ability is
+ * the hours-weighted mean of the player's and the hired people's, written out so nothing is floored before the end.
+ * Profit may be negative.
+ */
+function shopYear(state: GameState, shop: OwnedShop, ownHours: number, flow: number) {
   const def = SHOPS[shop.shopId]
+  const skillHours = ownHours * state.player.skills[def.skill] + STAFF_HOURS * shop.staff * STAFF_SKILL
   const sales = floorAmount(
-    hours * (def.salesPerHour + def.salesPerSkill * state.player.skills[def.skill]) * shop.reputation * flow,
+    (shopHours(shop, ownHours) * def.salesPerHour + def.salesPerSkill * skillHours) * shop.reputation * flow,
   )
-  const fixedCost = shopFixedCost(state, shop.shopId)
+  const fixedCost = shopCost(state, shop)
   return { sales, fixedCost, profit: sales - fixedCost }
+}
+
+/** A running shop's annual fixed cost: the kind's on the player's own tile plus the hired people's pay (rules §20.3). */
+export function shopCost(state: GameState, shop: OwnedShop): number {
+  return shopFixedCost(state, shop.shopId) + STAFF_PAY_PER_YEAR * shop.staff
+}
+
+/** The player's own shop hours in a shop: the plan's in the one they stand in, none in the others. */
+function ownShopHours(player: PlayerState, plan: Plan, shop: OwnedShop): number {
+  return player.shops[0] === shop ? plan.shop : 0
 }
 
 /**
@@ -812,14 +847,18 @@ export function shopFixedCost(state: GameState, shopId: ShopId): number {
 }
 
 /**
- * Projected annual shop result for a plan under today's world (no event modifier), for the plan screen.
- * Null without a shop.
+ * Projected annual shop results for a plan under today's world (no event modifier), for the plan and town screens:
+ * each shop's and their summed profit. Null without a shop.
  */
 export function shopProjection(state: GameState, plan: Plan = state.player.plan) {
-  const shop = state.player.shop
-  if (!shop) return null
-  const { flow, factors } = shopFlow(state, shop.shopId, {})
-  return { ...shopYear(state, shop, plan.shop, flow), flow, flowFactors: factors }
+  const p = state.player
+  if (p.shops.length === 0) return null
+  const shops = p.shops.map((shop) => {
+    const ownHours = ownShopHours(p, plan, shop)
+    const { flow, factors } = shopFlow(state, shop, {})
+    return { shop, ownHours, hours: shopHours(shop, ownHours), ...shopYear(state, shop, ownHours, flow), flow, flowFactors: factors }
+  })
+  return { profit: shops.reduce((sum, s) => sum + s.profit, 0), shops }
 }
 
 export function isRetired(age: number): boolean {
@@ -1147,7 +1186,7 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
       pillars: { ...PILLAR_START },
       pillarHistory: [{ ...PILLAR_START }],
       pcTurnsLeft: 0,
-      shop: null,
+      shops: [],
       partner: null,
       partnerPreference: options.partnerPreference ?? 'any',
       pastPartners: [],
@@ -1407,7 +1446,7 @@ function setPlan(
   if (plan.side > 0 && state.player.skills.tech < SIDE_MIN_TECH) {
     return fail('SIDE_LOCKED', `副業には技術${SIDE_MIN_TECH}以上が必要です`)
   }
-  if (shop > 0 && !state.player.shop) return fail('SHOP_LOCKED', '店の時間は、店を持っているときだけ使えます')
+  if (shop > 0 && state.player.shops.length === 0) return fail('SHOP_LOCKED', '店の時間は、店を持っているときだけ使えます')
   const next = structuredClone(state)
   next.player.plan = {
     work: plan.work,
@@ -1461,6 +1500,9 @@ const TOWN_OPS: readonly TownOp[] = [
   'shop',
   'close_shop',
   'accept_offer',
+  'stand',
+  'hire',
+  'let_go',
 ]
 const isTownOp = (op: string): op is TownOp => (TOWN_OPS as readonly string[]).includes(op)
 
@@ -1507,7 +1549,7 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
     const offer = state.world.town.offer
     if (!offer || offer.tileId !== tileId || !owned) return fail('ACTION_UNAVAILABLE', 'このマスへの買収の話はありません')
     // Sold to the rival at the offer, no fee; a shop on it closes (rules §20.2.3).
-    if (owned.use === 'shop') closeShop(next)
+    if (owned.use === 'shop') closeShop(next, tileId)
     np.cash += offer.price
     np.tiles = np.tiles.filter((t) => t.tileId !== tileId)
     next.world.town.rivalTiles = [...next.world.town.rivalTiles, tileId].sort((a, b) => a - b)
@@ -1529,7 +1571,7 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
     case 'sell': {
       if (owned.boughtAge === age) return fail('JUST_BOUGHT', '買ったターンには売れません')
       // Selling the shop's tile closes the shop too (rules §16.5.1).
-      if (owned.use === 'shop') closeShop(next)
+      if (owned.use === 'shop') closeShop(next, tileId)
       const value = tileSellValue(state, owned)
       np.cash += value
       np.tiles = np.tiles.filter((t) => t.tileId !== tileId)
@@ -1574,22 +1616,45 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
     }
     case 'shop': {
       if (!def.building) return fail('NO_BUILDING', '建物のないマスには店を開けません')
-      if (p.shop) return fail('ASSET_LIMIT', '店は1軒までです')
+      if (p.shops.length >= SHOP_MAX) return fail('ASSET_LIMIT', `店は${SHOP_MAX}軒までです`)
       if (owned.use === 'live') return fail('ACTION_UNAVAILABLE', '住んでいるマスには店を開けません')
       if (owned.use === 'rent') return fail('ACTION_UNAVAILABLE', '貸しているマスには店を開けません（先に貸すのをやめてください）')
       if (shopId === undefined || !isShop(shopId)) return fail('UNKNOWN_ASSET', '存在しない店です')
       const short = payWithSavings(SHOPS[shopId].openingCost)
       if (short) return short
       tile.use = 'shop'
-      np.shop = { shopId, openedAge: age, tileId, reputation: 0 }
-      np.shop.reputation = openingReputation(next, shopId, SHOPS[shopId].reputation.start)
+      // A branch of a shop kind already run opens with part of the best one's reputation (rules §20.3 のれん分け).
+      const start = SHOPS[shopId].reputation.start
+      const same = p.shops.filter((s) => s.shopId === shopId).map((s) => s.reputation)
+      const branch = same.length > 0 ? (Math.max(...same) - start) * BRANCH_REPUTATION_SHARE : 0
+      np.shops.push({ shopId, openedAge: age, tileId, reputation: 0, staff: 0 })
+      np.shops[np.shops.length - 1].reputation = openingReputation(next, shopId, tileId, start + branch)
       raiseFlag(next, 'shopkeeper', null)
       next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスに${SHOPS[shopId].name}を開いた` })
       break
     }
     case 'close_shop': {
       if (owned.use !== 'shop') return fail('ACTION_UNAVAILABLE', 'このマスに店はありません')
-      closeShop(next)
+      closeShop(next, tileId)
+      break
+    }
+    case 'stand': {
+      // The shop hours go to this shop from now on (rules §20.3).
+      const i = np.shops.findIndex((s) => s.tileId === tileId)
+      if (i < 0) return fail('ACTION_UNAVAILABLE', 'このマスに店はありません')
+      if (i === 0) return fail('ACTION_UNAVAILABLE', 'すでにこの店に立っています')
+      np.shops = [np.shops[i], ...np.shops.filter((_, j) => j !== i)]
+      break
+    }
+    case 'hire':
+    case 'let_go': {
+      const shop = np.shops.find((s) => s.tileId === tileId)
+      if (!shop) return fail('ACTION_UNAVAILABLE', 'このマスに店はありません')
+      if (op === 'hire' && shop.staff >= STAFF_PER_SHOP_MAX) {
+        return fail('ACTION_UNAVAILABLE', `雇えるのは1軒に${STAFF_PER_SHOP_MAX}人までです`)
+      }
+      if (op === 'let_go' && shop.staff === 0) return fail('ACTION_UNAVAILABLE', 'この店に雇っている人はいません')
+      shop.staff += op === 'hire' ? 1 : -1
       break
     }
   }
@@ -1597,16 +1662,20 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
   return { ok: true, state: next }
 }
 
-/** Closes the shop: refund, shop hours move to work (rules §15.1, §15.2). Mutates `state`. */
-function closeShop(state: GameState) {
+/**
+ * Closes the shop on a tile, else the one the player stands in: refund, the hired people go. The shop hours stay
+ * for the next shop, or move to work when none is left (rules §15.1, §15.2, §20.3). Mutates `state`.
+ */
+function closeShop(state: GameState, tileId?: number) {
   const p = state.player
-  if (!p.shop) return
-  const def = SHOPS[p.shop.shopId]
-  p.cash += shopValue(state)!
-  p.plan = { ...p.plan, work: p.plan.work + p.plan.shop, shop: 0 }
-  const tile = p.tiles.find((t) => t.tileId === p.shop!.tileId)
+  const shop = tileId === undefined ? p.shops[0] : p.shops.find((s) => s.tileId === tileId)
+  if (!shop) return
+  const def = SHOPS[shop.shopId]
+  p.cash += shopRefund(shop.shopId)
+  p.shops = p.shops.filter((s) => s !== shop)
+  if (p.shops.length === 0) p.plan = { ...p.plan, work: p.plan.work + p.plan.shop, shop: 0 }
+  const tile = p.tiles.find((t) => t.tileId === shop.tileId)
   if (tile?.use === 'shop') tile.use = 'none'
-  p.shop = null
   state.lifeLog.push({ kind: 'self', age: state.age, text: `${def.name}を閉めた` })
 }
 
@@ -1851,7 +1920,8 @@ export function eventContext(state: GameState): EventContext {
     skills: p.skills,
     hasHome: livingTile(p) !== null,
     tiles: p.tiles.length,
-    hasShop: p.shop !== null,
+    hasShop: p.shops.length > 0,
+    shops: p.shops.length,
     partner: p.partner,
     partnerTurns: p.partner ? Math.floor((state.age - p.partner.since) / YEARS_PER_TURN) : 0,
     meetCandidates: PARTNER_TYPE_IDS.filter((t) => meetPool(p, t).length > 0).length,
@@ -1950,7 +2020,8 @@ function applyEventEffect(
       p.network = clamp(p.network + e.amount, 0, NETWORK_MAX)
       break
     case 'reputation':
-      if (p.shop) p.shop.reputation = clampReputation(state, p.shop.shopId, p.shop.reputation + e.amount)
+      // The shop the player stands in (rules §20.3).
+      if (p.shops[0]) p.shops[0].reputation = clampReputation(state, p.shops[0], p.shops[0].reputation + e.amount)
       break
     case 'careerPoints':
       p.careerPoints = Math.max(0, p.careerPoints + e.amount)
@@ -1992,8 +2063,7 @@ function applyEventEffect(
       state.world.town.listed = state.world.town.listed.filter((id) => id !== tileId)
       p.cash -= x
       p.tiles.push({ tileId, boughtAge: age, price: tilePrice(state, tileId), damage: BOUGHT_DAMAGE, use: 'shop' })
-      p.shop = { shopId: e.shopId, openedAge: age, tileId, reputation: 0 }
-      p.shop.reputation = openingReputation(state, e.shopId, e.reputation)
+      p.shops.push({ shopId: e.shopId, openedAge: age, tileId, reputation: openingReputation(state, e.shopId, tileId, e.reputation), staff: 0 })
       break
     }
     case 'closeShop':
@@ -2045,21 +2115,20 @@ function applyEventEffect(
 
 /** Reputation kept in range and to two decimals (steps are multiples of 0.05; avoids float drift). */
 /** Reputation kept within the shop kind's range, the top lowered by the tile's damage: max × (1 − damage / 200) (rules §16.5.1). */
-function clampReputation(state: GameState, shopId: ShopId, value: number): number {
-  const r = SHOPS[shopId].reputation
-  const max = Math.max(r.min, Math.floor(r.max * (1 - shopDamage(state) / VALUE_DAMAGE_DIVISOR) * 100 + 1e-9) / 100)
+function clampReputation(state: GameState, shop: { shopId: ShopId; tileId: number }, value: number): number {
+  const r = SHOPS[shop.shopId].reputation
+  const damage = state.player.tiles.find((t) => t.tileId === shop.tileId)?.damage ?? 0
+  const max = Math.max(r.min, Math.floor(r.max * (1 - damage / VALUE_DAMAGE_DIVISOR) * 100 + 1e-9) / 100)
   return clamp(Math.round(value * 100) / 100, r.min, max)
 }
 
-/** Damage of the shop's tile, 0 without one. */
-function shopDamage(state: GameState): number {
-  const shop = state.player.shop
-  return shop ? (state.player.tiles.find((t) => t.tileId === shop.tileId)?.damage ?? 0) : 0
-}
-
-/** Reputation a new shop opens with: the given start, +0.1 for a shopkeeping family (rules §15.3.1). */
-function openingReputation(state: GameState, shopId: ShopId, start: number): number {
-  return clampReputation(state, shopId, start + (state.player.originId === 'modest' ? SHOPKEEPER_ORIGIN_REPUTATION_BONUS : 0))
+/** Reputation a new shop on a tile opens with: the given start, +0.1 for a shopkeeping family (rules §15.3.1). */
+function openingReputation(state: GameState, shopId: ShopId, tileId: number, start: number): number {
+  return clampReputation(
+    state,
+    { shopId, tileId },
+    start + (state.player.originId === 'modest' ? SHOPKEEPER_ORIGIN_REPUTATION_BONUS : 0),
+  )
 }
 
 /** Adds study XP to the study focus and levels it up on the spot (rules §4.2). Returns the levels gained. */
@@ -2165,11 +2234,13 @@ function advanceTime(state: GameState): GameState {
   const pillarSteps = pillarDrift(next, plan, fromAge, promotedTo !== null)
   for (const step of pillarSteps) addPillar(player, step.pillar, step.amount)
 
-  const reputationBefore = player.shop?.reputation ?? 0
-  if (player.shop) {
-    const r = SHOPS[player.shop.shopId].reputation
-    const delta = plan.shop >= r.growHours ? r.growStep : plan.shop <= r.shrinkHours ? -r.shrinkStep : 0
-    player.shop.reputation = clampReputation(next, player.shop.shopId, player.shop.reputation + delta)
+  // Each shop's reputation moves with its hours, the hired people's included (rules §20.3).
+  const reputationBefore = player.shops.map((s) => s.reputation)
+  for (const shop of player.shops) {
+    const r = SHOPS[shop.shopId].reputation
+    const hours = shopHours(shop, ownShopHours(player, plan, shop))
+    const delta = hours >= r.growHours ? r.growStep : hours <= r.shrinkHours ? -r.shrinkStep : 0
+    shop.reputation = clampReputation(next, shop, shop.reputation + delta)
   }
 
   // 5. Economy transition; age trends (a trend may start its follow-up); advance shift stages.
@@ -2300,23 +2371,26 @@ function advanceTime(state: GameState): GameState {
   }
 
   // After 7: shop profit under this turn's world (eras, economy, resolved events) (rules §15.8).
-  let shopReport: ShopReport | null = null
-  if (player.shop) {
-    const { flow, factors } = shopFlow(next, player.shop.shopId, eventMods)
-    const year = shopYear(next, player.shop, plan.shop, flow)
-    shopReport = {
-      shopId: player.shop.shopId,
-      hours: plan.shop,
+  const shopReports: ShopReport[] = player.shops.map((shop, i) => {
+    const ownHours = ownShopHours(player, plan, shop)
+    const { flow, factors } = shopFlow(next, shop, eventMods)
+    const year = shopYear(next, shop, ownHours, flow)
+    return {
+      shopId: shop.shopId,
+      tileId: shop.tileId,
+      hours: shopHours(shop, ownHours),
+      ownHours,
+      staff: shop.staff,
       sales: year.sales * YEARS_PER_TURN,
       fixedCost: year.fixedCost * YEARS_PER_TURN,
       profit: year.profit * YEARS_PER_TURN,
-      reputationBefore,
-      reputationAfter: player.shop.reputation,
+      reputationBefore: reputationBefore[i],
+      reputationAfter: shop.reputation,
       flow,
       flowFactors: factors,
     }
-    player.cash += shopReport.profit
-  }
+  })
+  for (const r of shopReports) player.cash += r.profit
 
   // After 7: the town's market, with always MARKET_DRAWS world draws (rules §20.2.3, §20.5).
   const market = townMarket(next, rng, toAge)
@@ -2499,7 +2573,7 @@ function advanceTime(state: GameState): GameState {
     networkBefore,
     networkAfter: player.network,
     partnerIncome,
-    shop: shopReport,
+    shops: shopReports,
     town: { rent, tiles: tileReports, events: townEvents, vigor, market },
     portfolio: portfolioReport,
     pillars: { before: pillarsBefore, after: { ...player.pillars }, steps: pillarSteps },
@@ -2680,12 +2754,12 @@ export function offerChance(player: PlayerState): number {
 /** Flags that raise this event's weight now (rules §15.12). */
 export function eventLinks(state: GameState, eventId: LifeEventId): FlagId[] {
   const flags = activeFlags(state.player)
-  const shop = state.player.shop
+  const famed = state.player.shops.some((s) => s.reputation >= 1.5 - 1e-9)
   return LINK_WEIGHTS.filter(
     (l) =>
       l.eventId === eventId &&
       flags.has(l.flag) &&
-      (l.when !== 'shopReputation15' || (shop !== null && shop.reputation >= 1.5 - 1e-9)),
+      (l.when !== 'shopReputation15' || famed),
   )
     .map((l) => l.flag)
     .concat(
@@ -2747,7 +2821,7 @@ function pillarDrift(state: GameState, plan: Plan, age: number, promoted: boolea
     livesFactory: district === 'factory',
     livesQuiet: district === 'homes' || district === 'outskirts',
     nearFactory: district !== null && district !== 'factory' && near.some((id) => state.world.town.layout[id] === 'factory'),
-    nearOwnShop: p.shop !== null && near.includes(p.shop.tileId),
+    nearOwnShop: p.shops.some((s) => near.includes(s.tileId)),
     learning: plan.study + plan.side + plan.shop >= LEARNING_HOURS,
     promoted,
     unemployed: p.jobId === 'unemployed',
@@ -3042,7 +3116,7 @@ function checkMilestones(
       p.preLayoffIncome !== null && p.jobId !== 'unemployed' && income.salary + income.side >= p.preLayoffIncome,
     ],
     ['home_owner', livingTile(p) !== null],
-    ['shop_fame', p.shop !== null && p.shop.reputation >= SHOPS[p.shop.shopId].reputation.max],
+    ['shop_fame', p.shops.some((s) => s.reputation >= SHOPS[s.shopId].reputation.max)],
     ['partner', p.partner?.status === 'living'],
   ]
   for (const [id, ok] of reached) {

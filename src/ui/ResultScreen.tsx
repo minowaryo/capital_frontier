@@ -145,7 +145,7 @@ function lifeSummary(game: GameState): string {
   const name = p.partner ? PEOPLE[p.partner.personId].name : ''
   const withWhom =
     p.partner?.status === 'living' ? `${name}と${END_AGE - p.partner.since}年暮らし` : p.partner ? `${name}と交際しながら` : 'ひとりで暮らし'
-  const owned = [p.tiles.some((t) => t.use === 'live') ? '持ち家' : '', p.tiles.some((t) => t.use !== 'live') ? `町のマス${p.tiles.filter((t) => t.use !== 'live').length}つ` : '', p.shop ? SHOPS[p.shop.shopId].name : ''].filter(Boolean)
+  const owned = [p.tiles.some((t) => t.use === 'live') ? '持ち家' : '', p.tiles.some((t) => t.use !== 'live') ? `町のマス${p.tiles.filter((t) => t.use !== 'live').length}つ` : '', ...p.shops.map((s) => SHOPS[s.shopId].name)].filter(Boolean)
   return `${regionName(p.region)}で、${withWhom}、${owned.length ? `${owned.join('と')}を持って` : ''}${END_AGE}歳を迎えた。`
 }
 

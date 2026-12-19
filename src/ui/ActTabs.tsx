@@ -28,7 +28,7 @@ export function ActTabs({ game, dispatch }: Props) {
   const [tab, setTab] = useState<TabId>('town')
   const p = game.player
   const held = INDUSTRY_IDS.filter((id) => p.holdings[id] > 0).length
-  const owned = [p.shop ? SHOPS[p.shop.shopId].name : '', p.pcTurnsLeft > 0 ? 'PC' : ''].filter(Boolean)
+  const owned = [p.shops.length === 1 ? SHOPS[p.shops[0].shopId].name : p.shops.length > 1 ? `店${p.shops.length}軒` : '', p.pcTurnsLeft > 0 ? 'PC' : ''].filter(Boolean)
   // Town, people and life first; shares are only where the money is kept (user, before playtest #4).
   const tabs: { id: TabId; label: string; state: string }[] = [
     { id: 'town', label: '町', state: `マス ${p.tiles.length}` },

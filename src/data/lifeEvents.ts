@@ -2,6 +2,7 @@
 import { PARTNER_TYPES } from './people.ts'
 import { HOME_DEAL_RATE } from './town.ts'
 import { PURPOSE_LOW } from './pillars.ts'
+import { SHOP_MAX } from './possessions.ts'
 import type { LandId, LifeEventId, LifeEventSize, ModifierTarget, Partner, PillarId, Pillars, Plan, ShopId, Skills } from '../engine/types.ts'
 
 /** Plain facts about the player the engine passes to conditions and amounts. */
@@ -20,6 +21,8 @@ export interface EventContext {
   /** Tiles owned (rules §16.3). */
   tiles: number
   hasShop: boolean
+  /** Shops run now (rules §20.3). */
+  shops: number
   partner: Partner | null
   /** Time advances since the partner status started. */
   partnerTurns: number
@@ -281,7 +284,7 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     size: 'big',
     tone: 'good',
     condition: (c) =>
-      !c.hasShop && c.shopOfferCost > 0 && c.cash >= c.shopOfferCost && (c.skills.social >= 4 || c.network >= 30),
+      c.shops < SHOP_MAX && c.shopOfferCost > 0 && c.cash >= c.shopOfferCost && (c.skills.social >= 4 || c.network >= 30),
     amount: (c) => c.shopOfferCost,
     options: [
       { id: 'take_over', effects: [{ kind: 'takeOverShop', shopId: 'diner', reputation: 1.3 }] },

@@ -60,7 +60,7 @@ export function PlanCard({ game, dispatch }: Props) {
     shop: shopText(game, plan),
   }
   // The shop row appears only while the player runs a shop (rules §15.3).
-  const slots = SLOTS.filter((s) => s.id !== 'shop' || player.shop !== null || plan.shop > 0)
+  const slots = SLOTS.filter((s) => s.id !== 'shop' || player.shops.length > 0 || plan.shop > 0)
 
   return (
     <Card title="時間の使い方" aside={`毎ターン${TIME_PER_TURN}時間。次のターンも同じ配分が続く`}>
@@ -123,7 +123,7 @@ export function PlanCard({ game, dispatch }: Props) {
           {free > 0 ? `あと${free}時間を割り振ると反映されます。` : `${-free}時間多すぎます。`}
           今は前の配分（仕事{game.player.plan.work}・学習{game.player.plan.study}・人脈{game.player.plan.network}・副業
           {game.player.plan.side}
-          {game.player.shop ? `・お店${game.player.plan.shop}` : ''}）のままです。
+          {game.player.shops.length > 0 ? `・お店${game.player.plan.shop}` : ''}）のままです。
         </p>
       ) : (
         <p className={styles.muted}>
@@ -136,8 +136,12 @@ export function PlanCard({ game, dispatch }: Props) {
 }
 
 function shopText(game: GameState, plan: Plan): string {
-  const shop = game.player.shop
+  // The hours go to the shop the player stands in; the others run on the hired people (rules §20.3).
+  const shop = game.player.shops[0]
   if (!shop) return '店を持つと時間を割ける'
   const p = shopProjection(game, plan)
-  return p ? `${SHOPS[shop.shopId].name}の利益 年${cr(p.profit)}` : ''
+  if (!p) return ''
+  return game.player.shops.length === 1
+    ? `${SHOPS[shop.shopId].name}の利益 年${cr(p.profit)}`
+    : `${SHOPS[shop.shopId].name}に立つ。店${game.player.shops.length}軒の利益 年${cr(p.profit)}`
 }
