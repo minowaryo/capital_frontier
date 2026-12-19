@@ -34,6 +34,9 @@ export type DriftWhen =
   | 'partnerVenture'
   | 'partnerSteady'
   | 'townFigure'
+  | 'childrenYoung'
+  | 'childNear'
+  | 'grandchildren'
   | 'otherwise'
 
 export interface DriftRow {
@@ -65,6 +68,8 @@ export const PILLAR_DRIFT: readonly DriftRow[] = [
   { pillar: 'purpose', when: 'partnerVenture', amount: 2 },
   // The town figure (rules §20.2.4): 8 tiles or more and vigor 70 or more.
   { pillar: 'purpose', when: 'townFigure', amount: 1 },
+  // A child under 20 at home (rules §20.4.3), however many.
+  { pillar: 'purpose', when: 'childrenYoung', amount: 1 },
   { pillar: 'bonds', when: 'livingTogether', amount: 5 },
   { pillar: 'bonds', when: 'dating', amount: 2 },
   { pillar: 'bonds', when: 'networkTime', amount: 2 },
@@ -72,6 +77,10 @@ export const PILLAR_DRIFT: readonly DriftRow[] = [
   // Living next to one's own shop: the neighbours know you (rules §16.5.3).
   { pillar: 'bonds', when: 'nearOwnShop', amount: 1 },
   { pillar: 'bonds', when: 'townFigure', amount: 2 },
+  // Family (rules §20.4.3): a child under 20, a grown child helping in the shop nearby, grandchildren.
+  { pillar: 'bonds', when: 'childrenYoung', amount: 2 },
+  { pillar: 'bonds', when: 'childNear', amount: 1 },
+  { pillar: 'bonds', when: 'grandchildren', amount: 1 },
   { pillar: 'bonds', when: 'overwork', amount: -4 },
   { pillar: 'bonds', when: 'otherwise', amount: -2 },
 ]

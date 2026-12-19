@@ -383,6 +383,30 @@
       "prompt": "Seen from behind, an older protagonist sits on a folding stool on a quiet riverbank with three other seniors of a hobby club, fishing rods out over calm water, a thermos and lunch boxes between them, a mustard-ochre scarf. Relaxed, companionable, soft morning mist."
     },
     {
+      "id": "life-child",
+      "kind": "protagonist",
+      "file": "life-child.webp",
+      "alt": "小さな子どもの手を握る、主人公の手元",
+      "quality": "high",
+      "prompt": "Close-up of the protagonist's hand, a mustard-ochre scarf sleeve at the wrist, gently holding the tiny hand of a small child on a sunlit wooden porch of a modest home. Only hands and the scarf are seen, no faces. Warm afternoon light, tender and quiet."
+    },
+    {
+      "id": "life-child-path",
+      "kind": "protagonist",
+      "file": "life-child-path.webp",
+      "alt": "旅立つ若者を、駅のホームで見送る後ろ姿",
+      "quality": "high",
+      "prompt": "Seen from behind, a middle-aged protagonist in a mustard-ochre scarf stands on a small town station platform, watching a young adult with a backpack about to board a local train, both seen from behind or in the distance, no faces. Early morning, hopeful and a little wistful."
+    },
+    {
+      "id": "life-grandchild",
+      "kind": "protagonist",
+      "file": "life-grandchild.webp",
+      "alt": "生まれたばかりの孫を腕に抱く、年を重ねた手元",
+      "quality": "high",
+      "prompt": "Close-up of the older protagonist's weathered hands and a mustard-ochre scarf, cradling a newborn wrapped in a soft white blanket, the baby's face hidden in the folds. A sunny room by a window with lace curtains. Gentle, joyful."
+    },
+    {
       "id": "home-city",
       "kind": "life",
       "file": "home-city.webp",

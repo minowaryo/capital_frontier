@@ -92,6 +92,14 @@ export type LifeEventId =
   | 'checkup_flag'
   | 'local_role'
   | 'hobby_club'
+  // People and family (rules §20.4)
+  | 'partner_transfer'
+  | 'partner_quarrel'
+  | 'partner_dream'
+  | 'partner_illness'
+  | 'child'
+  | 'child_path'
+  | 'grandchild'
 export type LifeEventSize = 'small' | 'big' | 'mega'
 /** What a portfolio splits money into: the four industries and cash (rules §18). */
 export type PortfolioKey = IndustryId | 'cash'
@@ -201,7 +209,8 @@ export interface HealthRecord {
   accidents: number
 }
 /** What a temporary modifier multiplies (possessions spec §7.2). */
-export type ModifierTarget = 'work' | 'study' | 'side'
+/** 'partner': the partner's income (rules §20.4.1). */
+export type ModifierTarget = 'work' | 'study' | 'side' | 'partner'
 
 export type Skills = Record<SkillId, number>
 export type Prices = Record<IndustryId, number>
@@ -446,8 +455,21 @@ export interface OwnedShop {
   tileId: number
   /** Within the shop kind's range (rules §15.3.1), two decimals at most. */
   reputation: number
-  /** People hired, 0 to STAFF_PER_SHOP_MAX (rules §20.3). */
+  /** People hired, 0 to STAFF_PER_SHOP_MAX together with `family` (rules §20.3). */
   staff: number
+  /** Grown children helping in the shop: no pay, ability 4, in the same places as the hired (rules §20.4.3). */
+  family: number
+}
+
+/** A child of the player (rules §20.4.3). */
+export interface Child {
+  /** Index into CHILDREN (src/data/family.ts): the name and whether a son or a daughter. */
+  nameIndex: number
+  bornAge: number
+  /** Chosen in the time advance the child turns 20; null before. */
+  path: 'own_way' | 'help_shop' | null
+  /** The tile of the shop the child helps in, null when not helping (or the shop closed). */
+  shopTileId: number | null
 }
 
 /** A person who can become the partner (rules §19.2, src/data/people.ts). */
@@ -474,8 +496,10 @@ export interface Partner {
   status: 'dating' | 'living'
   /** Age at which the current status started. */
   since: number
-  /** Partner's annual income while living together (fixed when moving in). */
+  /** Partner's annual income while living together (fixed when moving in; some events move it, rules §20.4.1). */
   income: number
+  /** Married when moving in (rules §20.4.2); absent counts as not married. */
+  married?: boolean
   personId: PersonId
   type: PartnerType
 }
@@ -722,6 +746,10 @@ export interface PlayerState {
   /** Up to SHOP_MAX shops in the order opened, except that the first is the one the player stands in (rules §20.3). */
   shops: OwnedShop[]
   partner: Partner | null
+  /** Children, oldest first (rules §20.4.3). */
+  children: Child[]
+  /** Grandchildren born (rules §20.4.3). */
+  grandchildren: number
   /** Fixed at the start of the life (rules §19.1). */
   partnerPreference: PartnerPreference
   /** Everyone the player has dated; they are not met again (rules §19.2). */

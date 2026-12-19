@@ -209,8 +209,16 @@ import {
 } from '../data/possessions.ts'
 import { PARTNER_TYPE_IDS, PARTNER_TYPES, PEOPLE, PERSON_AGE_BASE, PERSON_AGE_MIN, PERSON_IDS } from '../data/people.ts'
 import { LAND_EVENT_WEIGHTS, LAND_IDS, LANDS, OTHER_LAND_NEWS_EVENTS, OTHER_LAND_NEWS_FLOW } from '../data/lands.ts'
+import {
+  CHILD_GROWN_AGE,
+  CHILD_LIVING_SHARE,
+  CHILD_SHOP_SKILL,
+  CHILDREN_MAX,
+} from '../data/family.ts'
+import { childName } from '../data/lifeEventText.ts'
 import { hashSeed, Rng } from './rng.ts'
 import type {
+  Child,
   Action,
   ActionError,
   ActionResult,
@@ -808,7 +816,12 @@ function shopFlow(state: GameState, shop: OwnedShop, eventMods: Partial<Record<I
 
 /** The shop's hours: the player's own (in the shop they stand in) plus the hired people's (rules §20.3). */
 export function shopHours(shop: OwnedShop, ownHours: number): number {
-  return ownHours + STAFF_HOURS * shop.staff
+  return ownHours + STAFF_HOURS * (shop.staff + shop.family)
+}
+
+/** Places left for a helper in a shop: hired people and grown children share STAFF_PER_SHOP_MAX (rules §20.3, §20.4.3). */
+function shopRoom(shop: OwnedShop): number {
+  return STAFF_PER_SHOP_MAX - shop.staff - shop.family
 }
 
 /**
@@ -818,7 +831,9 @@ export function shopHours(shop: OwnedShop, ownHours: number): number {
  */
 function shopYear(state: GameState, shop: OwnedShop, ownHours: number, flow: number) {
   const def = SHOPS[shop.shopId]
-  const skillHours = ownHours * state.player.skills[def.skill] + STAFF_HOURS * shop.staff * STAFF_SKILL
+  const skillHours =
+    ownHours * state.player.skills[def.skill] +
+    STAFF_HOURS * (shop.staff * STAFF_SKILL + shop.family * CHILD_SHOP_SKILL)
   const sales = floorAmount(
     (shopHours(shop, ownHours) * def.salesPerHour + def.salesPerSkill * skillHours) * shop.reputation * flow,
   )
@@ -939,10 +954,26 @@ function yearlyFlows(state: GameState, plan: Plan, fx: EraEffects) {
       fx.livingCostMultiplier *
       REGIONS[p.region].livingCostMultiplier *
       (livingTile(p) ? HOME_LIVING_MULTIPLIER : 1) *
-      (p.partner?.status === 'living' ? PARTNER_LIVING_MULTIPLIER : 1),
+      ((p.partner?.status === 'living' ? PARTNER_LIVING_MULTIPLIER : 1) + CHILD_LIVING_SHARE * youngChildren(state)),
   )
-  const partner = p.partner?.status === 'living' ? (retired ? PARTNER_PENSION_PER_YEAR : p.partner.income) : 0
+  // A transfer may raise the partner's income for a while (rules §20.4.1); the pension does not move.
+  const partner =
+    p.partner?.status === 'living'
+      ? retired
+        ? PARTNER_PENSION_PER_YEAR
+        : floorAmount(p.partner.income * modifierMultiplier(p, 'partner'))
+      : 0
   return { salary, side, pension, living, partner }
+}
+
+/** Children under 20 now (rules §20.4.3): each adds to the living cost. */
+export function youngChildren(state: GameState): number {
+  return state.player.children.filter((c) => state.age - c.bornAge < CHILD_GROWN_AGE).length
+}
+
+/** The first grown child who has not chosen a path yet (rules §20.4.3), or null. */
+function childAtPath(state: GameState): Child | null {
+  return state.player.children.find((c) => c.path === null && state.age - c.bornAge >= CHILD_GROWN_AGE) ?? null
 }
 
 /** Annual income for a plan: salary or pension, plus side business (independent work counts as side). */
@@ -1188,6 +1219,8 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
       pcTurnsLeft: 0,
       shops: [],
       partner: null,
+      children: [],
+      grandchildren: 0,
       partnerPreference: options.partnerPreference ?? 'any',
       pastPartners: [],
       modifiers: [],
@@ -1627,7 +1660,7 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
       const start = SHOPS[shopId].reputation.start
       const same = p.shops.filter((s) => s.shopId === shopId).map((s) => s.reputation)
       const branch = same.length > 0 ? (Math.max(...same) - start) * BRANCH_REPUTATION_SHARE : 0
-      np.shops.push({ shopId, openedAge: age, tileId, reputation: 0, staff: 0 })
+      np.shops.push({ shopId, openedAge: age, tileId, reputation: 0, staff: 0, family: 0 })
       np.shops[np.shops.length - 1].reputation = openingReputation(next, shopId, tileId, start + branch)
       raiseFlag(next, 'shopkeeper', null)
       next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスに${SHOPS[shopId].name}を開いた` })
@@ -1650,7 +1683,7 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
     case 'let_go': {
       const shop = np.shops.find((s) => s.tileId === tileId)
       if (!shop) return fail('ACTION_UNAVAILABLE', 'このマスに店はありません')
-      if (op === 'hire' && shop.staff >= STAFF_PER_SHOP_MAX) {
+      if (op === 'hire' && shopRoom(shop) <= 0) {
         return fail('ACTION_UNAVAILABLE', `雇えるのは1軒に${STAFF_PER_SHOP_MAX}人までです`)
       }
       if (op === 'let_go' && shop.staff === 0) return fail('ACTION_UNAVAILABLE', 'この店に雇っている人はいません')
@@ -1673,6 +1706,8 @@ function closeShop(state: GameState, tileId?: number) {
   const def = SHOPS[shop.shopId]
   p.cash += shopRefund(shop.shopId)
   p.shops = p.shops.filter((s) => s !== shop)
+  // A child helping there stays near but no longer works in a shop (rules §20.4.3).
+  for (const c of p.children) if (c.shopTileId === shop.tileId) c.shopTileId = null
   if (p.shops.length === 0) p.plan = { ...p.plan, work: p.plan.work + p.plan.shop, shop: 0 }
   const tile = p.tiles.find((t) => t.tileId === shop.tileId)
   if (tile?.use === 'shop') tile.use = 'none'
@@ -1922,6 +1957,9 @@ export function eventContext(state: GameState): EventContext {
     tiles: p.tiles.length,
     hasShop: p.shops.length > 0,
     shops: p.shops.length,
+    children: p.children.length,
+    grownChildren: p.children.filter((c) => state.age - c.bornAge >= CHILD_GROWN_AGE).length,
+    shopRoom: p.shops.some((x) => shopRoom(x) > 0),
     partner: p.partner,
     partnerTurns: p.partner ? Math.floor((state.age - p.partner.since) / YEARS_PER_TURN) : 0,
     meetCandidates: PARTNER_TYPE_IDS.filter((t) => meetPool(p, t).length > 0).length,
@@ -2040,7 +2078,7 @@ function applyEventEffect(
       } else if (e.status === 'dating') {
         // Dating starts with the person chosen in the meeting (rules §19.2).
         if (!personId) break
-        p.partner = { status: 'dating', since: age, income: 0, personId, type: PEOPLE[personId].type }
+        p.partner = { status: 'dating', since: age, income: 0, personId, type: PEOPLE[personId].type, married: false }
         p.pastPartners.push(personId)
       } else if (p.partner) {
         p.partner = { ...p.partner, status: 'living', since: age, income: x }
@@ -2063,7 +2101,7 @@ function applyEventEffect(
       state.world.town.listed = state.world.town.listed.filter((id) => id !== tileId)
       p.cash -= x
       p.tiles.push({ tileId, boughtAge: age, price: tilePrice(state, tileId), damage: BOUGHT_DAMAGE, use: 'shop' })
-      p.shops.push({ shopId: e.shopId, openedAge: age, tileId, reputation: openingReputation(state, e.shopId, tileId, e.reputation), staff: 0 })
+      p.shops.push({ shopId: e.shopId, openedAge: age, tileId, reputation: openingReputation(state, e.shopId, tileId, e.reputation), staff: 0, family: 0 })
       break
     }
     case 'closeShop':
@@ -2077,6 +2115,36 @@ function applyEventEffect(
       break
     case 'pillar':
       addPillar(p, e.pillar, e.amount)
+      break
+    case 'partnerIncome':
+      if (p.partner) p.partner.income = Math.max(0, p.partner.income + e.amount)
+      break
+    case 'marry':
+      if (p.partner) p.partner.married = true
+      state.lifeLog.push({ kind: 'self', age, text: `${p.partner ? PEOPLE[p.partner.personId].name : '相手'}と結婚した` })
+      break
+    case 'child':
+      p.children.push({ nameIndex: x, bornAge: age, path: null, shopTileId: null })
+      state.lifeLog.push({ kind: 'self', age, text: `${childName(x)}が生まれた` })
+      break
+    case 'childPath': {
+      const child = childAtPath(state)
+      if (!child) break
+      child.path = e.path
+      if (e.path === 'help_shop') {
+        // The shop the player stands in when it has a place, else the first that has one.
+        const shop = [...p.shops].find((x) => shopRoom(x) > 0)
+        if (shop) {
+          shop.family += 1
+          child.shopTileId = shop.tileId
+          state.lifeLog.push({ kind: 'self', age, text: `${childName(child.nameIndex)}が${SHOPS[shop.shopId].name}を手伝い始めた` })
+        }
+      }
+      break
+    }
+    case 'grandchild':
+      p.grandchildren += 1
+      state.lifeLog.push({ kind: 'self', age, text: '孫が生まれた' })
       break
     case 'offerJob':
       // Made into an offer once the choice is settled (resolveLifeEvent).
@@ -2457,7 +2525,8 @@ function advanceTime(state: GameState): GameState {
   let lifeEvent: LifeEventId | null = null
   if (!player.decision && toAge < END_AGE) {
     next.age = toAge // conditions and amounts read the age the player reaches
-    const drawn = drawLifeEvent(next, rolls)
+    // A child who turns 20 chooses a path instead of the draw; the rolls are drawn all the same (rules §20.4.3).
+    const drawn = childAtPath(next) ? lifeEventDecision(next, 'child_path', rolls.eventAmount) : drawLifeEvent(next, rolls)
     next.age = fromAge
     if (drawn) {
       lifeEvent = drawn.eventId
@@ -2832,6 +2901,9 @@ function pillarDrift(state: GameState, plan: Plan, age: number, promoted: boolea
     networkTime: plan.network >= NETWORK_TIME_HOURS,
     partnerLocal: p.partner?.type === 'local',
     townFigure: isTownFigure(state),
+    childrenYoung: youngChildren(state) > 0,
+    childNear: p.children.some((c) => c.path === 'help_shop'),
+    grandchildren: p.grandchildren > 0,
     partnerVenture: p.partner?.type === 'venture',
     partnerSteady: p.partner?.type === 'steady',
   }
@@ -2871,10 +2943,12 @@ export function pillarAverage(state: GameState, pillar: PillarId): number {
 }
 
 /** False once an event happened twice, or within the cooldown after it happened (rules §15.7.1, R-3). */
-function canRecur(state: GameState, eventId: LifeEventId): boolean {
+export function canRecur(state: GameState, eventId: LifeEventId): boolean {
   const past = state.player.lifeEvents.filter((e) => e.eventId === eventId)
+  // Up to three children (rules §20.4.3): the child event may come as often as that.
+  const max = eventId === 'child' ? CHILDREN_MAX : LIFE_EVENT_MAX_PER_LIFE
   return (
-    past.length < LIFE_EVENT_MAX_PER_LIFE &&
+    past.length < max &&
     past.every((e) => state.age - e.age > LIFE_EVENT_COOLDOWN_TURNS * YEARS_PER_TURN)
   )
 }
@@ -2940,7 +3014,7 @@ export function lifeEventDecision(
     kind: 'event',
     jobId: p.jobId,
     eventId,
-    amount: def.amount ? def.amount(ctx, amountRoll) : 0,
+    amount: eventId === 'child_path' ? (childAtPath(state)?.nameIndex ?? 0) : def.amount ? def.amount(ctx, amountRoll) : 0,
     studyFocus: p.plan.studyFocus,
     options,
     ...(costs !== 1 ? { costMultiplier: costs } : {}),

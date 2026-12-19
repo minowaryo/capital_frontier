@@ -13,6 +13,7 @@ import { otherLandNewsLine } from '../src/data/landText.ts'
 import { ALL_TILES_LINE, rivalBoughtLine, rivalOfferAcceptedLine, rivalShopOpenedLine, TOWN_FACE_LINE } from '../src/data/pathsText.ts'
 import {
   annualLivingCost,
+  canRecur,
   annualSalary,
   cashReserve,
   investable,
@@ -2794,7 +2795,7 @@ describe('幸せの4本柱（rules §17）', () => {
         calm('novaria', (x) => {
           x.player.cash = 5000
           x.player.partner = { status: 'dating', since: 14, income: 0, personId: 'sou', type: 'local' }
-          x.player.shops = [{ shopId: 'diner', openedAge: 20, reputation: 1, tileId: SHOP_TILE, staff: 0 }]
+          x.player.shops = [{ shopId: 'diner', openedAge: 20, reputation: 1, tileId: SHOP_TILE, staff: 0, family: 0 }]
         }),
         eventId,
       )
@@ -4420,5 +4421,163 @@ describe('店を大きくする（rules §20.3）', () => {
     const s = openShop(openShop(rich(), 'diner', 26), 'grocery', 32)
     const steps = advance(s).lastReport!.town.vigor.steps
     expect(steps).toContainEqual({ reason: 'ownShops', amount: 4 })
+  })
+})
+
+describe('人と家族（rules §20.4）', () => {
+  const together = (patch: (x: GameState) => void = () => {}) =>
+    calm('novaria', (x) => {
+      x.age = 32
+      x.player.cash = 5000
+      x.player.partner = { status: 'living', since: 26, income: 200, personId: 'sou', type: 'local' }
+      patch(x)
+    })
+  const steps = (s: GameState) => s.lastReport!.pillars.steps.map((x) => [x.pillar, x.reason, x.amount])
+
+  test('相手との波乱 4 つは、一緒に暮らしている間だけ起きる', () => {
+    const ids: LifeEventId[] = ['partner_transfer', 'partner_quarrel', 'partner_dream', 'partner_illness']
+    const ctx = eventContext(together())
+    for (const id of ids) {
+      expect(LIFE_EVENTS[id].size).toBe('small')
+      expect(LIFE_EVENTS[id].condition(ctx)).toBe(true)
+    }
+    const dating = eventContext(together((x) => (x.player.partner!.status = 'dating')))
+    for (const id of ids) expect(LIFE_EVENTS[id].condition(dating)).toBe(false)
+  })
+
+  test('転勤：単身なら つながり −5 で次の 2 ターン相手の年収 ×1.2、仕事を変えてもらうと年収 −50（ずっと）・つながり +3', () => {
+    const alone = choose(withEvent(together(), 'partner_transfer'), 'alone')
+    expect(alone.player.pillars.bonds).toBe(35)
+    const one = advance(alone)
+    expect(one.lastReport!.partnerIncome).toBe(240 * 3)
+    expect(advance(one).lastReport!.partnerIncome).toBe(240 * 3)
+    expect(advance(advance(one)).lastReport!.partnerIncome).toBe(200 * 3)
+    const change = choose(withEvent(together(), 'partner_transfer'), 'change')
+    expect(change.player.partner!.income).toBe(150)
+    expect(change.player.pillars.bonds).toBe(43)
+  })
+
+  test('けんか：旅行に誘うのは対人 5 以上のときだけ選べ、現金 −200・つながり +8', () => {
+    const low = withEvent(together(), 'partner_quarrel')
+    expect(low.player.decision!.options.find((o) => o.id === 'trip')!.available).toBe(false)
+    const high = choose(withEvent(together((x) => (x.player.skills.social = 5)), 'partner_quarrel'), 'trip')
+    expect(high.player.cash).toBe(5000 - 200)
+    expect(high.player.pillars.bonds).toBe(48)
+  })
+
+  test('相手のやりたいこと：中身は相手の型で変わり、応援すると 現金 −300・やりがい +3・年収 +50（ずっと）', () => {
+    const venture = withEvent(together((x) => (x.player.partner!.type = 'venture')), 'partner_dream')
+    expect(venture.player.decision!.amount).toBe(1)
+    const support = choose(venture, 'support')
+    expect(support.player.cash).toBe(4700)
+    expect(support.player.pillars.purpose).toBe(53)
+    expect(support.player.partner!.income).toBe(250)
+  })
+
+  test('相手の体調：自分で看ると次の 1 ターン仕事 ×0.8・つながり +5、治療を頼むと現金 −400', () => {
+    const care = choose(withEvent(together(), 'partner_illness'), 'care')
+    expect(care.player.modifiers).toContainEqual({ target: 'work', multiplier: 0.8, turnsLeft: 1 })
+    expect(care.player.pillars.bonds).toBe(45)
+    expect(choose(withEvent(together(), 'partner_illness'), 'treat').player.cash).toBe(4600)
+  })
+
+  test('結婚：交際 2 ターン以上で選べ、一緒に暮らすのと同じ効果に 現金 −300・つながり +15。人生の記録に残る', () => {
+    const dating = (since: number) =>
+      calm('novaria', (x) => {
+        x.age = 32
+        x.player.cash = 5000
+        x.player.partner = { status: 'dating', since, income: 0, personId: 'sou', type: 'local' }
+      })
+    expect(withEvent(dating(29), 'move_in').player.decision!.options.find((o) => o.id === 'marry')!.available).toBe(false)
+    const s = withEvent(dating(26), 'move_in')
+    const married = choose(s, 'marry')
+    expect(married.player.partner).toMatchObject({ status: 'living', married: true, income: s.player.decision!.amount })
+    expect(married.player.cash).toBe(4700)
+    expect(married.player.pillars.bonds).toBe(55)
+    expect(married.lifeLog.some((l) => l.text.includes('結婚した'))).toBe(true)
+    expect(choose(s, 'live').player.partner!.married).not.toBe(true)
+  })
+
+  test('子ども：一緒に暮らし 25〜45 歳・3 人未満で起き、迎えると名前は金額の乱数で決まる', () => {
+    const ctx = (patch: (x: GameState) => void) => eventContext(together(patch))
+    expect(LIFE_EVENTS.child.condition(ctx(() => {}))).toBe(true)
+    expect(LIFE_EVENTS.child.condition(ctx((x) => (x.age = 47)))).toBe(false)
+    expect(LIFE_EVENTS.child.condition(ctx((x) => (x.player.partner!.status = 'dating')))).toBe(false)
+    const three = (x: GameState) => (x.player.children = [0, 1, 2].map((i) => ({ nameIndex: i, bornAge: 26, path: null, shopTileId: null })))
+    expect(LIFE_EVENTS.child.condition(ctx(three))).toBe(false)
+    const born = choose(withEvent(together(), 'child', 0.99), 'welcome')
+    expect(born.player.children).toEqual([{ nameIndex: 7, bornAge: 32, path: null, shopTileId: null }])
+    expect(choose(withEvent(together(), 'child', 0), 'welcome').player.children[0].nameIndex).toBe(0)
+    // Unlike other events (twice a life), the child event can come a third time, not a fourth
+    const past = (id: LifeEventId, n: number) =>
+      together((x) => (x.player.lifeEvents = Array.from({ length: n }, () => ({ eventId: id, age: 20, optionId: null, links: [], origins: {} }))))
+    expect(canRecur(past('child', 2), 'child')).toBe(true)
+    expect(canRecur(past('child', 3), 'child')).toBe(false)
+    expect(canRecur(past('partner_quarrel', 2), 'partner_quarrel')).toBe(false)
+  })
+
+  test('20 歳未満の子どもは 1 人につき生活費 +25%（一緒に暮らす ×1.5 に足す）、つながり +2・やりがい +1 は何人でも 1 回', () => {
+    const base = together()
+    const kids = (n: number) =>
+      together((x) => (x.player.children = Array.from({ length: n }, (_, i) => ({ nameIndex: i, bornAge: 30, path: null, shopTileId: null }))))
+    // living cost ∝ (1.5 + 0.25 n)
+    expect(annualLivingCost(kids(2))).toBe(Math.floor((annualLivingCost(base) * 20) / 15))
+    const s = steps(advance(kids(2)))
+    expect(s).toContainEqual(['bonds', 'childrenYoung', 2])
+    expect(s).toContainEqual(['purpose', 'childrenYoung', 1])
+    expect(s.filter((x) => x[1] === 'childrenYoung')).toHaveLength(2)
+    // A grown child no longer costs (born 12 years before 32 + 3 → 23 at the next age)
+    const grown = together((x) => (x.player.children = [{ nameIndex: 0, bornAge: 10, path: 'own_way', shopTileId: null }]))
+    expect(annualLivingCost(grown)).toBe(annualLivingCost(base))
+  })
+
+  test('子どもが 20 歳になるターンは、出来事の抽選の代わりに「子の進路」が出る。個人の乱数の進み方は変わらない', () => {
+    const child = (x: GameState) => (x.player.children = [{ nameIndex: 3, bornAge: 15, path: null, shopTileId: null }])
+    const s = advance(together(child))
+    expect(s.player.decision).toMatchObject({ kind: 'event', eventId: 'child_path', amount: 3 })
+    const without = advance(together())
+    expect(s.personalRng).toBe(without.personalRng)
+    expect(s.worldRng).toBe(without.worldRng)
+    // 好きな道へ：つながり +3
+    const own = choose(s, 'own_way')
+    expect(own.player.children[0].path).toBe('own_way')
+    expect(own.player.pillars.bonds).toBe(s.player.pillars.bonds + 3)
+  })
+
+  test('店を手伝う子どもは、空きのある店（立っている店から）に人件費なし・能力 4 で入り、近くにいる間つながり +1', () => {
+    const child = (x: GameState) => (x.player.children = [{ nameIndex: 0, bornAge: 15, path: null, shopTileId: null }])
+    // No shop: the option cannot be chosen
+    const noShop = advance(together(child))
+    expect(noShop.player.decision!.options.find((o) => o.id === 'help_shop')!.available).toBe(false)
+    let s = act(openShop(together(child), 'diner', 26), { type: 'SET_PLAN', plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
+    s = choose(advance(s), 'help_shop')
+    expect(s.player.shops[0]).toMatchObject({ staff: 0, family: 1 })
+    expect(s.player.children[0]).toMatchObject({ path: 'help_shop', shopTileId: 26 })
+    // One more hired person fills the shop (2 places)
+    s = act(s, { type: 'TOWN_ACTION', tileId: 26, op: 'hire' })
+    expect(errorCode(s, { type: 'TOWN_ACTION', tileId: 26, op: 'hire' })).toBe('ACTION_UNAVAILABLE')
+    const next = advance(s)
+    const r = next.lastReport!.shops[0]
+    // Own 5 h at social 2, the hired 4 h at 3, the child 4 h at 4: 13 × 21 + 4 × (10 + 12 + 16)
+    expect(r.hours).toBe(13)
+    // × the reputation and flow the statement shows (the shop has grown for two turns; its vigor moves the flow)
+    expect(r.sales).toBe(Math.floor((13 * 21 + 4 * 38) * r.reputationAfter * r.flow) * 3)
+    expect(r.fixedCost).toBe((20 + 90) * 3) // the child takes no pay
+    expect(steps(next)).toContainEqual(['bonds', 'childNear', 1])
+  })
+
+  test('孫：55 歳以上で 20 歳以上の子どもがいると起き、会いに行くと 現金 −100・つながり +8。以後つながり 毎ターン +1', () => {
+    const old = (bornAge: number) =>
+      together((x) => {
+        x.age = 56
+        x.player.children = [{ nameIndex: 0, bornAge, path: 'own_way', shopTileId: null }]
+      })
+    expect(LIFE_EVENTS.grandchild.condition(eventContext(old(30)))).toBe(true)
+    expect(LIFE_EVENTS.grandchild.condition(eventContext(old(40)))).toBe(false)
+    const visit = choose(withEvent(old(30), 'grandchild'), 'visit')
+    expect(visit.player.grandchildren).toBe(1)
+    expect(visit.player.cash).toBe(4900)
+    expect(visit.player.pillars.bonds).toBe(48)
+    expect(steps(advance(visit))).toContainEqual(['bonds', 'grandchildren', 1])
   })
 })

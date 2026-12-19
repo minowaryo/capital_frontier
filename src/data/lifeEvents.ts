@@ -3,7 +3,8 @@ import { PARTNER_TYPES } from './people.ts'
 import { HOME_DEAL_RATE } from './town.ts'
 import { PURPOSE_LOW } from './pillars.ts'
 import { SHOP_MAX } from './possessions.ts'
-import type { LandId, LifeEventId, LifeEventSize, ModifierTarget, Partner, PillarId, Pillars, Plan, ShopId, Skills } from '../engine/types.ts'
+import { CHILD_AGE_MAX, CHILD_AGE_MIN, CHILDREN, CHILDREN_MAX, GRANDCHILD_AGE_MIN, MARRY_BONDS, MARRY_COST, MARRY_PARTNER_TURNS } from './family.ts'
+import type { LandId, LifeEventId, LifeEventSize, ModifierTarget, Partner, PartnerType, PillarId, Pillars, Plan, ShopId, Skills } from '../engine/types.ts'
 
 /** Plain facts about the player the engine passes to conditions and amounts. */
 export interface EventContext {
@@ -39,6 +40,11 @@ export interface EventContext {
   sideAnnual: number
   /** Health, purpose and bonds (rules §17). */
   pillars: Pillars
+  /** Children, and those 20 or older (rules §20.4.3). */
+  children: number
+  grownChildren: number
+  /** A shop with a free place for a helper (hired or family, rules §20.3). */
+  shopRoom: boolean
 }
 
 export type EventEffect =
@@ -72,6 +78,15 @@ export type EventEffect =
   | { kind: 'tileDamage'; amount: number }
   /** A move to another land costs nothing for the rest of this turn (poor_catch, rules §21.3). */
   | { kind: 'freeLandMove' }
+  /** The partner's annual income moves for good (rules §20.4.1). */
+  | { kind: 'partnerIncome'; amount: number }
+  /** The partner who moves in is married (rules §20.4.2). */
+  | { kind: 'marry' }
+  /** A child is born, named by X (rules §20.4.3). */
+  | { kind: 'child' }
+  /** The child who turned 20 chooses a path (rules §20.4.3). */
+  | { kind: 'childPath'; path: 'own_way' | 'help_shop' }
+  | { kind: 'grandchild' }
 
 export interface LifeOptionDef {
   id: string
@@ -94,6 +109,9 @@ const range = (min: number, max: number) => (_: EventContext, roll: number) =>
   Math.floor((min + roll * (max - min)) / 10) * 10
 
 const under65 = (c: EventContext) => c.age < 65
+const living = (c: EventContext) => c.partner?.status === 'living'
+/** The order of partner types as partner_dream's X. */
+export const PARTNER_TYPE_ORDER: readonly PartnerType[] = ['local', 'venture', 'steady']
 
 export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
   // --- small ---
@@ -302,6 +320,17 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
     },
     options: [
       { id: 'live', effects: [{ kind: 'partner', status: 'living' }, { kind: 'pillar', pillar: 'bonds', amount: 10 }] },
+      // ★ Marrying: the same as living together, with a ceremony and more bonds (rules §20.4.2).
+      {
+        id: 'marry',
+        requires: (c) => c.partnerTurns >= MARRY_PARTNER_TURNS,
+        effects: [
+          { kind: 'partner', status: 'living' },
+          { kind: 'marry' },
+          { kind: 'cash', amount: -MARRY_COST },
+          { kind: 'pillar', pillar: 'bonds', amount: MARRY_BONDS },
+        ],
+      },
       { id: 'stay', effects: [] },
       { id: 'part', effects: [{ kind: 'partner', status: 'none' }, { kind: 'pillar', pillar: 'bonds', amount: -10 }] },
     ],
@@ -452,6 +481,99 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
         ],
       },
       { id: 'alone', effects: [{ kind: 'pillar', pillar: 'purpose', amount: 4 }] },
+    ],
+  },
+  // --- People and family (rules §20.4). Small events while living together, then children and grandchildren. ---
+  partner_transfer: {
+    size: 'small',
+    tone: 'bad',
+    condition: living,
+    options: [
+      {
+        id: 'alone',
+        effects: [
+          { kind: 'pillar', pillar: 'bonds', amount: -5 },
+          { kind: 'modifier', target: 'partner', multiplier: 1.2, turns: 2 },
+        ],
+      },
+      { id: 'change', effects: [{ kind: 'partnerIncome', amount: -50 }, { kind: 'pillar', pillar: 'bonds', amount: 3 }] },
+    ],
+  },
+  partner_quarrel: {
+    size: 'small',
+    tone: 'bad',
+    condition: living,
+    options: [
+      { id: 'talk', effects: [{ kind: 'pillar', pillar: 'bonds', amount: 3 }] },
+      { id: 'leave', effects: [{ kind: 'pillar', pillar: 'bonds', amount: -5 }] },
+      {
+        id: 'trip',
+        requires: (c) => c.skills.social >= 5,
+        effects: [{ kind: 'cash', amount: -200 }, { kind: 'pillar', pillar: 'bonds', amount: 8 }],
+      },
+    ],
+  },
+  partner_dream: {
+    size: 'small',
+    tone: 'good',
+    condition: living,
+    // X is the partner's type (0 local, 1 venture, 2 steady): the wording says what they want to do.
+    amount: (c) => Math.max(0, PARTNER_TYPE_ORDER.indexOf(c.partner?.type ?? 'local')),
+    options: [
+      {
+        id: 'support',
+        effects: [
+          { kind: 'cash', amount: -300 },
+          { kind: 'pillar', pillar: 'purpose', amount: 3 },
+          { kind: 'partnerIncome', amount: 50 },
+        ],
+      },
+      { id: 'wait', effects: [{ kind: 'pillar', pillar: 'bonds', amount: -3 }] },
+    ],
+  },
+  partner_illness: {
+    size: 'small',
+    tone: 'bad',
+    condition: living,
+    options: [
+      {
+        id: 'care',
+        effects: [
+          { kind: 'modifier', target: 'work', multiplier: 0.8, turns: 1 },
+          { kind: 'pillar', pillar: 'bonds', amount: 5 },
+        ],
+      },
+      { id: 'treat', effects: [{ kind: 'cash', amount: -400 }] },
+    ],
+  },
+  child: {
+    size: 'small',
+    tone: 'good',
+    condition: (c) => living(c) && c.age >= CHILD_AGE_MIN && c.age <= CHILD_AGE_MAX && c.children < CHILDREN_MAX,
+    // X picks the child's name (rules §20.4.3).
+    amount: (_, roll) => Math.min(CHILDREN.length - 1, Math.floor(roll * CHILDREN.length)),
+    options: [
+      { id: 'welcome', effects: [{ kind: 'child' }] },
+      { id: 'not_now', effects: [] },
+    ],
+  },
+  // Never drawn: put in front of the player in the time advance a child turns 20 (rules §20.4.3).
+  child_path: {
+    size: 'small',
+    tone: 'good',
+    condition: () => false,
+    options: [
+      { id: 'own_way', effects: [{ kind: 'childPath', path: 'own_way' }, { kind: 'pillar', pillar: 'bonds', amount: 3 }] },
+      { id: 'help_shop', requires: (c) => c.shopRoom, effects: [{ kind: 'childPath', path: 'help_shop' }] },
+    ],
+  },
+  grandchild: {
+    size: 'small',
+    tone: 'good',
+    condition: (c) => c.age >= GRANDCHILD_AGE_MIN && c.grownChildren > 0,
+    options: [
+      { id: 'visit', effects: [{ kind: 'grandchild' }, { kind: 'cash', amount: -100 }, { kind: 'pillar', pillar: 'bonds', amount: 8 }] },
+      { id: 'gift', effects: [{ kind: 'grandchild' }, { kind: 'cash', amount: -200 }, { kind: 'pillar', pillar: 'bonds', amount: 4 }] },
     ],
   },
 }

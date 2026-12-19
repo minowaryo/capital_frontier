@@ -16,6 +16,7 @@ import { LAND_IDS } from '../data/lands.ts'
 import { LAND_TEXT } from '../data/landText.ts'
 import { cr, signedCr } from './format.ts'
 import { ActButton, Badge, Card, SceneImage } from './parts.tsx'
+import { familyLine } from './family.ts'
 import { moveEstimate, regionImage, regionLine } from './regions.ts'
 import styles from './ui.module.css'
 
@@ -87,14 +88,15 @@ export function LifeActionsPanel({ game, dispatch }: Props) {
           <span className={styles.partnerRow}>
             <SceneImage src={`/images/${PEOPLE[partner.personId].image}.webp`} alt={PEOPLE[partner.personId].name} fallbackClass={styles.sceneFallback} className={styles.partnerFace} />
             <span>
-            <span className={styles.jobName}>{PEOPLE[partner.personId].name}と一緒に暮らしている</span>
+            <span className={styles.jobName}>{PEOPLE[partner.personId].name}と{partner.married ? '結婚して' : '一緒に'}暮らしている</span>
             <span className={styles.jobReq}>
               {partner.since}歳から。{PEOPLE[partner.personId].job}。パートナーの収入 年{cr(partner.income)}
             </span>
+            {familyLine(game) ? <span className={styles.jobReq}>{familyLine(game)}</span> : null}
             </span>
           </span>
           <span className={styles.salary}>
-            <Badge tone="accent">同居</Badge>
+            <Badge tone="accent">{partner.married ? '結婚' : '同居'}</Badge>
           </span>
         </div>
       ) : partner?.status === 'dating' ? (

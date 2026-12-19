@@ -30,6 +30,9 @@ const BY_EVENT: Partial<Record<LifeEventId, string>> = {
   checkup_flag: 'life-checkup-flag',
   local_role: 'life-local-role',
   hobby_club: 'life-hobby-club',
+  child: 'life-child',
+  child_path: 'life-child-path',
+  grandchild: 'life-grandchild',
 }
 
 const ALT: Record<string, string> = {
@@ -57,6 +60,9 @@ const ALT: Record<string, string> = {
   'life-checkup-flag': '健診の結果の紙を手に、台所の卓に座る手元',
   'life-local-role': '法被姿で町の祭りの準備を手伝う後ろ姿',
   'life-hobby-club': '川辺で趣味の会の仲間と並んで釣り糸を垂れる後ろ姿',
+  'life-child': '小さな子どもの手を握る、主人公の手元',
+  'life-child-path': '旅立つ若者を、駅のホームで見送る後ろ姿',
+  'life-grandchild': '生まれたばかりの孫を腕に抱く、年を重ねた手元',
 }
 
 /** Picture for a pending decision, or null. Job offers reuse the invitation picture. */

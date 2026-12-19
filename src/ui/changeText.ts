@@ -15,7 +15,7 @@ export interface ChangeChip {
   tone: 'up' | 'down' | 'flat'
 }
 
-const TARGET: Record<ModifierTarget, string> = { work: '仕事の稼ぎ', study: '学習の経験', side: '副業の稼ぎ' }
+const TARGET: Record<ModifierTarget, string> = { work: '仕事の稼ぎ', study: '学習の経験', side: '副業の稼ぎ', partner: '相手の収入' }
 const PARTNER: Record<'dating' | 'living', string> = { dating: '交際中', living: '一緒に暮らす' }
 
 const tone = (d: number): ChangeChip['tone'] => (d > 0 ? 'up' : d < 0 ? 'down' : 'flat')

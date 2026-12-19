@@ -3,6 +3,7 @@
 import type { LifeEventId } from '../engine/types.ts'
 import { LAND_LIFE_EVENT_TEXT } from './landText.ts'
 import { HOME_LIVING_MULTIPLIER, PARTNER_LIVING_MULTIPLIER, PARTNER_PENSION_PER_YEAR } from './possessions.ts'
+import { CHILD_LIVING_SHARE, CHILD_SHOP_SKILL, CHILDREN, MARRY_BONDS, MARRY_COST, MARRY_PARTNER_TURNS } from './family.ts'
 
 export interface LifeEventText {
   title: string
@@ -149,6 +150,8 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
     options: {
       live: { label: '一緒に暮らす', description: (x) =>
           `生活費が ${PARTNER_LIVING_MULTIPLIER} 倍、相手の収入 年 ${cr(x)} が入る（65歳からは年 ${cr(PARTNER_PENSION_PER_YEAR)}）` },
+      marry: { label: '★結婚する', description: (x) =>
+          `一緒に暮らすのと同じ（相手の収入 年 ${cr(x)}）に、式の費用 −${cr(MARRY_COST)}、つながり +${MARRY_BONDS}（一緒に暮らすだけなら +10）。交際 ${MARRY_PARTNER_TURNS} ターン以上` },
       stay: { label: '今のままでいる', description: () => '交際を続ける' },
       part: { label: '別れる', description: () => 'それぞれの道を歩む。一人に戻る' },
     },
@@ -218,6 +221,78 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
       alone: { label: '一人で楽しむ', description: () => '自分のペースで好きなことを続ける。やりがい +4' },
     },
   },
+  // People and family (rules §20.4).
+  partner_transfer: {
+    title: '相手の転勤の話',
+    body: () => '相手に、遠くの町への転勤の話が来た。',
+    options: {
+      alone: { label: '単身で行ってもらう', description: () => 'つながり −5。次の 6 年、相手の年収 ×1.2' },
+      change: { label: '仕事を変えてもらう', description: () => '相手の年収 −50万Cr（ずっと）、つながり +3' },
+    },
+  },
+  partner_quarrel: {
+    title: 'けんかが続く',
+    body: () => 'ささいなことから、けんかが続いている。',
+    options: {
+      talk: { label: '話し合う', description: () => 'つながり +3' },
+      leave: { label: 'そっとしておく', description: () => 'つながり −5' },
+      trip: { label: '★旅行に誘う', description: () => '現金 −200万Cr、つながり +8（対人 5 以上）' },
+    },
+  },
+  partner_dream: {
+    title: '相手のやりたいこと',
+    body: (x) => `相手が「やってみたいことがある」と言い出した。${PARTNER_DREAMS[x] ?? PARTNER_DREAMS[0]}`,
+    options: {
+      support: { label: '応援する', description: () => '現金 −300万Cr、やりがい +3、相手の年収 +50万Cr（ずっと）' },
+      wait: { label: '今は待ってもらう', description: () => 'つながり −3' },
+    },
+  },
+  partner_illness: {
+    title: '相手の体調',
+    body: () => '相手が体調を崩した。',
+    options: {
+      care: { label: '自分で看る', description: () => '次の 3 年、仕事の稼ぎ ×0.8。つながり +5' },
+      treat: { label: '治療を頼む', description: () => '現金 −400万Cr' },
+    },
+  },
+  child: {
+    title: '家族が増える話',
+    body: (x) => `家族が増えるかもしれない、という話になった。生まれたら名前は「${childName(x)}」にしよう。`,
+    options: {
+      welcome: { label: '子どもを迎える', description: () =>
+          `20 歳になるまで、生活費 +${Math.round(CHILD_LIVING_SHARE * 100)}%（1 人ごと）、つながり 毎ターン +2・やりがい 毎ターン +1` },
+      not_now: { label: '今はふたりで', description: () => '何もしない' },
+    },
+  },
+  child_path: {
+    title: '子の進路',
+    body: (x) => `${childName(x)}が 20 歳になった。これからの道を話し合った。`,
+    options: {
+      own_way: { label: '好きな道へ', description: () => 'つながり +3' },
+      help_shop: { label: '★店を手伝ってもらう', description: () =>
+          `店に人として入る（人件費なし、能力 ${CHILD_SHOP_SKILL}）。近くにいる間、つながり 毎ターン +1（店があり、人の空きがあるとき）` },
+    },
+  },
+  grandchild: {
+    title: '孫の誕生',
+    body: () => '孫が生まれた。',
+    options: {
+      visit: { label: '会いに行く', description: () => '現金 −100万Cr、つながり +8。以後、つながり 毎ターン +1' },
+      gift: { label: 'お祝いを送る', description: () => '現金 −200万Cr、つながり +4。以後、つながり 毎ターン +1' },
+    },
+  },
   // The lands' own events (rules §21.3), worded in landText.ts.
   ...LAND_LIFE_EVENT_TEXT,
+}
+
+/** What the partner wants to do, by type (local, venture, steady; partner_dream's X). */
+const PARTNER_DREAMS: readonly string[] = [
+  '町で小さな店をやってみたいらしい。',
+  '仲間と会社を立ち上げたいらしい。',
+  '畑を借りて作物を育ててみたいらしい。',
+]
+
+/** A child's name, by the index the child event drew (src/data/family.ts). */
+export function childName(index: number): string {
+  return CHILDREN[index]?.name ?? CHILDREN[0].name
 }

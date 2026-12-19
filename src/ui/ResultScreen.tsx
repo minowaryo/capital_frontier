@@ -11,6 +11,7 @@ import { PILLAR_IDS } from '../data/pillars.ts'
 import { placementName, stakeWords } from './land.ts'
 import { LAND_TEXT, OTHER_LAND_PEOPLE } from '../data/landText.ts'
 import { idleLife, otherLandLives } from '../engine/bot.ts'
+import { legacyLines } from './family.ts'
 import { regionName } from './regions.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { Badge, Card, SceneImage, type BadgeTone } from './parts.tsx'
@@ -40,6 +41,12 @@ export function ResultScreen({ game, onRestart }: Props) {
               人生の終わりに ― {NATIONS[game.world.nationId].name}・{ORIGINS[game.player.originId].name}に生まれた人生
             </span>
             <h1 className={styles.heroLine}>{lifeSummary(game)}</h1>
+            {/* What the life leaves (rules §20.4.4). */}
+            {legacyLines(game).map((line) => (
+              <p key={line} className={styles.note}>
+                {line}
+              </p>
+            ))}
             <p className={styles.note}>
               20歳の {cr(start)} から{start >= 100 && finalWorth > 0 ? ` ${(finalWorth / start).toFixed(1)} 倍に` : '始めた人生'}。最後の仕事は
               {JOBS[game.player.jobId].name}、能力は {SKILL_IDS.map((id) => `${SKILLS[id].name} ${game.player.skills[id]}`).join(' / ')}。
@@ -144,7 +151,7 @@ function lifeSummary(game: GameState): string {
   // The partner by name (rules §19): 「ソウと41年暮らし」.
   const name = p.partner ? PEOPLE[p.partner.personId].name : ''
   const withWhom =
-    p.partner?.status === 'living' ? `${name}と${END_AGE - p.partner.since}年暮らし` : p.partner ? `${name}と交際しながら` : 'ひとりで暮らし'
+    p.partner?.status === 'living' ? `${name}と${p.partner.married ? '結婚して' : ''}${END_AGE - p.partner.since}年暮らし` : p.partner ? `${name}と交際しながら` : 'ひとりで暮らし'
   const owned = [p.tiles.some((t) => t.use === 'live') ? '持ち家' : '', p.tiles.some((t) => t.use !== 'live') ? `町のマス${p.tiles.filter((t) => t.use !== 'live').length}つ` : '', ...p.shops.map((s) => SHOPS[s.shopId].name)].filter(Boolean)
   return `${regionName(p.region)}で、${withWhom}、${owned.length ? `${owned.join('と')}を持って` : ''}${END_AGE}歳を迎えた。`
 }
