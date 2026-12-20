@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { ECONOMY, END_AGE, JOBS, MILESTONES, NATIONS, ORIGINS, RANKS, SHIFTS, SKILL_IDS, SKILLS, TRENDS } from '../data/rules.ts'
 import { lifeScores, netWorth } from '../engine/game.ts'
 import type { ShiftId, TrendId } from '../engine/types.ts'
-import type { GameState } from '../engine/types.ts'
+import type { GameState, WorthParts } from '../engine/types.ts'
 import { cr, cssVar, num, signedCr } from './format.ts'
 import { LifeLinesCard } from './LifeLinesCard.tsx'
 import { PILLAR_NAME } from './pillarText.ts'
@@ -14,7 +14,7 @@ import { idleLife, otherLandLives } from '../engine/bot.ts'
 import { legacyLines } from './family.ts'
 import { regionName } from './regions.ts'
 import { SHOPS } from '../data/possessions.ts'
-import { Badge, Card, SceneImage, type BadgeTone } from './parts.tsx'
+import { Badge, Card, Delta, SceneImage, type BadgeTone } from './parts.tsx'
 import styles from './ui.module.css'
 
 interface Props {
@@ -53,6 +53,8 @@ export function ResultScreen({ game, onRestart }: Props) {
             </p>
           </div>
         </section>
+
+        <LastYears game={game} />
 
         <LifeScores game={game} />
 
@@ -110,6 +112,54 @@ export function ResultScreen({ game, onRestart }: Props) {
         </div>
       </footer>
     </>
+  )
+}
+
+const WORTH_PARTS: readonly (keyof WorthParts)[] = ['cash', 'stocks', 'town', 'shops']
+
+function worthPartName(game: GameState, part: keyof WorthParts): string {
+  if (part === 'stocks') return game.player.land === 'town' ? '株' : '持ち分'
+  return { cash: '現金', town: '町のマス', shops: '店' }[part]
+}
+
+/**
+ * 最後の3年 (rules §17.5, backlog CX-11): the life ends straight on this screen, so the last turn's result would
+ * otherwise go unseen. Net worth before and after, which parts moved, and the events that ended in those years.
+ */
+function LastYears({ game }: { game: GameState }) {
+  const report = game.lastReport
+  if (!report) return null
+  const delta = report.netWorthAfter - report.netWorthBefore
+  const moved = WORTH_PARTS.map((part) => ({ part, change: report.worth.after[part] - report.worth.before[part] }))
+    .filter((m) => m.change !== 0)
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
+  const resolved = game.eventRecords.filter((r) => r.resolvedAge === report.toAge)
+  return (
+    <Card title="最後の3年" aside={`${report.fromAge}→${report.toAge}歳`}>
+      <p className={styles.lead}>
+        純資産 {cr(report.netWorthBefore)} → {cr(report.netWorthAfter)}（<Delta value={delta} text={signedCr(delta)} />）
+        {moved.length > 0 ? `。いちばん大きく動いたのは${worthPartName(game, moved[0].part)}（${signedCr(moved[0].change)}）` : ''}。
+      </p>
+      {moved.length > 0 ? (
+        <table className={styles.ledger}>
+          <tbody>
+            {moved.map((m) => (
+              <tr key={m.part}>
+                <th>{worthPartName(game, m.part)}</th>
+                <td className="num">
+                  {cr(report.worth.before[m.part])} → {cr(report.worth.after[m.part])} <Delta value={m.change} text={signedCr(m.change)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {resolved.map((r) => (
+        <p key={r.eventId} className={styles.note}>
+          <Badge tone="result">結末</Badge> {report.toAge - r.omenAge}年前の「{r.omenText}」→ <strong>{r.outcomeText}</strong>
+        </p>
+      ))}
+    </Card>
   )
 }
 

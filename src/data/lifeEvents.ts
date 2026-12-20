@@ -32,6 +32,8 @@ export interface EventContext {
   investing: boolean
   /** Price of a residential tile (rules §16.3). */
   homePrice: number
+  /** A residential tile of the town's people is left for home_deal to hand over (rules §16.3). */
+  homeLeft: boolean
   /** shop_offer's cost: 500 + 50% of the first shopping-street tile not owned; 0 when there is none (rules §16.5.1). */
   shopOfferCost: number
   /** Full-time annual salary in the current job (0 if not employed). */
@@ -290,7 +292,7 @@ export const LIFE_EVENTS: Record<LifeEventId, LifeEventDef> = {
   home_deal: {
     size: 'big',
     tone: 'good',
-    condition: (c) => !c.hasHome && c.cash >= Math.floor(c.homePrice * HOME_DEAL_RATE),
+    condition: (c) => !c.hasHome && c.homeLeft && c.cash >= Math.floor(c.homePrice * HOME_DEAL_RATE),
     amount: (c) => Math.floor(c.homePrice * HOME_DEAL_RATE),
     options: [
       // A residential tile at 70%, lived in at once; not with three tiles already (rules §16.3).

@@ -219,6 +219,7 @@ import { childName } from '../data/lifeEventText.ts'
 import { hashSeed, Rng } from './rng.ts'
 import type {
   Child,
+  WorthParts,
   Action,
   ActionError,
   ActionResult,
@@ -389,6 +390,11 @@ export function netWorth(state: GameState): number {
   return state.player.cash + stockValue(state) + townValue(state) + shopsValue(state)
 }
 
+/** Net worth split into its four parts; they add up to netWorth (rules §12.1 純資産の内訳). */
+export function worthParts(state: GameState): WorthParts {
+  return { cash: state.player.cash, stocks: stockValue(state), town: townValue(state), shops: shopsValue(state) }
+}
+
 // --- town (rules §16) ---
 
 /**
@@ -504,6 +510,12 @@ function landTownEffects(land: LandId, eventId: EventId, outcomeIndex: number): 
 /** The first shopping-street tile not owned, which shop_offer hands over (rules §16.5.1), or null. */
 function shopOfferTile(state: GameState): number | null {
   const id = state.world.town.layout.findIndex((d, i) => d === 'shops' && tileOwner(state, i) === 'town')
+  return id < 0 ? null : id
+}
+
+/** The first residential tile not owned, which home_deal hands over (rules §16.3), or null. */
+function homeDealTile(state: GameState): number | null {
+  const id = state.world.town.layout.findIndex((d, i) => d === 'homes' && tileOwner(state, i) === 'town')
   return id < 0 ? null : id
 }
 
@@ -1649,6 +1661,7 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
     }
     case 'shop': {
       if (!def.building) return fail('NO_BUILDING', '建物のないマスには店を開けません')
+      if (owned.use === 'shop') return fail('ACTION_UNAVAILABLE', 'このマスにはもう店があります')
       if (p.shops.length >= SHOP_MAX) return fail('ASSET_LIMIT', `店は${SHOP_MAX}軒までです`)
       if (owned.use === 'live') return fail('ACTION_UNAVAILABLE', '住んでいるマスには店を開けません')
       if (owned.use === 'rent') return fail('ACTION_UNAVAILABLE', '貸しているマスには店を開けません（先に貸すのをやめてください）')
@@ -1965,6 +1978,7 @@ export function eventContext(state: GameState): EventContext {
     meetCandidates: PARTNER_TYPE_IDS.filter((t) => meetPool(p, t).length > 0).length,
     investing: p.investment !== null,
     homePrice: districtPrice(state, 'homes'),
+    homeLeft: homeDealTile(state) !== null,
     shopOfferCost: shopOfferCost(state),
     annualSalary: isCompanyJob(p.jobId) && !isRetired(state.age) ? salaryAt(state, p.jobId, p.rank) : 0,
     sideAnnual: sideAnnualIncome(state),
@@ -2086,8 +2100,9 @@ function applyEventEffect(
       }
       break
     case 'buyHomeX': {
-      // An acquaintance's residential tile: the first one not owned yet (rules §16.3).
-      const tileId = state.world.town.layout.findIndex((d, i) => d === 'homes' && tileOwner(state, i) === 'town')
+      // An acquaintance's residential tile: the first one not owned yet (rules §16.3). None left: nothing happens.
+      const tileId = homeDealTile(state)
+      if (tileId === null) break
       state.world.town.listed = state.world.town.listed.filter((id) => id !== tileId)
       p.cash -= x
       for (const t of p.tiles) if (t.use === 'live') t.use = 'none'
@@ -2225,6 +2240,7 @@ function advanceTime(state: GameState): GameState {
   const fromAge = next.age
   const toAge = fromAge + YEARS_PER_TURN
   const netWorthBefore = netWorth(state)
+  const worthBefore = worthParts(state)
   const economyBefore = world.economy
   const networkBefore = player.network
   const news: NewsItem[] = []
@@ -2658,6 +2674,7 @@ function advanceTime(state: GameState): GameState {
     holdingsPnl,
     netWorthBefore,
     netWorthAfter: netWorth(next),
+    worth: { before: worthBefore, after: worthParts(next) },
   }
   return next
 }

@@ -55,6 +55,8 @@ import {
   shopFixedCost,
   tradeFeeRate,
   stockValue,
+  townValue,
+  shopsValue,
   unrealizedPnl,
 } from '../src/engine/game.ts'
 import { Rng } from '../src/engine/rng.ts'
@@ -1645,6 +1647,28 @@ describe('人生の出来事（rules §15.7）', () => {
     const poor = structuredClone(s)
     poor.player.cash = x - 1
     expect(errorCode(poor, { type: 'RESOLVE_DECISION', optionId: 'buy' })).toBe('INSUFFICIENT_CASH')
+  })
+
+  test('家を譲る話は、譲れる住宅地のマス（町の人のもの）が残っていないと起きない（backlog CX-2）', () => {
+    const homes = TOWN_LAYOUT.flatMap((d, i) => (d === 'homes' ? [i] : []))
+    const s = calm('novaria', (x) => {
+      x.player.cash = 50000
+      x.player.tiles = homes.map((tileId) => ({ tileId, boughtAge: 20, price: 400, damage: 0, use: 'none' as const }))
+      x.world.town.listed = []
+    })
+    expect(LIFE_EVENTS.home_deal.condition(eventContext(s))).toBe(false)
+    const oneLeft = calm('novaria', (x) => {
+      x.player.cash = 50000
+      x.player.tiles = homes.slice(1).map((tileId) => ({ tileId, boughtAge: 20, price: 400, damage: 0, use: 'none' as const }))
+    })
+    expect(LIFE_EVENTS.home_deal.condition(eventContext(oneLeft))).toBe(true)
+    // Even if the decision is forced, buying takes no money and adds no tile, and time goes on.
+    const forced = structuredClone(s)
+    forced.player.decision = lifeEventDecision(forced, 'home_deal', 0.5)
+    const after = choose(forced, 'buy')
+    expect(after.player.cash).toBe(50000)
+    expect(after.player.tiles.map((t) => t.tileId)).toEqual(homes)
+    expect(advance(after).age).toBe(s.age + 3)
   })
 
   test('店を継ぐと、500＋商店街のマスの値段の50%で、そのマスごと評判1.3の食堂を持つ（rules §16.5.1）', () => {
@@ -4315,6 +4339,32 @@ describe('店を大きくする（rules §20.3）', () => {
     s = structuredClone(s)
     s.player.tiles.push({ tileId: 20, boughtAge: 20, price: 1000, damage: 0, use: 'none' })
     expect(errorCode(s, { type: 'TOWN_ACTION', tileId: 20, op: 'shop', shopId: 'diner' })).toBe('ASSET_LIMIT')
+  })
+
+  test('ターン結果は純資産を現金・株・町のマス・店に分けて前後で返し、和が純資産になる（rules §12.1、backlog CX-11）', () => {
+    let s = openShop(rich(), 'diner', 26)
+    s = act(s, { type: 'SET_PORTFOLIO', weights: { tech: 50, energy: 0, construction: 0, consumer: 0, cash: 50 } })
+    const parts = (x: GameState) => ({ cash: x.player.cash, stocks: stockValue(x), town: townValue(x), shops: shopsValue(x) })
+    const next = advance(s)
+    const w = next.lastReport!.worth
+    expect(w.before).toEqual(parts(s))
+    expect(w.after).toEqual(parts(next))
+    const sum = (p: typeof w.before) => p.cash + p.stocks + p.town + p.shops
+    expect(sum(w.before)).toBe(next.lastReport!.netWorthBefore)
+    expect(sum(w.after)).toBe(next.lastReport!.netWorthAfter)
+    expect(w.after.shops).toBe(300)
+    expect(w.after.stocks).toBeGreaterThan(0)
+    expect(w.after.town).toBeGreaterThan(0)
+  })
+
+  test('店のあるマスにもう 1 軒は開けず、状態は変わらない（backlog CX-1）', () => {
+    const s = openShop(rich(), 'diner', 26)
+    for (const shopId of ['diner', 'grocery']) {
+      const r = applyAction(s, { type: 'TOWN_ACTION', tileId: 26, op: 'shop', shopId })
+      expect(r.ok).toBe(false)
+      if (!r.ok) expect(r.error.code).toBe('ACTION_UNAVAILABLE')
+    }
+    expect(s.player.shops.map((x) => x.tileId)).toEqual([26])
   })
 
   test('店の時間は立っている店（最初に開いた店）に入り、ほかの店は人がいないと売上 0 で固定費だけかかる', () => {

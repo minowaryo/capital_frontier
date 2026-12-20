@@ -338,6 +338,16 @@ export interface TurnReport {
   holdingsPnl: number
   netWorthBefore: number
   netWorthAfter: number
+  /** Net worth before and after, split into cash, stocks, town tiles and shops (rules §12.1 純資産の内訳). */
+  worth: { before: WorthParts; after: WorthParts }
+}
+
+/** The four parts of net worth (rules §12.1). */
+export interface WorthParts {
+  cash: number
+  stocks: number
+  town: number
+  shops: number
 }
 
 /** An industry hit by an event modifier of at least the wave threshold (rules §12.2). */
