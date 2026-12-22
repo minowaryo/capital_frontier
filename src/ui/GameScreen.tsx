@@ -322,15 +322,14 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
         </div>
       </div>
       {/* The dream's gates passed or missed in this advance come first: they are the life's own goal (rules §22.3). */}
-      {game.player.dream.gateAges.map((age, i) =>
-        age === report.toAge ? (
-          <p key={`dream-${i}`} className={styles.note}>
-            <Badge tone="up">夢の関門</Badge> {DREAMS[game.player.dream.id].gates[i].text}
-            {i === 2 ? `。夢「${DREAMS[game.player.dream.id].name}」をかなえた` : ''}
-          </p>
-        ) : null,
-      )}
-      {game.player.dream.missedAge === report.toAge ? (
+      {/* The report's own gates: one passed by an action after this advance is not part of these 3 years (Codex D-03). */}
+      {report.dream.passed.map((i) => (
+        <p key={`dream-${i}`} className={styles.note}>
+          <Badge tone="up">夢の関門</Badge> {DREAMS[game.player.dream.id].gates[i].text}
+          {i === 2 ? `。夢「${DREAMS[game.player.dream.id].name}」をかなえた` : ''}
+        </p>
+      ))}
+      {report.dream.missed ? (
         <p className={styles.note}>
           <Badge tone="down">夢の関門</Badge> 「{DREAMS[game.player.dream.id].gates[game.player.dream.gateAges.length].text}」に届かず、夢はここまで
         </p>

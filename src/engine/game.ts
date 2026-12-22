@@ -2178,10 +2178,15 @@ function applyEventEffect(
       if (p.partner) p.partner.married = true
       state.lifeLog.push({ kind: 'self', age, text: `${p.partner ? PEOPLE[p.partner.personId].name : '相手'}と結婚した` })
       break
-    case 'child':
-      p.children.push({ nameIndex: x, bornAge: age, path: null, shopTileId: null })
-      state.lifeLog.push({ kind: 'self', age, text: `${childName(x)}が生まれた` })
+    case 'child': {
+      // The roll picks the name; a name already taken steps on to the next free one (Codex D-04).
+      const taken = new Set(p.children.map((c) => c.nameIndex))
+      let nameIndex = x
+      for (let k = 0; k < CHILDREN.length && taken.has(nameIndex); k++) nameIndex = (nameIndex + 1) % CHILDREN.length
+      p.children.push({ nameIndex, bornAge: age, path: null, shopTileId: null })
+      state.lifeLog.push({ kind: 'self', age, text: `${childName(nameIndex)}が生まれた` })
       break
+    }
     case 'childPath': {
       const child = childAtPath(state)
       if (!child) break
@@ -2642,7 +2647,8 @@ function advanceTime(state: GameState): GameState {
   vigor.steps.push(...steps)
   world.town.vigor = clampVigor(world.town.vigor + steps.reduce((sum, x) => sum + x.amount, 0))
   vigor.after = world.town.vigor
-  checkLifeMilestones(next)
+  // The dream waits for the end of the advance, after the trades (Codex D-02).
+  checkLifeMilestones(next, false)
   const tileReports: TileReport[] = player.tiles.map((t) => {
     return {
       tileId: t.tileId,
@@ -2672,7 +2678,14 @@ function advanceTime(state: GameState): GameState {
     next.lifeLog.push({ kind: 'self', age: toAge, text: `${JOBS[player.jobId].name}を退き、年金生活に入った` })
   }
   checkMilestones(next, { dividends, sideIncome, livingCost, beforeRetirement: !retired })
-  // The dream's gates after every milestone of the turn (FIRE, ranks), its deadline after the end check (rules §22.2).
+
+  // Last of step 10: trade toward the portfolio policy at the new prices; not on the final advance,
+  // where it would only cost fees (rules §18.2).
+  const portfolioReport = player.portfolio && toAge < END_AGE ? rebalance(next) : null
+
+  // The dream's gates after every milestone of the turn (FIRE, ranks) and after the trades, so the net worth is
+  // the one reported (Codex D-02); its deadline after the end check (rules §22.2).
+  const gatesBefore = state.player.dream.gateAges.length
   checkDream(next)
   if (toAge >= END_AGE) {
     next.finished = true
@@ -2685,10 +2698,11 @@ function advanceTime(state: GameState): GameState {
   } else {
     checkDreamDeadline(next)
   }
-
-  // Last of step 10: trade toward the portfolio policy at the new prices; not on the final advance,
-  // where it would only cost fees (rules §18.2).
-  const portfolioReport = player.portfolio && !next.finished ? rebalance(next) : null
+  // The report keeps this advance's gates: ones passed by later actions at the same age are not its own (Codex D-03).
+  const dreamReport = {
+    passed: Array.from({ length: player.dream.gateAges.length - gatesBefore }, (_, k) => gatesBefore + k),
+    missed: player.dream.missedAge === toAge,
+  }
 
   next.worldRng = rng.state
   next.personalRng = personal.state
@@ -2726,6 +2740,7 @@ function advanceTime(state: GameState): GameState {
     netWorthBefore,
     netWorthAfter: netWorth(next),
     worth: { before: worthBefore, after: worthParts(next) },
+    dream: dreamReport,
   }
   return next
 }
@@ -3333,6 +3348,8 @@ function checkDream(state: GameState) {
   const dream = state.player.dream
   const def = DREAMS[dream.id]
   while (dream.missedAge === null && dream.gateAges.length < def.gates.length) {
+    // Past the gate's last age it can no longer pass; the deadline check stops the dream (Codex D-01).
+    if (state.age > DREAM_DEADLINES[dream.gateAges.length]) break
     const gate = def.gates[dream.gateAges.length]
     if (!dreamNeedMet(state, gate.need)) break
     dream.gateAges.push(state.age)
@@ -3384,7 +3401,7 @@ export function dreamGates(state: GameState): { text: string; deadline: number; 
  * Milestones of a life choice, recorded at the age it was made (a home bought, living together), so they
  * match the life log rather than waiting for the next time advance (f1 C-6). Mutates `state`.
  */
-function checkLifeMilestones(state: GameState) {
+function checkLifeMilestones(state: GameState, withDream = true) {
   const p = state.player
   const reached: [MilestoneId, boolean][] = [
     ['home_owner', livingTile(p) !== null],
@@ -3399,7 +3416,7 @@ function checkLifeMilestones(state: GameState) {
       if (id === 'whole_town') state.lifeLog.push({ kind: 'self', age: state.age, text: ALL_TILES_LINE })
     }
   }
-  checkDream(state)
+  if (withDream) checkDream(state)
 }
 
 /** Industries whose event modifier reaches the wave threshold, with holdings at resolution (rules §12.2). */

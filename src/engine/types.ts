@@ -314,6 +314,8 @@ export interface TurnReport {
   shops: ShopReport[]
   /** Rent received, each owned tile's change (rules §16.4.2) and the town events resolved (rules §16.6). */
   town: { rent: number; tiles: TileReport[]; events: TownEventReport[]; vigor: VigorReport; market: TownMarketReport }
+  /** The dream's gates passed in this advance (indices) and whether its deadline stopped it here (rules §22.3). */
+  dream: { passed: number[]; missed: boolean }
   /** The rebalance at the end of the turn, or null without a portfolio policy (rules §18.2). */
   portfolio: RebalanceReport | null
   /** The pillars before and after the turn's drift, with each step and its reason (rules §17.2). */

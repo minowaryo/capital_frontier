@@ -112,6 +112,82 @@ describe('夢（rules §22）', () => {
     expect(advancePassively(s).player.dream.missedAge).toBeNull()
   })
 
+  // Codex D-01: a gate first met at the advance past its deadline must not pass (the check ran before the deadline).
+  test('期限を過ぎた時間進行で初めて条件を満たしても、関門は越えず、夢はそこで止まる', () => {
+    const lateTiles = life('landlord', (x) => {
+      x.age = DREAM_DEADLINES[0]
+      for (const tileId of [1, 2, 3, 4]) x.player.tiles.push({ tileId, boughtAge: 20, price: 100, damage: 0, use: 'none' })
+    })
+    const missed = advancePassively(lateTiles)
+    expect(missed.player.dream.gateAges).toEqual([])
+    expect(missed.player.dream.missedAge).toBe(DREAM_DEADLINES[0] + 3)
+
+    const lateChildren = (age: number) =>
+      life('family', (x) => {
+        x.age = age
+        x.player.dream.gateAges = [30]
+        x.player.children = [0, 1].map((nameIndex) => ({ nameIndex, bornAge: 30, path: null, shopTileId: null }))
+      })
+    // Met at the advance into 59: in time. Met only at the advance into 62: too late.
+    expect(advancePassively(lateChildren(DREAM_DEADLINES[1] - 3)).player.dream.gateAges).toEqual([30, DREAM_DEADLINES[1]])
+    const late = advancePassively(lateChildren(DREAM_DEADLINES[1]))
+    expect(late.player.dream.gateAges).toEqual([30])
+    expect(late.player.dream.missedAge).toBe(DREAM_DEADLINES[1] + 3)
+  })
+
+  test('80 歳の時間進行で最後の条件を満たせば、夢はかなう', () => {
+    const s = life('family', (x) => {
+      x.age = 77
+      x.player.dream.gateAges = [30, 50]
+      x.player.grandchildren = 1
+    })
+    const end = advancePassively(s)
+    expect(end.finished).toBe(true)
+    expect(end.player.dream.gateAges).toEqual([30, 50, 80])
+    expect(end.player.dream.missedAge).toBeNull()
+  })
+
+  // Codex D-02: the advance's check comes after the portfolio's trades, so their fees count.
+  test('時間進行の関門は、運用方針の売買の後の純資産で判定する', () => {
+    const start = (cash: number) => {
+      const s = life('freedom', (x) => (x.player.cash = cash))
+      return act(s, { type: 'SET_PORTFOLIO', weights: { tech: 30, energy: 20, construction: 20, consumer: 20, cash: 10 } })
+    }
+    const goal = 4000
+    const worthAfter = (cash: number) => advancePassively(start(cash)).lastReport!.netWorthAfter
+    // The cash at which the reported net worth first reaches the goal, then the cash around it.
+    let lo = 2000
+    let hi = goal
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2)
+      if (worthAfter(mid) >= goal) hi = mid
+      else lo = mid
+    }
+    let passedBelow = 0
+    let passed = 0
+    for (let cash = hi - 30; cash <= hi + 10; cash++) {
+      const s = advancePassively(start(cash))
+      const ok = s.player.dream.gateAges.length > 0
+      if (ok) passed++
+      if (ok && s.lastReport!.netWorthAfter < goal) passedBelow++
+    }
+    expect(passed).toBeGreaterThan(0)
+    expect(passedBelow).toBe(0)
+  })
+
+  // Codex D-03: the 3-year report keeps the gates of its own advance, not those passed by later actions.
+  test('3 年の報告は、その時間進行で越えた関門だけを持ち、後の行動で越えた関門は入らない', () => {
+    const s = advancePassively(life('freedom', (x) => (x.player.cash = 50000)))
+    expect(s.lastReport!.dream.passed).toEqual([0, 1]) // 4,000 and 8,000 both met at once
+    const advanced = advancePassively(life('shopkeeper'))
+    advanced.player.decision = null
+    const after = openShop(advanced, 26)
+    expect(after.player.dream.gateAges).toEqual([23])
+    expect(after.lastReport!.dream.passed).toEqual([])
+    const missed = advancePassively(life('landlord', (x) => (x.age = DREAM_DEADLINES[0])))
+    expect(missed.lastReport!.dream.missed).toBe(true)
+  })
+
   test('3 つの関門を越えると夢がかない、人生の記録に残る', () => {
     let s = openShop(life('shopkeeper'), 26)
     s.player.shops[0].reputation = 2 // the diner's top
@@ -177,6 +253,24 @@ describe('子どもを望む（rules §22.5）', () => {
     expect(r.player.children[0].bornAge).toBe(29)
     expect(r.player.cash).toBe(s.player.cash - WISH_CHILD_COST)
     expect(r.lifeLog.some((l) => l.age === 29 && l.text.endsWith('が生まれた'))).toBe(true)
+  })
+
+  // Codex D-04: the small event's name roll skips names already taken.
+  test('小さな出来事で生まれる子どもの名前も、いる子どもと重ならない', () => {
+    const s = together(32, 1)
+    s.player.decision = {
+      kind: 'event',
+      jobId: s.player.jobId,
+      eventId: 'child',
+      amount: 0,
+      options: [
+        { id: 'welcome', available: true },
+        { id: 'not_now', available: true },
+      ],
+    }
+    s.player.lifeEvents.push({ eventId: 'child', age: 32, optionId: null, links: [] })
+    const r = act(s, { type: 'RESOLVE_DECISION', optionId: 'welcome' })
+    expect(r.player.children.map((c) => c.nameIndex)).toEqual([0, 1])
   })
 
   test('名前は、いる子どもと重ならない', () => {
