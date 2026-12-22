@@ -18,6 +18,7 @@ const ACTION_DOT: Record<LifeActionId, string> = {
   propose: '一緒に暮らそうと言った',
   checkup: '健診を受けた',
   exercise: '運動を始めた',
+  wish_child: '子どもを望んだ',
 }
 
 /** An event or an action that a mark made more likely, with where each mark came from. */

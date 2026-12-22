@@ -178,6 +178,7 @@ import {
   REGIONS,
   SEEK_PARTNER_COST,
   SEEK_PARTNER_MAX_AGE,
+  WISH_CHILD_COST,
 } from '../data/lifeActions.ts'
 import {
   BIG_EVENT_BASE,
@@ -210,14 +211,21 @@ import {
 import { PARTNER_TYPE_IDS, PARTNER_TYPES, PEOPLE, PERSON_AGE_BASE, PERSON_AGE_MIN, PERSON_IDS } from '../data/people.ts'
 import { LAND_EVENT_WEIGHTS, LAND_IDS, LANDS, OTHER_LAND_NEWS_EVENTS, OTHER_LAND_NEWS_FLOW } from '../data/lands.ts'
 import {
+  CHILD_AGE_MAX,
+  CHILD_AGE_MIN,
   CHILD_GROWN_AGE,
   CHILD_LIVING_SHARE,
   CHILD_SHOP_SKILL,
+  CHILDREN,
   CHILDREN_MAX,
 } from '../data/family.ts'
 import { childName } from '../data/lifeEventText.ts'
+import { DREAM_DEADLINES, DREAM_IDS, DREAM_OFFERS, DREAMS, ORIGIN_DREAM, type DreamNeed } from '../data/dreams.ts'
 import { hashSeed, Rng } from './rng.ts'
 import type {
+  Dream,
+  DreamId,
+  OriginId,
   Child,
   WorthParts,
   Action,
@@ -1155,6 +1163,8 @@ function newTown(land: LandId): TownState {
 
 export interface GameOptions {
   partnerPreference?: PartnerPreference
+  /** The dream chosen at 20 (rules §22.1); one not offered falls back to the first offer. */
+  dream?: DreamId
   /** The birth land, for tests and bots; otherwise drawn from `${personalSeed}:land` (rules §21.3.1). */
   land?: LandId
 }
@@ -1234,6 +1244,7 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
       children: [],
       grandchildren: 0,
       partnerPreference: options.partnerPreference ?? 'any',
+      dream: newDream(personalSeed, originId, options.dream),
       pastPartners: [],
       modifiers: [],
       investment: null,
@@ -1673,7 +1684,7 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
       const start = SHOPS[shopId].reputation.start
       const same = p.shops.filter((s) => s.shopId === shopId).map((s) => s.reputation)
       const branch = same.length > 0 ? (Math.max(...same) - start) * BRANCH_REPUTATION_SHARE : 0
-      np.shops.push({ shopId, openedAge: age, tileId, reputation: 0, staff: 0, family: 0 })
+      np.shops.push({ shopId, openedAge: age, tileId, reputation: 0, staff: 0, family: 0, seq: nextShopSeq(np.shops) })
       np.shops[np.shops.length - 1].reputation = openingReputation(next, shopId, tileId, start + branch)
       raiseFlag(next, 'shopkeeper', null)
       next.lifeLog.push({ kind: 'self', age, text: `${def.name}のマスに${SHOPS[shopId].name}を開いた` })
@@ -1689,7 +1700,9 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
       const i = np.shops.findIndex((s) => s.tileId === tileId)
       if (i < 0) return fail('ACTION_UNAVAILABLE', 'このマスに店はありません')
       if (i === 0) return fail('ACTION_UNAVAILABLE', 'すでにこの店に立っています')
-      np.shops = [np.shops[i], ...np.shops.filter((_, j) => j !== i)]
+      // The others keep the order they were opened in (backlog CX-3).
+      const rest = np.shops.map((s, j) => ({ s, key: shopSeq(s, j) })).filter((_, j) => j !== i)
+      np.shops = [np.shops[i], ...rest.sort((a, b) => a.key - b.key).map((x) => x.s)]
       break
     }
     case 'hire':
@@ -1706,6 +1719,16 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
   }
   checkLifeMilestones(next)
   return { ok: true, state: next }
+}
+
+/** A shop's opening order; saves from before backlog CX-3 have none, and their place in the list stands in. */
+function shopSeq(shop: OwnedShop, index: number): number {
+  return shop.seq ?? index
+}
+
+/** The opening order for the next shop: one past every shop held (rules §20.3, backlog CX-3). */
+function nextShopSeq(shops: readonly OwnedShop[]): number {
+  return shops.reduce((m, s, j) => Math.max(m, shopSeq(s, j) + 1), 0)
 }
 
 /**
@@ -1848,6 +1871,23 @@ function lifeAction(state: GameState, actionId: string, option: string | undefin
       np.checkupAge = age
       np.health.checkups += 1
       break
+    }
+    case 'wish_child': {
+      // Rules §22.5: while living together, at the ages a child can come, below the most children.
+      if (p.partner?.status !== 'living' || age < CHILD_AGE_MIN || age > CHILD_AGE_MAX || p.children.length >= CHILDREN_MAX) {
+        return fail('ACTION_UNAVAILABLE', `子どもを望めるのは、誰かと一緒に暮らす${CHILD_AGE_MIN}〜${CHILD_AGE_MAX}歳のとき（${CHILDREN_MAX}人まで）です`)
+      }
+      const short = cash(WISH_CHILD_COST)
+      if (short) return short
+      np.cash -= WISH_CHILD_COST
+      // The first name not already taken, so siblings never share one.
+      const taken = new Set(p.children.map((c) => c.nameIndex))
+      const nameIndex = CHILDREN.findIndex((_, i) => !taken.has(i))
+      np.children.push({ nameIndex, bornAge: age, path: null, shopTileId: null })
+      next.lifeLog.push({ kind: 'self', age, text: `${childName(nameIndex)}が生まれた` })
+      np.actionsThisTurn.push(actionId)
+      checkLifeMilestones(next)
+      return { ok: true, state: next }
     }
     case 'exercise': {
       if (option !== 'start' && option !== 'stop') return fail('UNKNOWN_OPTION', '運動は start か stop を選んでください')
@@ -2116,7 +2156,7 @@ function applyEventEffect(
       state.world.town.listed = state.world.town.listed.filter((id) => id !== tileId)
       p.cash -= x
       p.tiles.push({ tileId, boughtAge: age, price: tilePrice(state, tileId), damage: BOUGHT_DAMAGE, use: 'shop' })
-      p.shops.push({ shopId: e.shopId, openedAge: age, tileId, reputation: openingReputation(state, e.shopId, tileId, e.reputation), staff: 0, family: 0 })
+      p.shops.push({ shopId: e.shopId, openedAge: age, tileId, reputation: openingReputation(state, e.shopId, tileId, e.reputation), staff: 0, family: 0, seq: nextShopSeq(p.shops) })
       break
     }
     case 'closeShop':
@@ -2196,14 +2236,20 @@ function applyEventEffect(
   return null
 }
 
-/** Reputation kept in range and to two decimals (steps are multiples of 0.05; avoids float drift). */
-/** Reputation kept within the shop kind's range, the top lowered by the tile's damage: max × (1 − damage / 200) (rules §16.5.1). */
+/**
+ * Reputation kept within the shop kind's range, the top lowered by the tile's damage: max × (1 − damage / 200)
+ * (rules §16.5.1). Rounded to six decimals only to stop float drift: a branch's half share (1.025) keeps its third
+ * decimal (backlog CX-5).
+ */
 function clampReputation(state: GameState, shop: { shopId: ShopId; tileId: number }, value: number): number {
   const r = SHOPS[shop.shopId].reputation
   const damage = state.player.tiles.find((t) => t.tileId === shop.tileId)?.damage ?? 0
   const max = Math.max(r.min, Math.floor(r.max * (1 - damage / VALUE_DAMAGE_DIVISOR) * 100 + 1e-9) / 100)
-  return clamp(Math.round(value * 100) / 100, r.min, max)
+  return clamp(Math.round(value * REPUTATION_PRECISION) / REPUTATION_PRECISION, r.min, max)
 }
+
+/** Six decimals: enough to keep every share of 0.05 steps exact, small enough to wipe float drift. */
+const REPUTATION_PRECISION = 1_000_000
 
 /** Reputation a new shop on a tile opens with: the given start, +0.1 for a shopkeeping family (rules §15.3.1). */
 function openingReputation(state: GameState, shopId: ShopId, tileId: number, start: number): number {
@@ -2626,13 +2672,18 @@ function advanceTime(state: GameState): GameState {
     next.lifeLog.push({ kind: 'self', age: toAge, text: `${JOBS[player.jobId].name}を退き、年金生活に入った` })
   }
   checkMilestones(next, { dividends, sideIncome, livingCost, beforeRetirement: !retired })
+  // The dream's gates after every milestone of the turn (FIRE, ranks), its deadline after the end check (rules §22.2).
+  checkDream(next)
   if (toAge >= END_AGE) {
     next.finished = true
     player.decision = null
     for (const active of world.activeEvents) {
       next.lifeLog.push({ kind: 'world', age: toAge, text: `「${EVENTS[active.eventId].omen}」の結末を見ないまま人生を終えた` })
     }
+    checkDreamDeadline(next)
     next.lifeLog.push({ kind: 'self', age: toAge, text: '80歳で人生の幕を閉じた' })
+  } else {
+    checkDreamDeadline(next)
   }
 
   // Last of step 10: trade toward the portfolio policy at the new prices; not on the final advance,
@@ -3215,6 +3266,120 @@ function checkMilestones(
   }
 }
 
+// ---------------------------------------------------------------------------
+// rules §22: the life's dream
+// ---------------------------------------------------------------------------
+
+/**
+ * The dreams offered at 20: the birth's own dream and two more drawn from `${personalSeed}:dream`, a stream of its
+ * own, so neither the world nor the personal stream moves with it (rules §22.1).
+ */
+export function dreamOffers(personalSeed: string, originId: OriginId): DreamId[] {
+  const rng = new Rng(hashSeed(`${personalSeed}:dream`))
+  const offered: DreamId[] = [ORIGIN_DREAM[originId]]
+  const rest = DREAM_IDS.filter((id) => id !== offered[0])
+  while (offered.length < DREAM_OFFERS) offered.push(rest.splice(rng.int(rest.length), 1)[0])
+  // The birth's dream is not always first: the order is drawn too, so the first offer is not a hint.
+  return offered.map((id) => ({ id, key: rng.next() })).sort((a, b) => a.key - b.key).map((x) => x.id)
+}
+
+function newDream(personalSeed: string, originId: OriginId, chosen: DreamId | undefined): Dream {
+  const offered = dreamOffers(personalSeed, originId)
+  return { id: chosen !== undefined && offered.includes(chosen) ? chosen : offered[0], offered, gateAges: [], missedAge: null }
+}
+
+function waveCount(state: GameState, kind: WaveKind): number {
+  return state.eventRecords.flatMap((r) => r.waves).filter((w) => waveKind(w) === kind).length
+}
+
+function dreamNeedMet(state: GameState, need: DreamNeed): boolean {
+  const p = state.player
+  const reached = (id: MilestoneId) => state.milestones.some((m) => m.id === id)
+  switch (need.kind) {
+    case 'shops':
+      return p.shops.length >= need.count
+    case 'shopFame':
+      return reached('shop_fame') || p.shops.some((s) => s.reputation >= SHOPS[s.shopId].reputation.max - 1e-9)
+    case 'tiles':
+      return p.tiles.length >= need.count
+    case 'townFigure':
+      return reached('town_figure') || isTownFigure(state)
+    case 'living':
+      return p.partner?.status === 'living'
+    case 'children':
+      return p.children.length >= need.count
+    case 'grandchildren':
+      return p.grandchildren >= need.count
+    case 'rank':
+      return p.peakRank >= need.rank
+    case 'wavesRead':
+      return waveCount(state, 'caught') >= need.caught && waveCount(state, 'dodged') >= need.dodged
+    case 'waveRate': {
+      const all = state.eventRecords.flatMap((r) => r.waves).length
+      return all >= need.waves && waveCount(state, 'caught') + waveCount(state, 'dodged') >= need.min * all - 1e-9
+    }
+    case 'netWorth':
+      return netWorth(state) >= need.amount
+    case 'wellFrom':
+      return state.age >= need.age && p.pillars.health >= need.health && p.pillars.purpose >= need.purpose
+  }
+}
+
+/**
+ * Passes the dream's gates the state meets, in order, while the dream still runs (rules §22.2). Called after every
+ * action and time advance. Mutates `state`.
+ */
+function checkDream(state: GameState) {
+  const dream = state.player.dream
+  const def = DREAMS[dream.id]
+  while (dream.missedAge === null && dream.gateAges.length < def.gates.length) {
+    const gate = def.gates[dream.gateAges.length]
+    if (!dreamNeedMet(state, gate.need)) break
+    dream.gateAges.push(state.age)
+    state.lifeLog.push({ kind: 'self', age: state.age, text: `夢「${def.name}」の関門を越えた：${gate.text}` })
+    if (dream.gateAges.length === def.gates.length) {
+      state.lifeLog.push({ kind: 'self', age: state.age, text: `夢「${def.name}」をかなえた` })
+    }
+  }
+}
+
+/**
+ * After a time advance: a gate still open past its last age, or open when the life ends, stops the dream there
+ * (rules §22.2). Mutates `state`.
+ */
+function checkDreamDeadline(state: GameState) {
+  const dream = state.player.dream
+  const i = dream.gateAges.length
+  if (dream.missedAge !== null || i >= DREAM_DEADLINES.length) return
+  if (state.age > DREAM_DEADLINES[i] || state.finished) {
+    dream.missedAge = state.age
+    const def = DREAMS[dream.id]
+    state.lifeLog.push({
+      kind: 'self',
+      age: state.age,
+      text: `夢「${def.name}」は${DREAM_DEADLINES[i]}歳までに「${def.gates[i].text}」に届かなかった`,
+    })
+  }
+}
+
+export type DreamGateState = 'passed' | 'current' | 'missed' | 'ahead'
+
+/** The dream's gates for the screen: what each asks, its last age, and where the life stands (rules §22.3). */
+export function dreamGates(state: GameState): { text: string; deadline: number; state: DreamGateState; age: number | null }[] {
+  const dream = state.player.dream
+  return DREAMS[dream.id].gates.map((gate, i) => {
+    const passed = i < dream.gateAges.length
+    const atGate = i === dream.gateAges.length
+    const gateState: DreamGateState = passed ? 'passed' : atGate ? (dream.missedAge === null ? 'current' : 'missed') : 'ahead'
+    return {
+      text: gate.text,
+      deadline: DREAM_DEADLINES[i],
+      state: gateState,
+      age: passed ? dream.gateAges[i] : atGate && dream.missedAge !== null ? dream.missedAge : null,
+    }
+  })
+}
+
 /**
  * Milestones of a life choice, recorded at the age it was made (a home bought, living together), so they
  * match the life log rather than waiting for the next time advance (f1 C-6). Mutates `state`.
@@ -3234,6 +3399,7 @@ function checkLifeMilestones(state: GameState) {
       if (id === 'whole_town') state.lifeLog.push({ kind: 'self', age: state.age, text: ALL_TILES_LINE })
     }
   }
+  checkDream(state)
 }
 
 /** Industries whose event modifier reaches the wave threshold, with holdings at resolution (rules §12.2). */

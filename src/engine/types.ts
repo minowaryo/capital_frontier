@@ -159,7 +159,7 @@ export type TownOp =
 /** Who holds a tile (rules §20.2.3): the player, the town's people or the rival. */
 export type TileOwner = 'me' | 'town' | 'rival'
 /** Self-chosen life actions (rules §15.11). */
-export type LifeActionId = 'move' | 'seek_partner' | 'propose' | 'checkup' | 'exercise'
+export type LifeActionId = 'move' | 'seek_partner' | 'propose' | 'checkup' | 'exercise' | 'wish_child'
 /** Marks left by choices that change later events (rules §15.12). */
 export type FlagId =
   | 'mentored'
@@ -463,12 +463,17 @@ export interface OwnedShop {
   openedAge: number
   /** The owned tile the shop stands on (rules §16.5.1). */
   tileId: number
-  /** Within the shop kind's range (rules §15.3.1), two decimals at most. */
+  /** Within the shop kind's range (rules §15.3.1). A branch's half share can leave a third decimal (backlog CX-5). */
   reputation: number
   /** People hired, 0 to STAFF_PER_SHOP_MAX together with `family` (rules §20.3). */
   staff: number
   /** Grown children helping in the shop: no pay, ability 4, in the same places as the hired (rules §20.4.3). */
   family: number
+  /**
+   * Opening order, counted up per life (rules §20.3): the shops after the stood one stay in this order. Missing in
+   * saves from before backlog CX-3; their place in the list stands in for it.
+   */
+  seq?: number
 }
 
 /** A child of the player (rules §20.4.3). */
@@ -501,6 +506,20 @@ export type Gender = 'man' | 'woman'
 export type PartnerType = 'local' | 'venture' | 'steady'
 /** Who the player wants to meet, chosen at the start of a life (rules §19.1). */
 export type PartnerPreference = 'men' | 'women' | 'any'
+
+/** The goal of a life, chosen at 20 (rules §22). */
+export type DreamId = 'shopkeeper' | 'landlord' | 'family' | 'career' | 'investor' | 'freedom'
+
+/** The life's dream and how far it got (rules §22). */
+export interface Dream {
+  id: DreamId
+  /** The three offered at 20, the chosen one among them. */
+  offered: DreamId[]
+  /** Ages the gates were passed, in gate order; its length is the number passed. */
+  gateAges: number[]
+  /** Age a gate's deadline passed unmet; the dream stops there (rules §22.2). */
+  missedAge: number | null
+}
 
 export interface Partner {
   status: 'dating' | 'living'
@@ -762,6 +781,8 @@ export interface PlayerState {
   grandchildren: number
   /** Fixed at the start of the life (rules §19.1). */
   partnerPreference: PartnerPreference
+  /** The life's goal, chosen at 20 (rules §22). */
+  dream: Dream
   /** Everyone the player has dated; they are not met again (rules §19.2). */
   pastPartners: PersonId[]
   modifiers: Modifier[]

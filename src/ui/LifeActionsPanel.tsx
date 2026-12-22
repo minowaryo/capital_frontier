@@ -1,3 +1,4 @@
+import { CHILD_AGE_MAX, CHILD_AGE_MIN, CHILDREN_MAX } from '../data/family.ts'
 import { PEOPLE } from '../data/people.ts'
 import {
   CHECKUP_COST,
@@ -9,8 +10,9 @@ import {
   REGIONS,
   SEEK_PARTNER_COST,
   SEEK_PARTNER_MAX_AGE,
+  WISH_CHILD_COST,
 } from '../data/lifeActions.ts'
-import { districtPrice, landMoveCost, moveCost, proposeChance } from '../engine/game.ts'
+import { annualIncome, districtPrice, isRetired, landMoveCost, moveCost, proposeChance } from '../engine/game.ts'
 import type { Action, GameState, LandId, RegionId } from '../engine/types.ts'
 import { LAND_IDS } from '../data/lands.ts'
 import { LAND_TEXT } from '../data/landText.ts'
@@ -23,6 +25,17 @@ import styles from './ui.module.css'
 interface Props {
   game: GameState
   dispatch: (action: Action) => void
+}
+
+/**
+ * The partner's income as it is paid now (rules §20.4.1): the pension after 65, a transfer's raise while it lasts
+ * (backlog CX-8). The saved income is only the base.
+ */
+function partnerIncomeText(game: GameState): string {
+  const now = annualIncome(game).partner
+  if (isRetired(game.age)) return `パートナーの年金 年${cr(now)}`
+  const base = game.player.partner?.income ?? now
+  return now === base ? `パートナーの収入 年${cr(now)}` : `パートナーの収入 年${cr(now)}（ふだんは年${cr(base)}）`
 }
 
 /**
@@ -90,7 +103,7 @@ export function LifeActionsPanel({ game, dispatch }: Props) {
             <span>
             <span className={styles.jobName}>{PEOPLE[partner.personId].name}と{partner.married ? '結婚して' : '一緒に'}暮らしている</span>
             <span className={styles.jobReq}>
-              {partner.since}歳から。{PEOPLE[partner.personId].job}。パートナーの収入 年{cr(partner.income)}
+              {partner.since}歳から。{PEOPLE[partner.personId].job}。{partnerIncomeText(game)}
             </span>
             {familyLine(game) ? <span className={styles.jobReq}>{familyLine(game)}</span> : null}
             </span>
@@ -129,6 +142,20 @@ export function LifeActionsPanel({ game, dispatch }: Props) {
           </ActButton>
         </div>
       )}
+      {partner?.status === 'living' ? (
+        <div className={styles.assetRow}>
+          <span>
+            <span className={styles.jobName}>子どもを望む</span>
+            <span className={styles.jobReq}>
+              子どもを迎える。{CHILD_AGE_MIN}〜{CHILD_AGE_MAX}歳、{CHILDREN_MAX}人まで。育つ間は生活費が増え、20歳で自分の道を選ぶ
+            </span>
+          </span>
+          <span className={styles.salary}>{cr(WISH_CHILD_COST)}</span>
+          <ActButton game={game} action={act('wish_child')} dispatch={dispatch} variant="ghost" showReason>
+            迎える
+          </ActButton>
+        </div>
+      ) : null}
 
       <h3 className={styles.subTitle}>健康</h3>
       <div className={styles.assetRow}>

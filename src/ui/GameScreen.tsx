@@ -6,6 +6,8 @@ import { ActTabs } from './ActTabs.tsx'
 import { ChangeToast } from './ChangeToast.tsx'
 import { tileName, type ChangeChip } from './changeText.ts'
 import { DecisionDialog } from './DecisionDialog.tsx'
+import { DreamCard } from './DreamCard.tsx'
+import { DREAMS } from '../data/dreams.ts'
 import { cr, num, pctChange, signedCr, tone } from './format.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { NewsList } from './NewsList.tsx'
@@ -53,6 +55,7 @@ export function GameScreen({ game, error, changes, dispatch, onDismissError }: P
       <main className={styles.page} inert={modal}>
         <div className={styles.columns}>
           <div className={styles.readColumn}>
+            <DreamCard game={game} />
             <NewsCard game={game} />
             <PillarsCard game={game} />
             {report ? <ReportCard game={game} report={report} /> : <FirstTurnHint game={game} />}
@@ -318,6 +321,20 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
           })}
         </div>
       </div>
+      {/* The dream's gates passed or missed in this advance come first: they are the life's own goal (rules §22.3). */}
+      {game.player.dream.gateAges.map((age, i) =>
+        age === report.toAge ? (
+          <p key={`dream-${i}`} className={styles.note}>
+            <Badge tone="up">夢の関門</Badge> {DREAMS[game.player.dream.id].gates[i].text}
+            {i === 2 ? `。夢「${DREAMS[game.player.dream.id].name}」をかなえた` : ''}
+          </p>
+        ) : null,
+      )}
+      {game.player.dream.missedAge === report.toAge ? (
+        <p className={styles.note}>
+          <Badge tone="down">夢の関門</Badge> 「{DREAMS[game.player.dream.id].gates[game.player.dream.gateAges.length].text}」に届かず、夢はここまで
+        </p>
+      ) : null}
       {game.milestones
         .filter((m) => m.age === report.toAge)
         .map((m) => (

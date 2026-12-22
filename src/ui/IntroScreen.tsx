@@ -1,7 +1,8 @@
+import { DREAM_DEADLINES, DREAMS } from '../data/dreams.ts'
 import { LAND_TEXT } from '../data/landText.ts'
 import { JOBS, NATIONS, ORIGINS, SKILL_IDS, SKILL_MAX, SKILLS } from '../data/rules.ts'
 import { annualSalary, pendingEvents } from '../engine/game.ts'
-import type { GameState, PartnerPreference } from '../engine/types.ts'
+import type { DreamId, GameState, PartnerPreference } from '../engine/types.ts'
 import { cr } from './format.ts'
 import { historyEra } from './history.ts'
 import { landScene } from './land.ts'
@@ -12,6 +13,7 @@ import styles from './ui.module.css'
 interface Props {
   game: GameState
   onPreference: (preference: PartnerPreference) => void
+  onDream: (dream: DreamId) => void
   onStart: () => void
 }
 
@@ -22,7 +24,7 @@ const PREFERENCES: { id: PartnerPreference; label: string }[] = [
 ]
 
 /** Shows the drawn land, birth and nation before the life begins (rules §3, §21.1). Focus: the land and its day. */
-export function IntroScreen({ game, onPreference, onStart }: Props) {
+export function IntroScreen({ game, onPreference, onDream, onStart }: Props) {
   const nationId = game.world.nationId
   const nation = NATIONS[nationId]
   const origin = ORIGINS[game.player.originId]
@@ -80,6 +82,33 @@ export function IntroScreen({ game, onPreference, onStart }: Props) {
           </Card>
         </div>
 
+        {/* Rules §22.1: the life's one goal, from three offers. Changing it keeps the nation and the birth. */}
+        <Card title="この人生で叶えたい夢" aside="3つから1つ。関門は41歳・59歳・80歳まで">
+          <div className={styles.choiceRow} role="radiogroup" aria-label="この人生で叶えたい夢">
+            {game.player.dream.offered.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={game.player.dream.id === id}
+                className={game.player.dream.id === id ? styles.choiceOn : styles.choice}
+                onClick={() => onDream(id)}
+              >
+                {DREAMS[id].name}
+              </button>
+            ))}
+          </div>
+          <p className={styles.lead}>{DREAMS[game.player.dream.id].pitch}</p>
+          <ol className={styles.note}>
+            {DREAMS[game.player.dream.id].gates.map((g, i) => (
+              <li key={g.text}>
+                {DREAM_DEADLINES[i]}歳まで：{g.text}
+              </li>
+            ))}
+          </ol>
+          <p className={styles.note}>関門は順に越えます。期限までに届かなければ、夢はそこで終わります。</p>
+        </Card>
+
         {/* Rules §19.1 (user decision B): who the meetings offer. Changing it keeps the nation and the birth. */}
         <Card title="出会う相手" aside="人生の途中で出会う人の性別">
           <div className={styles.choiceRow} role="radiogroup" aria-label="出会う相手">
@@ -106,11 +135,12 @@ export function IntroScreen({ game, onPreference, onStart }: Props) {
           <summary>遊び方</summary>
           <ul>
             <li>1ターン＝3年。20歳から80歳まで、20ターンの人生です。</li>
-            <li>ターン中に株の売買・学習・転職をして、「3年進める」を押します。</li>
+            <li>最初に<strong>夢</strong>を1つ選びます。41歳・59歳・80歳までの3つの関門を越えれば、夢をかなえた人生です。</li>
+            <li>ターン中に仕事・店・町・家族・株の手を打ち、「3年進める」を押します。</li>
             <li>
               ニュースの<strong>前兆</strong>は、3〜6年後に結果が出ます。結果次第で株価が大きく動きます。読んで先回りしましょう。
             </li>
-            <li>65歳で定年。以降は年金だけでは生活費が足りません。80歳時点の純資産で人生を振り返ります。</li>
+            <li>65歳で定年。以降は年金だけでは生活費が足りません。80歳で、夢と純資産と4つの柱から人生を振り返ります。</li>
           </ul>
         </details>
       </main>

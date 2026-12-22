@@ -1,7 +1,7 @@
 import { useReducer } from 'react'
 import { pillarChanges, stateChanges, townChanges } from './engine/changes.ts'
 import { applyAction, createGame } from './engine/game.ts'
-import type { Action, GameState, PartnerPreference } from './engine/types.ts'
+import type { Action, DreamId, GameState, PartnerPreference } from './engine/types.ts'
 import { changeChips, pillarChips, townChips, type ChangeChip } from './ui/changeText.ts'
 import { GameScreen } from './ui/GameScreen.tsx'
 import { IntroScreen } from './ui/IntroScreen.tsx'
@@ -20,6 +20,7 @@ interface AppState {
 type AppAction =
   | { type: 'NEW_LIFE'; seed: string }
   | { type: 'SET_PREFERENCE'; preference: PartnerPreference }
+  | { type: 'SET_DREAM'; dream: DreamId }
   | { type: 'START' }
   | { type: 'GAME'; action: Action }
   | { type: 'DISMISS_ERROR' }
@@ -49,7 +50,16 @@ function reducer(state: AppState, action: AppAction): AppState {
       }
     case 'SET_PREFERENCE':
       // Same seeds: the nation, the birth and the abilities stay as they are.
-      return { ...state, game: createGame(state.game.seed, state.game.personalSeed, { partnerPreference: action.preference }) }
+      return {
+        ...state,
+        game: createGame(state.game.seed, state.game.personalSeed, { partnerPreference: action.preference, dream: state.game.player.dream.id }),
+      }
+    case 'SET_DREAM':
+      // Same seeds again: the dream choice changes nothing else of the life (rules §22.1).
+      return {
+        ...state,
+        game: createGame(state.game.seed, state.game.personalSeed, { partnerPreference: state.game.player.partnerPreference, dream: action.dream }),
+      }
     case 'START':
       return { ...state, phase: 'play' }
     case 'GAME': {
@@ -88,6 +98,7 @@ function App() {
       <IntroScreen
         game={state.game}
         onPreference={(preference) => dispatch({ type: 'SET_PREFERENCE', preference })}
+        onDream={(dream) => dispatch({ type: 'SET_DREAM', dream })}
         onStart={() => dispatch({ type: 'START' })}
       />
     )

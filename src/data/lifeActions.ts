@@ -51,7 +51,7 @@ export const REGION_IDS = Object.keys(REGIONS) as RegionId[]
 /** Region at birth: wealthy → city, engineers → suburb, shopkeepers → rural (rules §15.11). */
 export const ORIGIN_REGION: Record<OriginId, RegionId> = { wealthy: 'city', middle: 'suburb', modest: 'rural' }
 
-export const LIFE_ACTION_IDS: readonly LifeActionId[] = ['move', 'seek_partner', 'propose', 'checkup', 'exercise']
+export const LIFE_ACTION_IDS: readonly LifeActionId[] = ['move', 'seek_partner', 'propose', 'checkup', 'exercise', 'wish_child']
 
 // --- move ---
 export const MOVE_COST = 300
@@ -84,6 +84,10 @@ export const CHECKUP_ILLNESS_COST = 0.5
 export const EXERCISE_COST_PER_TURN = 60
 /** Weight multiplier for illness and accident while exercising. */
 export const EXERCISE_WEIGHT = 0.6
+
+// --- wish_child (rules §22.5) ---
+/** Cash cost of welcoming a child by the player's own wish; the child then raises the living cost (rules §20.4.3). */
+export const WISH_CHILD_COST = 200
 
 // --- repeats of life events (rules §15.7.1, R-3) ---
 export const LIFE_EVENT_MAX_PER_LIFE = 2

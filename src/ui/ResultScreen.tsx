@@ -15,6 +15,7 @@ import { legacyLines } from './family.ts'
 import { regionName } from './regions.ts'
 import { SHOPS } from '../data/possessions.ts'
 import { Badge, Card, Delta, SceneImage, type BadgeTone } from './parts.tsx'
+import { DreamCard } from './DreamCard.tsx'
 import styles from './ui.module.css'
 
 interface Props {
@@ -53,6 +54,8 @@ export function ResultScreen({ game, onRestart }: Props) {
             </p>
           </div>
         </section>
+
+        <DreamCard game={game} />
 
         <LastYears game={game} />
 

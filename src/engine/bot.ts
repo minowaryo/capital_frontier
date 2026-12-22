@@ -65,10 +65,14 @@ function idleStep(s: GameState): GameState {
 
 /**
  * 何もしなかったあなた (rules §21.4, S13): the player's own start — the same world, personal seed, birth land and
- * partner preference — lived to 80 without choosing anything: the first plan, no portfolio, no tiles, no shop.
+ * partner preference and dream — lived to 80 without choosing anything: the first plan, no portfolio, no tiles, no shop.
  */
 export function idleLife(game: GameState): GameState {
-  let s = createGame(game.seed, game.personalSeed, { land: game.player.birthLand, partnerPreference: game.player.partnerPreference })
+  let s = createGame(game.seed, game.personalSeed, {
+    land: game.player.birthLand,
+    partnerPreference: game.player.partnerPreference,
+    dream: game.player.dream.id,
+  })
   for (let i = 0; i < 400 && !s.finished; i++) s = idleStep(s)
   return s
 }

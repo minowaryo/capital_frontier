@@ -3772,7 +3772,8 @@ describe('町の顔役（rules §20.2.4）', () => {
     })
     const a = act(s, { type: 'TOWN_ACTION', tileId: 35, op: 'buy' })
     expect(a.milestones.some((m) => m.id === 'whole_town')).toBe(true)
-    expect(a.lifeLog.at(-1)!.text).toBe(ALL_TILES_LINE)
+    // The dream's gate line (rules §22.2) may follow it in the same action.
+    expect(a.lifeLog.some((l) => l.age === a.age && l.text === ALL_TILES_LINE)).toBe(true)
   })
 })
 
@@ -4435,6 +4436,22 @@ describe('店を大きくする（rules §20.3）', () => {
     expect(openShop(famous('modest'), 'diner', 32).player.shops[1].reputation).toBe(1.6)
     // Another kind opens as usual
     expect(openShop(famous('middle'), 'grocery', 32).player.shops[1].reputation).toBe(1)
+  })
+
+  test('のれん分けの評判は小数第 3 位も残り、売上の式に効く（backlog CX-5）', () => {
+    const s = openShop(rich(), 'grocery', 26)
+    s.player.shops[0].reputation = 1.05
+    // 1.0 + (1.05 − 1.0) × 0.5 = 1.025, not cut to 1.02
+    expect(openShop(s, 'grocery', 32).player.shops[1].reputation).toBeCloseTo(1.025, 9)
+  })
+
+  test('立つ店を何度切り替えても、ほかの店は開いた順のまま並び、閉めると開いた順で次の店に立つ（backlog CX-3）', () => {
+    let s = act(openShop(openShop(openShop(rich(), 'diner', 26), 'diner', 32), 'grocery', 14), { type: 'SET_PLAN', plan: plan(4) })
+    s = town(town(s, 32, 'stand'), 14, 'stand')
+    expect(s.player.shops.map((x) => x.tileId)).toEqual([14, 26, 32])
+    const closed = closeShopAt(s, 14)
+    expect(closed.player.shops.map((x) => x.tileId)).toEqual([26, 32])
+    expect(advance(closed).lastReport!.shops.find((x) => x.tileId === 26)).toMatchObject({ ownHours: 4 })
   })
 
   test('立っている店を閉めると次の店に立ち、店の時間はそのまま。最後の店を閉めると仕事に移る。雇った人も離れる', () => {
