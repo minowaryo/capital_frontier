@@ -221,10 +221,12 @@ import {
 } from '../data/family.ts'
 import { childName } from '../data/lifeEventText.ts'
 import { DREAM_DEADLINES, DREAM_IDS, DREAM_OFFERS, DREAMS, ORIGIN_DREAM, type DreamNeed } from '../data/dreams.ts'
+import { DREAM_RIVAL_NAME, RIVAL_GATE_AGES, RIVAL_SETBACK_YEARS, RIVAL_STOP_CHANCE } from '../data/rival.ts'
 import { hashSeed, Rng } from './rng.ts'
 import type {
   Dream,
   DreamId,
+  DreamRival,
   OriginId,
   Child,
   WorthParts,
@@ -1274,6 +1276,7 @@ export function createGame(seed: string, personalSeed: string = seed, options: G
     eventRecords: [],
     eras: [],
     milestones: [],
+    dreamRival: newDreamRival(seed),
   }
 
   // The first turn always has one omen to read (rules §10).
@@ -2686,6 +2689,7 @@ function advanceTime(state: GameState): GameState {
   // The dream's gates after every milestone of the turn (FIRE, ranks) and after the trades, so the net worth is
   // the one reported (Codex D-02); its deadline after the end check (rules §22.2).
   const gatesBefore = state.player.dream.gateAges.length
+  const rivalLines: string[] = []
   checkDream(next)
   if (toAge >= END_AGE) {
     next.finished = true
@@ -2694,14 +2698,17 @@ function advanceTime(state: GameState): GameState {
       next.lifeLog.push({ kind: 'world', age: toAge, text: `「${EVENTS[active.eventId].omen}」の結末を見ないまま人生を終えた` })
     }
     checkDreamDeadline(next)
+    rivalLines.push(...checkRival(next))
     next.lifeLog.push({ kind: 'self', age: toAge, text: '80歳で人生の幕を閉じた' })
   } else {
     checkDreamDeadline(next)
+    rivalLines.push(...checkRival(next))
   }
   // The report keeps this advance's gates: ones passed by later actions at the same age are not its own (Codex D-03).
   const dreamReport = {
     passed: Array.from({ length: player.dream.gateAges.length - gatesBefore }, (_, k) => gatesBefore + k),
     missed: player.dream.missedAge === toAge,
+    rival: rivalLines,
   }
 
   next.worldRng = rng.state
@@ -3352,8 +3359,10 @@ function checkDream(state: GameState) {
     if (state.age > DREAM_DEADLINES[dream.gateAges.length]) break
     const gate = def.gates[dream.gateAges.length]
     if (!dreamNeedMet(state, gate.need)) break
+    const i = dream.gateAges.length
     dream.gateAges.push(state.age)
     state.lifeLog.push({ kind: 'self', age: state.age, text: `夢「${def.name}」の関門を越えた：${gate.text}` })
+    rivalBeaten(state, i)
     if (dream.gateAges.length === def.gates.length) {
       state.lifeLog.push({ kind: 'self', age: state.age, text: `夢「${def.name}」をかなえた` })
     }
@@ -3395,6 +3404,83 @@ export function dreamGates(state: GameState): { text: string; deadline: number; 
       age: passed ? dream.gateAges[i] : atGate && dream.missedAge !== null ? dream.missedAge : null,
     }
   })
+}
+
+// ---------------------------------------------------------------------------
+// rules §23: マコト, the same-year rival
+// ---------------------------------------------------------------------------
+
+/**
+ * The rival's plan, drawn from `${worldSeed}:rival`, a stream of its own (rules §23.1): per gate, whether the rival
+ * stops there and the age to pass it, always both, so the draws never depend on an earlier stop.
+ */
+function newDreamRival(worldSeed: string): DreamRival {
+  const rng = new Rng(hashSeed(`${worldSeed}:rival`))
+  let stopped = false
+  const plan = RIVAL_GATE_AGES.map((ages, i) => {
+    const stop = rng.next() < RIVAL_STOP_CHANCE[i]
+    const age = ages[rng.int(ages.length)]
+    stopped ||= stop
+    return stopped ? null : age
+  })
+  return { plan, gateAges: [], missedAge: null, first: [null, null, null] }
+}
+
+/** The player passed gate `i`: theirs if the rival has not; a rival who planned it slips 3 years (rules §23.3). */
+function rivalBeaten(state: GameState, i: number) {
+  const rival = state.dreamRival
+  if (rival.first[i] !== null) return
+  rival.first[i] = 'me'
+  const planned = rival.plan[i]
+  if (rival.missedAge !== null || planned === null) return
+  const slipped = planned + RIVAL_SETBACK_YEARS
+  rival.plan[i] = slipped <= DREAM_DEADLINES[i] ? slipped : null
+  state.lifeLog.push({ kind: 'self', age: state.age, text: `先を越された${DREAM_RIVAL_NAME}は、出直すことにした` })
+}
+
+/**
+ * After a time advance and the player's own checks: the rival passes the gates whose planned age has come, stops at a
+ * deadline passed without a plan, or is near the next gate (rules §23.2). Returns the lines logged. Mutates `state`.
+ */
+function checkRival(state: GameState): string[] {
+  const rival = state.dreamRival
+  const gates = DREAMS[state.player.dream.id].gates
+  const lines: string[] = []
+  const log = (text: string) => {
+    state.lifeLog.push({ kind: 'self', age: state.age, text })
+    lines.push(text)
+  }
+  while (rival.missedAge === null && rival.gateAges.length < gates.length) {
+    const i = rival.gateAges.length
+    const planned = rival.plan[i]
+    if (planned === null || planned > state.age) break
+    rival.gateAges.push(state.age)
+    if (rival.first[i] === null) rival.first[i] = 'rival'
+    log(`${DREAM_RIVAL_NAME}が「${gates[i].text}」に届いた`)
+  }
+  const i = rival.gateAges.length
+  if (rival.missedAge !== null || i >= gates.length) return lines
+  if (state.age > DREAM_DEADLINES[i] || state.finished) {
+    rival.missedAge = state.age
+    log(`${DREAM_RIVAL_NAME}の夢は「${gates[i].text}」の手前で止まった`)
+  } else if (rivalNear(state) === i) {
+    log(`${DREAM_RIVAL_NAME}が「${gates[i].text}」に近いらしい`)
+  }
+  return lines
+}
+
+/** The gate the rival is due to pass at the next time advance, or null: the only look ahead shown (rules §23.2). */
+export function rivalNear(state: GameState): number | null {
+  const rival = state.dreamRival
+  const i = rival.gateAges.length
+  if (state.finished || rival.missedAge !== null || i >= rival.plan.length) return null
+  return rival.plan[i] === state.age + YEARS_PER_TURN ? i : null
+}
+
+/** Gates won and lost against the rival (rules §23.3). */
+export function rivalScore(state: GameState): { won: number; lost: number } {
+  const first = state.dreamRival.first
+  return { won: first.filter((f) => f === 'me').length, lost: first.filter((f) => f === 'rival').length }
 }
 
 /**

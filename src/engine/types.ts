@@ -315,7 +315,7 @@ export interface TurnReport {
   /** Rent received, each owned tile's change (rules §16.4.2) and the town events resolved (rules §16.6). */
   town: { rent: number; tiles: TileReport[]; events: TownEventReport[]; vigor: VigorReport; market: TownMarketReport }
   /** The dream's gates passed in this advance (indices) and whether its deadline stopped it here (rules §22.3). */
-  dream: { passed: number[]; missed: boolean }
+  dream: { passed: number[]; missed: boolean; rival: string[] }
   /** The rebalance at the end of the turn, or null without a portfolio policy (rules §18.2). */
   portfolio: RebalanceReport | null
   /** The pillars before and after the turn's drift, with each step and its reason (rules §17.2). */
@@ -521,6 +521,21 @@ export interface Dream {
   gateAges: number[]
   /** Age a gate's deadline passed unmet; the dream stops there (rules §22.2). */
   missedAge: number | null
+}
+
+/** Who passed a dream gate first (rules §23.3). */
+export type DreamRacer = 'me' | 'rival'
+
+/** マコト, born the same year in the same town, chasing the player's dream (rules §23). */
+export interface DreamRival {
+  /** Planned age of each gate, drawn at 20; null: the rival will not reach it. Slips when the player passes first. */
+  plan: (number | null)[]
+  /** Ages the rival passed the gates, in gate order. */
+  gateAges: number[]
+  /** Age the rival's dream stopped at a gate's deadline (rules §23.2). */
+  missedAge: number | null
+  /** Who passed each gate first; null while neither has (rules §23.3). */
+  first: (DreamRacer | null)[]
 }
 
 export interface Partner {
@@ -850,6 +865,8 @@ export interface GameState {
   eventRecords: EventRecord[]
   eras: EraRecord[]
   milestones: Milestone[]
+  /** The same-year rival chasing the same dream (rules §23). */
+  dreamRival: DreamRival
 }
 
 export type Action =

@@ -91,7 +91,7 @@ export const DREAMS: Record<DreamId, DreamDef> = {
     name: '自由な暮らし',
     pitch: 'お金に追われない蓄えを作り、元気に好きに生きる',
     gates: [
-      { text: '純資産 4,000 万Cr にする', need: { kind: 'netWorth', amount: 4000 } },
+      { text: '純資産 3,000 万Cr にする', need: { kind: 'netWorth', amount: 3000 } },
       { text: '純資産 8,000 万Cr にする', need: { kind: 'netWorth', amount: 8000 } },
       { text: '74 歳を過ぎて健康 75・やりがい 80 以上', need: { kind: 'wellFrom', age: 74, health: 75, purpose: 80 } },
     ],

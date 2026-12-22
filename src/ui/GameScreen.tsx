@@ -334,6 +334,12 @@ function ReportCard({ game, report }: { game: GameState; report: TurnReport }) {
           <Badge tone="down">夢の関門</Badge> 「{DREAMS[game.player.dream.id].gates[game.player.dream.gateAges.length].text}」に届かず、夢はここまで
         </p>
       ) : null}
+      {/* The rival's moves of this advance, right after the dream's own lines (rules §23.4). */}
+      {report.dream.rival.map((line, k) => (
+        <p key={`rival-${k}`} className={styles.note}>
+          <Badge tone="omen">ライバル</Badge> {line}
+        </p>
+      ))}
       {game.milestones
         .filter((m) => m.age === report.toAge)
         .map((m) => (

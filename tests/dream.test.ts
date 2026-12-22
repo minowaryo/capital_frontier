@@ -153,7 +153,7 @@ describe('夢（rules §22）', () => {
       const s = life('freedom', (x) => (x.player.cash = cash))
       return act(s, { type: 'SET_PORTFOLIO', weights: { tech: 30, energy: 20, construction: 20, consumer: 20, cash: 10 } })
     }
-    const goal = 4000
+    const goal = 3000
     const worthAfter = (cash: number) => advancePassively(start(cash)).lastReport!.netWorthAfter
     // The cash at which the reported net worth first reaches the goal, then the cash around it.
     let lo = 2000
@@ -178,7 +178,7 @@ describe('夢（rules §22）', () => {
   // Codex D-03: the 3-year report keeps the gates of its own advance, not those passed by later actions.
   test('3 年の報告は、その時間進行で越えた関門だけを持ち、後の行動で越えた関門は入らない', () => {
     const s = advancePassively(life('freedom', (x) => (x.player.cash = 50000)))
-    expect(s.lastReport!.dream.passed).toEqual([0, 1]) // 4,000 and 8,000 both met at once
+    expect(s.lastReport!.dream.passed).toEqual([0, 1]) // 3,000 and 8,000 both met at once
     const advanced = advancePassively(life('shopkeeper'))
     advanced.player.decision = null
     const after = openShop(advanced, 26)

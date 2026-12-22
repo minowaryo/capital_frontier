@@ -169,6 +169,10 @@ if (traceArg > 0) {
 }
 for (const dream of DREAM_IDS) {
   const gates = [0, 0, 0]
+  // Rules §23.5: who passed each gate first, the player or the same-year rival.
+  const won = [0, 0, 0]
+  const lost = [0, 0, 0]
+  const rivalGates = [0, 0, 0]
   for (let i = 0; i < LIVES; i++) {
     const seed = `dream-${dream}-${i}`
     let s = structuredClone(createGame(seed))
@@ -181,7 +185,16 @@ for (const dream of DREAM_IDS) {
       s = r.state
     }
     for (let g = 0; g < s.player.dream.gateAges.length; g++) gates[g] += 1
+    for (let g = 0; g < s.dreamRival.gateAges.length; g++) rivalGates[g] += 1
+    s.dreamRival.first.forEach((f, g) => {
+      if (f === 'me') won[g] += 1
+      if (f === 'rival') lost[g] += 1
+    })
   }
   const pct = (n) => `${Math.round((n / LIVES) * 100)}%`.padStart(4)
-  console.log(`${DREAMS[dream].name.padEnd(10, '　')} gate1 ${pct(gates[0])}  gate2 ${pct(gates[1])}  gate3 ${pct(gates[2])}`)
+  const race = [0, 1, 2].map((g) => `${won[g]}-${lost[g]}`.padStart(5)).join(' ')
+  console.log(
+    `${DREAMS[dream].name.padEnd(10, '　')} gate1 ${pct(gates[0])}  gate2 ${pct(gates[1])}  gate3 ${pct(gates[2])}` +
+      `   rival ${pct(rivalGates[0])} ${pct(rivalGates[1])} ${pct(rivalGates[2])}   won-lost ${race}`,
+  )
 }

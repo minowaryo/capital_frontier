@@ -1,3 +1,4 @@
+import { DREAM_RIVAL_NAME } from '../data/rival.ts'
 import { DREAM_DEADLINES, DREAMS } from '../data/dreams.ts'
 import { LAND_TEXT } from '../data/landText.ts'
 import { JOBS, NATIONS, ORIGINS, SKILL_IDS, SKILL_MAX, SKILLS } from '../data/rules.ts'
@@ -107,6 +108,10 @@ export function IntroScreen({ game, onPreference, onDream, onStart }: Props) {
             ))}
           </ol>
           <p className={styles.note}>関門は順に越えます。期限までに届かなければ、夢はそこで終わります。</p>
+          {/* Rules §23.4: the same-year rival is introduced with the dream. */}
+          <p className={styles.note}>
+            幼なじみの{DREAM_RIVAL_NAME}も、同じ夢を追っています。関門ごとに、先に越えた方の勝ち。{DREAM_RIVAL_NAME}が近づくと噂が届きます。
+          </p>
         </Card>
 
         {/* Rules §19.1 (user decision B): who the meetings offer. Changing it keeps the nation and the birth. */}
