@@ -266,7 +266,8 @@ export const LIFE_EVENT_TEXT: Record<LifeEventId, LifeEventText> = {
   },
   child_path: {
     title: '子の進路',
-    body: (x) => `${childName(x)}が 20 歳になった。これからの道を話し合った。`,
+    // No fixed age: the path comes in the advance the child reaches 20 or later (backlog CX-10).
+    body: (x) => `${childName(x)}も大人になった。これからの道を話し合った。`,
     options: {
       own_way: { label: '好きな道へ', description: () => 'つながり +3' },
       help_shop: { label: '★店を手伝ってもらう', description: () =>

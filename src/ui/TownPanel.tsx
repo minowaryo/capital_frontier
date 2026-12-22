@@ -257,7 +257,8 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
                 この店に立つ
               </ActButton>
             ) : null}
-            {shop && shop.staff < STAFF_PER_SHOP_MAX ? (
+            {/* Hired people and helping children share the places (rules §20.4.5, backlog CX-9). */}
+            {shop && shop.staff + shop.family < STAFF_PER_SHOP_MAX ? (
               <ActButton game={game} action={act('hire')} dispatch={dispatch} variant="ghost" showReason>
                 人を雇う（年 {cr(STAFF_PAY_PER_YEAR)}）
               </ActButton>
@@ -315,6 +316,16 @@ function TileDetail({ game, tileId, tile, dispatch }: { game: GameState; tileId:
 }
 
 /**
+ * Who works in a shop besides the player: hired people and helping children share STAFF_PER_SHOP_MAX places
+ * (rules §20.4.5, backlog CX-9), so a place a child fills is not shown as free.
+ */
+function helpersText(shop: OwnedShop): string {
+  const free = Math.max(0, STAFF_PER_SHOP_MAX - shop.staff - shop.family)
+  const family = shop.family > 0 ? `・家族 ${shop.family}` : ''
+  return `雇った人 ${shop.staff}${family}、空き ${free}/${STAFF_PER_SHOP_MAX}`
+}
+
+/**
  * A shop of mine on its tile (rules §20.3): whether the player stands in it, the people hired, and what it is set to
  * earn a year under today's world.
  */
@@ -325,7 +336,7 @@ function ShopLine({ game, shop }: { game: GameState; shop: OwnedShop }) {
   return (
     <p className={styles.jobReq}>
       {SHOPS[shop.shopId].name}（{shop.openedAge}歳で開店、評判 {shop.reputation.toFixed(1)}）。
-      {standing ? `あなたが立つ店（自分の時間 ${game.player.plan.shop}）` : 'あなたは立っていない'}・雇った人 {shop.staff}/{STAFF_PER_SHOP_MAX}（1 人 {STAFF_HOURS} 時間）。
+      {standing ? `あなたが立つ店（自分の時間 ${game.player.plan.shop}）` : 'あなたは立っていない'}・{helpersText(shop)}（1 人 {STAFF_HOURS} 時間）。
       店の時間 {hours}
       {projected ? `、今の見込み 年${signedCr(projected.profit)}` : ''}
       {hours === 0 ? '（誰もいないと売上がなく、評判も落ちる）' : ''}。人通りが客足に効く。傷みが進むと評判の上限が下がる。売るとマスごと手放し、店も閉める
