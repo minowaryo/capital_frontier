@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { DREAM_DEADLINES, DREAM_IDS, DREAMS, ORIGIN_DREAM } from '../src/data/dreams.ts'
 import { CHILD_AGE_MAX, CHILD_AGE_MIN, CHILDREN_MAX } from '../src/data/family.ts'
 import { WISH_CHILD_COST } from '../src/data/lifeActions.ts'
-import { applyAction, createGame, dreamGates, tilePrice } from '../src/engine/game.ts'
+import { applyAction, createGame, dreamGates, lifeEventDecision, netWorth, repairCost, tilePrice } from '../src/engine/game.ts'
 import type { Action, DreamId, GameState } from '../src/engine/types.ts'
 
 // rules §22: the life's dream, chosen at 20, with three gates due by 41, 59 and 80.
@@ -95,9 +95,9 @@ describe('夢（rules §22）', () => {
     const missed = advancePassively(s)
     expect(missed.age).toBe(DREAM_DEADLINES[0] + 3)
     expect(missed.player.dream.missedAge).toBe(DREAM_DEADLINES[0] + 3)
-    // Three tiles after the deadline no longer count.
+    // Four tiles (the gate's need) after the deadline no longer count (Codex T-02).
     const late = structuredClone(missed)
-    for (const tileId of [1, 2, 3]) late.player.tiles.push({ tileId, boughtAge: late.age, price: 100, damage: 0, use: 'none' })
+    for (const tileId of [1, 2, 3, 4]) late.player.tiles.push({ tileId, boughtAge: late.age, price: 100, damage: 0, use: 'none' })
     expect(advancePassively(late).player.dream.gateAges).toEqual([])
   })
 
@@ -234,6 +234,62 @@ describe('夢（rules §22）', () => {
     ])
     s.player.dream.missedAge = 62
     expect(dreamGates(s).map((g) => g.state)).toEqual(['passed', 'missed', 'ahead'])
+  })
+})
+
+// Codex R-01: every town action that can raise net worth is judged at once (rules §22.2).
+describe('町の行動の後の夢の判定（Codex R-01）', () => {
+  const GOAL = (DREAMS.freedom.gates[0].need as { amount: number }).amount
+  /** 41 (the first deadline), dream freedom, cash set so net worth is `below` short of the gate. */
+  const atDeadline = (patch: (x: GameState) => void, below: number) =>
+    life('freedom', (x) => {
+      x.age = DREAM_DEADLINES[0]
+      x.player.cash = 0
+      patch(x)
+      x.player.cash = GOAL - below - (netWorth(x) - x.player.cash)
+    })
+
+  test('一括修理で純資産が関門に届けば、その場で越える（1 マスずつの修理と同じ）', () => {
+    const s = atDeadline((x) => {
+      x.player.tiles.push({ tileId: 26, boughtAge: 20, price: tilePrice(x, 26), damage: 50, use: 'none' })
+    }, 1)
+    expect(netWorth(s)).toBe(GOAL - 1)
+    s.player.cash += repairCost(s, s.player.tiles[0])
+    const one = act(s, { type: 'TOWN_ACTION', tileId: 26, op: 'repair' })
+    const all = act(s, { type: 'TOWN_ACTION', tileId: 26, op: 'repair_all' })
+    expect(netWorth(all)).toBeGreaterThanOrEqual(GOAL)
+    expect(one.player.dream.gateAges).toEqual([DREAM_DEADLINES[0]])
+    expect(all.player.dream.gateAges).toEqual([DREAM_DEADLINES[0]])
+    expect(all.dreamRival.first[0]).toBe('me')
+  })
+
+  test('買収の話を受けて純資産が関門に届けば、その場で越える', () => {
+    const s = atDeadline((x) => {
+      x.player.tiles.push({ tileId: 26, boughtAge: 20, price: tilePrice(x, 26), damage: 0, use: 'none' })
+      x.world.town.offer = { tileId: 26, price: tilePrice(x, 26) + 500 }
+    }, 100)
+    const r = act(s, { type: 'TOWN_ACTION', tileId: 26, op: 'accept_offer' })
+    expect(netWorth(r)).toBeGreaterThanOrEqual(GOAL)
+    expect(r.player.dream.gateAges).toEqual([DREAM_DEADLINES[0]])
+  })
+})
+
+// Codex R-04: the name is settled when the event is drawn, so the news, the dialog and the birth agree.
+describe('子どもの出来事の名前（Codex R-04）', () => {
+  test('出来事が出た時点で、いる子どもと重ならない名前に決まり、生まれる子もその名前', () => {
+    const s = life('family', (x) => {
+      x.age = 32
+      x.player.partner = { status: 'living', since: 20, income: 200, personId: 'sou', type: 'local' }
+      x.player.children = [{ nameIndex: 0, bornAge: 25, path: null, shopTileId: null }]
+    })
+    // Roll 0 would name the child ミナ (index 0), already taken: the next free name, ハル (1)
+    expect(lifeEventDecision(s, 'child', 0).amount).toBe(1)
+    for (let k = 0; k < 40; k++) expect(lifeEventDecision(s, 'child', k / 40).amount).not.toBe(0)
+    const decision = lifeEventDecision(s, 'child', 0)
+    s.player.decision = decision
+    s.player.lifeEvents.push({ eventId: 'child', age: 32, optionId: null, links: [], origins: {} })
+    const r = act(s, { type: 'RESOLVE_DECISION', optionId: 'welcome' })
+    expect(r.player.children.map((c) => c.nameIndex)).toEqual([0, decision.amount])
   })
 })
 

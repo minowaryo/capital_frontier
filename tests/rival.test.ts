@@ -128,6 +128,26 @@ describe('同じ年のライバル マコト（rules §23）', () => {
     expect(s.dreamRival.first[0]).toBe('me')
     expect(s.dreamRival.gateAges).toEqual([])
     expect(s.dreamRival.plan[0]).toBe(26)
+    // The setback is in this advance's report too (Codex R-02)
+    expect(s.lastReport!.dream.rival).toContain(`先を越された${DREAM_RIVAL_NAME}は、出直すことにした`)
+  })
+
+  test('行動で先に越えたときの出直しは、前の 3 年の報告に足さない（Codex R-02・D-03）', () => {
+    const near = advance(life('shopkeeper', [26, 44, 62]))
+    const s = openShop(near)
+    expect(s.lastReport!.dream.rival).toEqual(near.lastReport!.dream.rival)
+  })
+
+  test('出直して期限を越えた関門から先は、予定が残らず、後の関門で出直しもしない（Codex R-05）', () => {
+    // Net worth 8,000 passes the first two freedom gates in one advance, at 41.
+    const s = advance(life('freedom', [41, 44, 62], (x) => {
+      x.age = 38
+      x.player.cash = 50000
+    }))
+    expect(s.player.dream.gateAges).toEqual([41, 41])
+    expect(s.dreamRival.plan).toEqual([null, null, null])
+    expect(s.dreamRival.first).toEqual(['me', 'me', null])
+    expect(linesAt(s, 41).filter((t) => t.startsWith('先を越された'))).toHaveLength(1)
   })
 
   test('遅れて期限を過ぎると予定がなくなり、期限を過ぎた時間進行でマコトの夢は止まる', () => {
@@ -144,6 +164,38 @@ describe('同じ年のライバル マコト（rules §23）', () => {
     while (s.age < 50) s = advance(s)
     expect(s.dreamRival.gateAges).toEqual([])
     expect(rivalScore(s).won).toBe(1)
+  })
+
+  // Codex T-03: the last time advance, 77 → 80, for the rival.
+  const at77 = (plan3: number | null) =>
+    life('landlord', [26, 44, plan3], (x) => {
+      x.age = 77
+      x.player.dream.gateAges = [26, 44]
+      x.dreamRival.gateAges = [26, 44]
+      x.dreamRival.first = ['me', 'me', null]
+    })
+
+  test('80 歳の時間進行：マコトの予定が 80 でプレイヤーが届かなければ、マコトが越えて勝つ', () => {
+    const s = advance(at77(80))
+    const reached = `${DREAM_RIVAL_NAME}が「${DREAMS.landlord.gates[2].text}」に届いた`
+    expect(s.finished).toBe(true)
+    expect(s.dreamRival.gateAges).toEqual([26, 44, 80])
+    expect(s.dreamRival.first[2]).toBe('rival')
+    expect(s.dreamRival.missedAge).toBeNull()
+    expect(s.player.dream.missedAge).toBe(80)
+    expect(s.lastReport!.dream.rival).toEqual([reached])
+    expect(linesAt(s, 80)).toContain(reached)
+    expect(rivalNear(s)).toBeNull()
+  })
+
+  test('80 歳の時間進行：マコトに予定がなく、どちらも届かなければ、どちらも止まり勝負なし', () => {
+    const s = advance(at77(null))
+    const stopped = `${DREAM_RIVAL_NAME}の夢は「${DREAMS.landlord.gates[2].text}」の手前で止まった`
+    expect(s.dreamRival.missedAge).toBe(80)
+    expect(s.player.dream.missedAge).toBe(80)
+    expect(s.dreamRival.first[2]).toBeNull()
+    expect(s.lastReport!.dream.rival).toEqual([stopped])
+    expect(rivalNear(s)).toBeNull()
   })
 
   test('マコトが先に越えた関門は、あとでプレイヤーが越えてもマコトの勝ちのまま', () => {

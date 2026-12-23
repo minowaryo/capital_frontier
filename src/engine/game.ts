@@ -1614,6 +1614,7 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
     next.world.town.rivalTiles = [...next.world.town.rivalTiles, tileId].sort((a, b) => a - b)
     next.world.town.offer = null
     next.lifeLog.push({ kind: 'self', age, text: rivalOfferAcceptedLine(district, offer.price, next.player.land) })
+    checkLifeMilestones(next) // the price can pass a net-worth gate (Codex R-01)
     return { ok: true, state: next }
   }
   if (op === 'repair_all') {
@@ -1623,6 +1624,7 @@ function townAction(state: GameState, tileId: number, op: string, shopId?: strin
     const short = payWithSavings(damaged.reduce((sum, t) => sum + repairCost(state, t), 0))
     if (short) return short
     for (const t of np.tiles) t.damage = 0
+    checkLifeMilestones(next) // repaired tiles are worth more and can pass a net-worth gate (Codex R-01)
     return { ok: true, state: next }
   }
   if (!owned || !tile) return fail('NOT_OWNED', 'このマスは持っていません')
@@ -1907,6 +1909,7 @@ function lifeAction(state: GameState, actionId: string, option: string | undefin
     }
   }
   np.actionsThisTurn.push(actionId)
+  checkLifeMilestones(next) // every life action is judged, as rules §22.2 says (Codex R-01)
   return { ok: true, state: next }
 }
 
@@ -2182,10 +2185,8 @@ function applyEventEffect(
       state.lifeLog.push({ kind: 'self', age, text: `${p.partner ? PEOPLE[p.partner.personId].name : '相手'}と結婚した` })
       break
     case 'child': {
-      // The roll picks the name; a name already taken steps on to the next free one (Codex D-04).
-      const taken = new Set(p.children.map((c) => c.nameIndex))
-      let nameIndex = x
-      for (let k = 0; k < CHILDREN.length && taken.has(nameIndex); k++) nameIndex = (nameIndex + 1) % CHILDREN.length
+      // The decision already holds a free name (Codex R-04); stepping again keeps older saves from repeating one.
+      const nameIndex = freeChildName(p.children, x)
       p.children.push({ nameIndex, bornAge: age, path: null, shopTileId: null })
       state.lifeLog.push({ kind: 'self', age, text: `${childName(nameIndex)}が生まれた` })
       break
@@ -2690,7 +2691,7 @@ function advanceTime(state: GameState): GameState {
   // the one reported (Codex D-02); its deadline after the end check (rules §22.2).
   const gatesBefore = state.player.dream.gateAges.length
   const rivalLines: string[] = []
-  checkDream(next)
+  checkDream(next, rivalLines)
   if (toAge >= END_AGE) {
     next.finished = true
     player.decision = null
@@ -3082,6 +3083,17 @@ function drawLifeEvent(state: GameState, rolls: PersonalRolls): (PendingDecision
  * The pending decision for a life event in the given state: amount X from `amountRoll`,
  * options marked available by their conditions (rules §15.7). Exported for tests and tools.
  */
+/**
+ * The roll's name, or the next one not taken by a sibling (Codex D-04). Set when the event is drawn, so the news,
+ * the dialog and the birth all use the same name (Codex R-04).
+ */
+function freeChildName(children: readonly Child[], roll: number): number {
+  const taken = new Set(children.map((c) => c.nameIndex))
+  let nameIndex = roll
+  for (let k = 0; k < CHILDREN.length && taken.has(nameIndex); k++) nameIndex = (nameIndex + 1) % CHILDREN.length
+  return nameIndex
+}
+
 export function lifeEventDecision(
   state: GameState,
   eventId: LifeEventId,
@@ -3104,7 +3116,14 @@ export function lifeEventDecision(
     kind: 'event',
     jobId: p.jobId,
     eventId,
-    amount: eventId === 'child_path' ? (childAtPath(state)?.nameIndex ?? 0) : def.amount ? def.amount(ctx, amountRoll) : 0,
+    amount:
+      eventId === 'child_path'
+        ? (childAtPath(state)?.nameIndex ?? 0)
+        : eventId === 'child'
+          ? freeChildName(p.children, def.amount ? def.amount(ctx, amountRoll) : 0)
+          : def.amount
+            ? def.amount(ctx, amountRoll)
+            : 0,
     studyFocus: p.plan.studyFocus,
     options,
     ...(costs !== 1 ? { costMultiplier: costs } : {}),
@@ -3351,7 +3370,7 @@ function dreamNeedMet(state: GameState, need: DreamNeed): boolean {
  * Passes the dream's gates the state meets, in order, while the dream still runs (rules §22.2). Called after every
  * action and time advance. Mutates `state`.
  */
-function checkDream(state: GameState) {
+function checkDream(state: GameState, rivalLines?: string[]) {
   const dream = state.player.dream
   const def = DREAMS[dream.id]
   while (dream.missedAge === null && dream.gateAges.length < def.gates.length) {
@@ -3362,7 +3381,7 @@ function checkDream(state: GameState) {
     const i = dream.gateAges.length
     dream.gateAges.push(state.age)
     state.lifeLog.push({ kind: 'self', age: state.age, text: `夢「${def.name}」の関門を越えた：${gate.text}` })
-    rivalBeaten(state, i)
+    rivalBeaten(state, i, rivalLines)
     if (dream.gateAges.length === def.gates.length) {
       state.lifeLog.push({ kind: 'self', age: state.age, text: `夢「${def.name}」をかなえた` })
     }
@@ -3427,15 +3446,20 @@ function newDreamRival(worldSeed: string): DreamRival {
 }
 
 /** The player passed gate `i`: theirs if the rival has not; a rival who planned it slips 3 years (rules §23.3). */
-function rivalBeaten(state: GameState, i: number) {
+function rivalBeaten(state: GameState, i: number, reportLines?: string[]) {
   const rival = state.dreamRival
   if (rival.first[i] !== null) return
   rival.first[i] = 'me'
   const planned = rival.plan[i]
   if (rival.missedAge !== null || planned === null) return
   const slipped = planned + RIVAL_SETBACK_YEARS
-  rival.plan[i] = slipped <= DREAM_DEADLINES[i] ? slipped : null
-  state.lifeLog.push({ kind: 'self', age: state.age, text: `先を越された${DREAM_RIVAL_NAME}は、出直すことにした` })
+  // Past the deadline the rival can reach neither this gate nor the ones after it (Codex R-05).
+  if (slipped <= DREAM_DEADLINES[i]) rival.plan[i] = slipped
+  else rival.plan.fill(null, i)
+  const text = `先を越された${DREAM_RIVAL_NAME}は、出直すことにした`
+  state.lifeLog.push({ kind: 'self', age: state.age, text })
+  // In a time advance the line goes in that report too; after an action, the earlier report stays as it was (Codex R-02).
+  reportLines?.push(text)
 }
 
 /**

@@ -193,8 +193,12 @@ for (const dream of DREAM_IDS) {
   }
   const pct = (n) => `${Math.round((n / LIVES) * 100)}%`.padStart(4)
   const race = [0, 1, 2].map((g) => `${won[g]}-${lost[g]}`.padStart(5)).join(' ')
+  // Rules §23.5: the share won counts every life (no race included), with the no-race count beside it (Codex R-09).
+  const winPct = [0, 1, 2].map((g) => pct(won[g])).join(' ')
+  const none = [0, 1, 2].map((g) => String(LIVES - won[g] - lost[g]).padStart(2)).join(' ')
   console.log(
     `${DREAMS[dream].name.padEnd(10, '　')} gate1 ${pct(gates[0])}  gate2 ${pct(gates[1])}  gate3 ${pct(gates[2])}` +
-      `   rival ${pct(rivalGates[0])} ${pct(rivalGates[1])} ${pct(rivalGates[2])}   won-lost ${race}`,
+      `   rival ${pct(rivalGates[0])} ${pct(rivalGates[1])} ${pct(rivalGates[2])}   won-lost ${race}` +
+      `   won ${winPct}   no race ${none}`,
   )
 }
