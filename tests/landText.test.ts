@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { LAND_TEXT, OTHER_LAND_PEOPLE, otherLandNewsLine } from '../src/data/landText.ts'
-import { CHILD_NAMES, RIVAL_TEXT } from '../src/data/pathsText.ts'
+import { CHILDREN } from '../src/data/family.ts'
+import { RIVAL_TEXT } from '../src/data/pathsText.ts'
+import { DREAM_RIVAL_NAME } from '../src/data/rival.ts'
 import { PEOPLE } from '../src/data/people.ts'
 import { DISTRICTS } from '../src/data/town.ts'
 
@@ -29,9 +31,9 @@ describe('生まれの土地の文面（rules §21）', () => {
     expect(otherLandNewsLine('new_route')).toBe('港に新しい航路が開いた。人と物が行き来し、次の3年は店の客足が少し増えそうだ')
   })
 
-  test('ほかの土地の人の名前は、出会う人・ライバル・子どもの名前と重ならない（§21.4）', () => {
+  test('ほかの土地の人の名前は、出会う人・ライバル・マコト・子どもの名前と重ならない（§21.4）', () => {
     const names = Object.values(OTHER_LAND_PEOPLE).map((p) => p.name)
-    const others = [...Object.values(PEOPLE).map((p) => p.name), RIVAL_TEXT.name, ...CHILD_NAMES.map((c) => c.name)]
+    const others = [...Object.values(PEOPLE).map((p) => p.name), RIVAL_TEXT.name, DREAM_RIVAL_NAME, ...CHILDREN.map((c) => c.name)]
     expect(new Set(names).size).toBe(names.length)
     expect(names.filter((n) => others.includes(n))).toEqual([])
   })

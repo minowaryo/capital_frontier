@@ -268,7 +268,7 @@ describe('子どもを望む（rules §22.5）', () => {
         { id: 'not_now', available: true },
       ],
     }
-    s.player.lifeEvents.push({ eventId: 'child', age: 32, optionId: null, links: [] })
+    s.player.lifeEvents.push({ eventId: 'child', age: 32, optionId: null, links: [], origins: {} })
     const r = act(s, { type: 'RESOLVE_DECISION', optionId: 'welcome' })
     expect(r.player.children.map((c) => c.nameIndex)).toEqual([0, 1])
   })

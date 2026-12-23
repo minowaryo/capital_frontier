@@ -1,7 +1,7 @@
 // Wording for the non-stock paths (rules §20). Strings only: f1 edits this file; IDs and shapes are 74's.
 // Written ahead of the engine: when 74 adds the event IDs to LifeEventId, spread PATHS_EVENT_TEXT into
 // LIFE_EVENT_TEXT and swap the numbers in the descriptions for the constants in src/data (rules.md is the source).
-import type { DistrictId, Gender, LandId, PartnerType, ShopId } from '../engine/types.ts'
+import type { DistrictId, LandId, PartnerType, ShopId } from '../engine/types.ts'
 import { LAND_TEXT } from './landText.ts'
 import type { LifeEventText } from './lifeEventText.ts'
 import { SHOPS } from './possessions.ts'
@@ -247,55 +247,3 @@ export const MARRY_OPTION = {
   description: () => '式を挙げて、一緒に暮らす。現金 −300万Cr、つながり +15',
 } as const
 
-/** Children's names, drawn by the personal RNG (rules §20.4.3). Short katakana, distinct from PEOPLE and the rival. */
-export const CHILD_NAMES: readonly { name: string; gender: Gender }[] = [
-  { name: 'ミナ', gender: 'woman' },
-  { name: 'ハル', gender: 'man' },
-  { name: 'ユイ', gender: 'woman' },
-  { name: 'ソラ', gender: 'man' },
-  { name: 'ヒナ', gender: 'woman' },
-  { name: 'リク', gender: 'man' },
-  { name: 'コト', gender: 'woman' },
-  { name: 'タイチ', gender: 'man' },
-  { name: 'ナギ', gender: 'woman' },
-  { name: 'アオ', gender: 'man' },
-  { name: 'スズ', gender: 'woman' },
-  { name: 'ケイ', gender: 'man' },
-]
-
-const childWord = (gender: Gender) => (gender === 'woman' ? '娘' : '息子')
-
-/** A child is born, for the life log. */
-export function childBornLine(name: string, gender: Gender): string {
-  return `${childWord(gender)}の${name}が生まれた。`
-}
-
-/** The child's path at 20, for the life log. */
-export function childPathLine(name: string, gender: Gender, helpsShop: boolean): string {
-  return helpsShop ? `${childWord(gender)}の${name}が、店を手伝い始めた。` : `${childWord(gender)}の${name}が、自分の道を歩き始めた。`
-}
-
-export interface Legacy {
-  /** The child who helps at a shop, if any: they carry it on. */
-  heir?: { name: string; gender: Gender; shopId: ShopId; district: DistrictId }
-  tiles: number
-  shops: number
-  children: number
-  grandchildren: number
-  /** The land lived in at the end, for the shop's district name; the town when absent. */
-  land?: LandId
-}
-
-/** 「残したもの」 on the result screen (rules §20.4.4): who carries on the shop, then one summary line. */
-export function legacyLines(legacy: Legacy): string[] {
-  const out: string[] = []
-  const { heir } = legacy
-  if (heir) out.push(`${childWord(heir.gender)}の${heir.name}が、${place(heir.district, legacy.land ?? 'town')}の${SHOPS[heir.shopId].name}を継いだ。`)
-  const parts: string[] = []
-  if (legacy.tiles > 0) parts.push(`町のマス ${legacy.tiles}`)
-  if (legacy.shops > 0) parts.push(`店 ${legacy.shops} 軒`)
-  if (legacy.children > 0) parts.push(`子ども ${legacy.children} 人`)
-  if (legacy.grandchildren > 0) parts.push(`孫 ${legacy.grandchildren} 人`)
-  if (parts.length > 0) out.push(`残したもの：${parts.join('、')}`)
-  return out
-}

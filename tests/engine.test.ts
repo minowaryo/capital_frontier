@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest'
+import { legacyLines } from '../src/ui/family.ts'
+import { districtName } from '../src/ui/land.ts'
 import { LIFE_EVENT_IDS, LIFE_EVENTS } from '../src/data/lifeEvents.ts'
 import { LIFE_EVENT_TEXT } from '../src/data/lifeEventText.ts'
 import { LINK_BODY_TEXT } from '../src/data/linkText.ts'
@@ -4631,6 +4633,19 @@ describe('人と家族（rules §20.4）', () => {
     expect(r.sales).toBe(Math.floor((13 * 21 + 4 * 38) * r.reputationAfter * r.flow) * 3)
     expect(r.fixedCost).toBe((20 + 90) * 3) // the child takes no pay
     expect(steps(next)).toContainEqual(['bonds', 'childNear', 1])
+  })
+
+  test('残したもの（結果画面の本番の関数）：店を手伝う子は継いだと語る。閉めた店・同じマスで開き直した店は継がない（§20.4.4）', () => {
+    const child = (x: GameState) => (x.player.children = [{ nameIndex: 0, bornAge: 15, path: null, shopTileId: null }])
+    let s = act(openShop(together(child), 'diner', 26), { type: 'SET_PLAN', plan: { work: 5, study: 0, network: 0, side: 0, shop: 5, studyFocus: 'tech' } })
+    s = choose(advance(s), 'help_shop')
+    const district = districtName(s, s.world.town.layout[26])
+    expect(legacyLines(s)).toEqual([`娘のミナが${district}の${SHOPS.diner.name}を継いだ`, '残したもの：町のマス 1・店 1 軒・子ども 1 人'])
+    const closed = closeShopAt(s, 26)
+    expect(legacyLines(closed)).toEqual(['残したもの：町のマス 1・子ども 1 人'])
+    const reopened = openShop(closed, 'diner', 26)
+    expect(legacyLines(reopened)).toEqual(['残したもの：町のマス 1・店 1 軒・子ども 1 人'])
+    expect(legacyLines(calm('novaria'))).toEqual([])
   })
 
   test('孫：55 歳以上で 20 歳以上の子どもがいると起き、会いに行くと 現金 −100・つながり +8。以後つながり 毎ターン +1', () => {

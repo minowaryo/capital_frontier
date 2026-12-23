@@ -212,7 +212,7 @@ export function otherLandNewsLine(eventId: OtherLandNewsId): string {
 
 /**
  * The people of the other lands on the result screen (rules §21.4): one per land, shown for the two the player
- * was not born in. Distinct from PEOPLE, the rival and CHILD_NAMES.
+ * was not born in. Distinct from PEOPLE, the rival and the children's names (data/family.ts).
  */
 export const OTHER_LAND_PEOPLE: Record<LandId, { name: string }> = {
   town: { name: 'トオル' },

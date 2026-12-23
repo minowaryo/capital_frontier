@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest'
+import { CHILDREN } from '../src/data/family.ts'
+import { DREAM_RIVAL_NAME } from '../src/data/rival.ts'
 import {
-  CHILD_NAMES,
   PARTNER_DREAM_BODY,
   RIVAL_TEXT,
   fromSavingsLine,
-  legacyLines,
   rivalBoughtLine,
   rivalOfferLine,
   rivalJob,
@@ -80,27 +80,12 @@ describe('株以外の勝ち筋の文面（rules §20）', () => {
     expect(PARTNER_DREAM_BODY.steady).toContain('畑')
   })
 
-  test('子どもの名前は重ならず、出会う人やライバルの名前とも重ならない（§20.4.3）', () => {
-    const names = CHILD_NAMES.map((c) => c.name)
-    const others = [...Object.values(PEOPLE).map((p) => p.name), RIVAL_TEXT.name]
+  test('子どもの名前（本番の一覧）は重ならず、出会う人・ライバル・マコトの名前とも重ならない（§20.4.3、§23）', () => {
+    const names = CHILDREN.map((c) => c.name)
+    const others = [...Object.values(PEOPLE).map((p) => p.name), RIVAL_TEXT.name, DREAM_RIVAL_NAME]
     expect(new Set(names).size).toBe(names.length)
     expect(names.filter((n) => others.includes(n))).toEqual([])
-    expect(CHILD_NAMES.some((c) => c.gender === 'man')).toBe(true)
-    expect(CHILD_NAMES.some((c) => c.gender === 'woman')).toBe(true)
-  })
-
-  test('残したもの：店を手伝う子がいれば継いだと語り、マス・店・家族の数を1行にまとめる（§20.4.4）', () => {
-    const lines = legacyLines({
-      heir: { name: 'ミナ', gender: 'woman', shopId: 'diner', district: 'station' },
-      tiles: 5,
-      shops: 2,
-      children: 2,
-      grandchildren: 1,
-    })
-    expect(lines).toEqual(['娘のミナが、駅前の小さな食堂を継いだ。', '残したもの：町のマス 5、店 2 軒、子ども 2 人、孫 1 人'])
-  })
-
-  test('残したものが何もなければ、行を出さない', () => {
-    expect(legacyLines({ tiles: 0, shops: 0, children: 0, grandchildren: 0 })).toEqual([])
+    expect(CHILDREN.some((c) => c.word === '息子')).toBe(true)
+    expect(CHILDREN.some((c) => c.word === '娘')).toBe(true)
   })
 })
